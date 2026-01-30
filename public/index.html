@@ -102,14 +102,14 @@
       .blank-slate-btn {
         display: flex;
         align-items: center;
-        gap: 6px;
+        justify-content: space-between;
         padding: 8px 12px;
-        background: transparent;
-        border: 1px dashed var(--border);
+        background: var(--surface);
+        border: 1px solid var(--border);
         border-radius: 6px;
         color: var(--text-dim);
         font-family: inherit;
-        font-size: 12px;
+        font-size: 13px;
         cursor: pointer;
         transition: background 0.2s, border-color 0.2s, color 0.2s;
         width: 100%;
@@ -119,11 +119,6 @@
         background: var(--surface2);
         border-color: var(--text-dim);
         color: var(--text);
-      }
-
-      .blank-slate-btn svg {
-        width: 14px;
-        height: 14px;
       }
 
       #table-list {
@@ -171,6 +166,7 @@
 
       .table-item.hidden-table {
         background: transparent;
+        border: 1px solid var(--border);
       }
 
       .table-item.hidden-table .table-name {
@@ -179,6 +175,37 @@
 
       .table-item.hidden-table .row-count {
         color: var(--text-dim);
+      }
+
+      .table-item .trash-btn {
+        display: none;
+        background: none;
+        border: none;
+        color: rgba(255, 255, 255, 0.5);
+        cursor: pointer;
+        padding: 0;
+        line-height: 1;
+        flex-shrink: 0;
+      }
+
+      .table-item:hover .trash-btn {
+        display: flex;
+      }
+
+      .table-item:hover .row-count {
+        display: none;
+      }
+
+      .table-item .trash-btn:hover {
+        color: #f87171;
+      }
+
+      .table-item.visible .trash-btn {
+        color: rgba(0, 0, 0, 0.5);
+      }
+
+      .table-item.visible .trash-btn:hover {
+        color: #dc2626;
       }
 
       .row-count {
@@ -195,6 +222,28 @@
         flex-wrap: wrap;
         gap: 8px;
         align-items: center;
+        opacity: 0;
+        transition: opacity 0.2s;
+      }
+
+      .table-hint.visible {
+        opacity: 1;
+      }
+
+      .table-hint .hint-group {
+        display: none;
+      }
+
+      .table-hint.show-click .hint-group[data-hint="click"] {
+        display: flex;
+      }
+
+      .table-hint.show-cmd .hint-group[data-hint="cmd"] {
+        display: flex;
+      }
+
+      .table-hint.show-alt .hint-group[data-hint="alt"] {
+        display: flex;
       }
 
       .table-hint kbd {
@@ -357,7 +406,7 @@
         left: 50%;
         transform: translateX(-50%);
         width: 100%;
-        max-width: 600px;
+        max-width: 700px;
         padding: 0 24px;
         transition: all 0.3s ease;
         z-index: 10;
@@ -573,9 +622,9 @@
       <div class="panel-content">
         <div id="table-list"></div>
         <div class="table-hint">
-          <span class="hint-group"><kbd>click</kbd><span class="hint-action">spotlight</span></span>
-          <span class="hint-group"><kbd>⌘</kbd><span class="hint-action">toggle</span></span>
-          <span class="hint-group"><kbd>⌥</kbd><span class="hint-action">hide</span></span>
+          <span class="hint-group" data-hint="click"><kbd>click</kbd><span class="hint-action">spotlight</span></span>
+          <span class="hint-group" data-hint="cmd"><kbd>⌘</kbd><span class="hint-action">toggle</span></span>
+          <span class="hint-group" data-hint="alt"><kbd>⌥</kbd><span class="hint-action">hide</span></span>
         </div>
       </div>
     </div>
@@ -598,10 +647,8 @@
       <div class="panel-content">
         <div id="messages">
           <button class="blank-slate-btn" id="blank-slate-btn">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12 5v14M5 12h14"/>
-            </svg>
-            Blank slate
+            <span>empty database</span>
+            <span class="row-count">0</span>
           </button>
         </div>
       </div>
@@ -633,6 +680,43 @@
       let thinkingInterval = null;
 
       const chartInstances = new Map();
+      const tableHint = document.querySelector(".table-hint");
+
+      function updateHintVisibility(mode) {
+        tableHint.classList.remove("visible", "show-click", "show-cmd", "show-alt");
+        if (mode === "hover") {
+          tableHint.classList.add("visible", "show-click");
+        } else if (mode === "cmd") {
+          tableHint.classList.add("visible", "show-cmd");
+        } else if (mode === "alt") {
+          tableHint.classList.add("visible", "show-alt");
+        }
+      }
+
+      document.addEventListener("keydown", (e) => {
+        if (e.altKey) {
+          updateHintVisibility("alt");
+        } else if (e.metaKey || e.ctrlKey) {
+          updateHintVisibility("cmd");
+        }
+      });
+
+      document.addEventListener("keyup", (e) => {
+        if (!e.altKey && !e.metaKey && !e.ctrlKey) {
+          updateHintVisibility(null);
+        }
+      });
+
+      tableListEl.addEventListener("mouseover", (e) => {
+        if (e.target.closest(".table-item")) {
+          updateHintVisibility("hover");
+        }
+      });
+      tableListEl.addEventListener("mouseout", (e) => {
+        if (e.target.closest(".table-item") && !e.relatedTarget?.closest(".table-item")) {
+          updateHintVisibility(null);
+        }
+      });
 
       function startNewConversation() {
         conversationId = crypto.randomUUID();
@@ -737,10 +821,8 @@
 
         const blankSlateHtml = `
           <button class="blank-slate-btn" id="blank-slate-btn">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12 5v14M5 12h14"/>
-            </svg>
-            Blank slate
+            <span>empty database</span>
+            <span class="row-count">0</span>
           </button>
         `;
         
@@ -888,6 +970,12 @@
           <div class="table-item ${isVisible ? "visible" : "hidden-table"}" data-table="${name}">
             <span class="table-name" title="${name}">${name}</span>
             <span class="row-count">${rows.length}</span>
+            <button class="trash-btn" data-table="${name}" title="Drop table">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="3 6 5 6 21 6"></polyline>
+                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+              </svg>
+            </button>
           </div>
         `;
             },
@@ -896,6 +984,7 @@
 
         tableListEl.querySelectorAll(".table-item").forEach((el) => {
           el.addEventListener("click", (e) => {
+            if (e.target.closest(".trash-btn")) return;
             const tableName = el.dataset.table;
             
             if (e.altKey) {
@@ -916,7 +1005,54 @@
           });
         });
 
+        tableListEl.querySelectorAll(".trash-btn").forEach((btn) => {
+          btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            const tableName = btn.dataset.table;
+            dropTable(tableName);
+          });
+        });
+
         renderTableData();
+      }
+
+      async function dropTable(tableName) {
+        visibleTables.delete(tableName);
+        
+        const dropSql = `DROP TABLE IF EXISTS "${tableName}"`;
+        messages.push({
+          role: "assistant",
+          content: dropSql,
+          snapshotId: "drop-" + Date.now(),
+        });
+        
+        const res = await fetch("/api/restore", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            conversationId,
+            snapshotId: "drop-" + Date.now(),
+            messages: messages.map(m => ({
+              role: m.role,
+              content: m.content
+            }))
+          }),
+        });
+        
+        const data = await res.json();
+        const newSnapshotId = "drop-" + Date.now();
+        snapshots.set(newSnapshotId, {
+          sql: dropSql,
+          tables: data.tables,
+          execution: { success: true },
+        });
+        
+        messages[messages.length - 1].snapshotId = newSnapshotId;
+        currentSnapshotId = newSnapshotId;
+        
+        saveToLocalStorage();
+        renderMessages();
+        renderTableList();
       }
 
       function isChartTable(schema, rows) {
