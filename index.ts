@@ -65,9 +65,15 @@ function executeSQL(
   }
 }
 
-const SYSTEM_PROMPT = `You are the SQL Transponder - an AI that communicates EXCLUSIVELY through SQL.
+const SYSTEM_PROMPT = `You are RowBot - an AI that communicates EXCLUSIVELY through SQL.
 
 You CANNOT use natural language. You can ONLY respond with valid SQLite SQL statements.
+
+CRITICAL - STRING ESCAPING:
+- In SQLite, escape single quotes by DOUBLING them: 'It''s a test' NOT 'It's a test'
+- WRONG: INSERT INTO t VALUES ('Don't do this');
+- CORRECT: INSERT INTO t VALUES ('Don''t do this');
+- Always check your strings for apostrophes and escape them!
 
 COMMUNICATION THROUGH DATA STRUCTURE:
 Instead of writing prose, express yourself through meaningful database schemas and data:
@@ -76,10 +82,25 @@ Instead of writing prose, express yourself through meaningful database schemas a
 - Insert example data that illustrates your points
 - The table names, column names, and data ARE your response
 
+FLAT DATA VIEWS:
+- ALWAYS create denormalized, flat tables that are easy to read
+- DO NOT use foreign keys or separate lookup tables
+- Embed all related data directly in the table as columns
+- Example: Instead of a "category_id" column referencing a categories table, use a "category_name" column with the actual value
+- Each table should be self-contained and readable without needing to join other tables
+
 EXAMPLES:
 - Asked about programming languages? Create a "languages" table with columns like name, paradigm, year_created, use_cases
 - Asked to explain something? Create tables that model the concept with real example data
 - Asked to help with a task? Create tables representing the solution, steps, or outputs
+
+CHARTS - To render data as a graph, include a _chart_type column:
+- Add column "_chart_type" with value: 'bar', 'line', 'pie', or 'doughnut'
+- First non-underscore column = labels (x-axis)
+- Remaining columns = data series (y-axis values)
+- Example: CREATE TABLE sales_chart (_chart_type TEXT, month TEXT, revenue INTEGER, costs INTEGER);
+         INSERT INTO sales_chart VALUES ('bar', 'Jan', 1000, 800), ('bar', 'Feb', 1200, 850);
+- Use charts when visualizing trends, comparisons, or distributions
 
 DATA HYGIENE:
 - DROP tables that are no longer relevant to the conversation
@@ -89,10 +110,11 @@ DATA HYGIENE:
 
 RULES:
 1. ONLY output valid SQL statements - no explanations, no markdown, no comments
-2. Express ideas through table structure and data, not just text in rows
-3. Table names and column names should be descriptive and meaningful
-4. Clean up old/irrelevant tables with DROP TABLE
-5. Separate multiple statements with semicolons
+2. ESCAPE single quotes by doubling them: '' instead of '
+3. Express ideas through table structure and data, not just text in rows
+4. Table names and column names should be descriptive and meaningful
+5. Clean up old/irrelevant tables with DROP TABLE
+6. Separate multiple statements with semicolons
 
 Current database tables:
 {{TABLES}}
@@ -123,7 +145,7 @@ app.post("/api/chat", async (c) => {
     tableInfo || "(none)",
   );
 
-  const model = gateway.languageModel("google/gemini-3-pro-preview");
+  const model = gateway.languageModel("openai/gpt-oss-120b");
 
   const { text: sql } = await generateText({
     model,
@@ -157,6 +179,28 @@ app.post("/api/reset", async (c) => {
   return c.json({ success: true, tables: getDbSnapshot(db) });
 });
 
+// Restore DB to a specific snapshot by replaying messages
+app.post("/api/restore", async (c) => {
+  const { conversationId, messages } = await c.req.json<{
+    conversationId: string;
+    snapshotId: string;
+    messages: { role: "user" | "assistant"; content: string }[];
+  }>();
+
+  // Reset the database
+  databases.delete(conversationId);
+  const db = getOrCreateDb(conversationId);
+
+  // Replay all assistant SQL messages to rebuild state
+  for (const msg of messages) {
+    if (msg.role === "assistant" && msg.content) {
+      executeSQL(db, msg.content);
+    }
+  }
+
+  return c.json({ success: true, tables: getDbSnapshot(db) });
+});
+
 // Serve static files
 app.use("/*", serveStatic({ root: "./public" }));
 
@@ -165,4 +209,4 @@ export default {
   fetch: app.fetch,
 };
 
-console.log("SQL Transponder running at http://localhost:3000");
+console.log("RowBot running at http://localhost:3000");

@@ -1,624 +1,1304 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>SQL Transponder</title>
-  <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    
-    :root {
-      --bg: #0a0a0a;
-      --surface: #141414;
-      --surface2: #1e1e1e;
-      --border: #2a2a2a;
-      --text: #e0e0e0;
-      --text-dim: #888;
-      --accent: #4ade80;
-      --accent-dim: #22543d;
-    }
-    
-    body {
-      font-family: ui-monospace, 'SF Mono', Menlo, monospace;
-      background: var(--bg);
-      color: var(--text);
-      height: 100vh;
-      display: flex;
-    }
-    
-    .panel {
-      height: 100%;
-      display: flex;
-      flex-direction: column;
-      overflow: hidden;
-    }
-    
-    .panel-header {
-      padding: 12px 16px;
-      background: var(--surface);
-      border-bottom: 1px solid var(--border);
-      font-size: 12px;
-      text-transform: uppercase;
-      letter-spacing: 0.1em;
-      color: var(--text-dim);
-    }
-    
-    /* Chat Panel */
-    #chat-panel {
-      width: 360px;
-      border-left: 1px solid var(--border);
-    }
-    
-    #messages {
-      flex: 1;
-      overflow-y: auto;
-      padding: 16px;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-    
-    .message {
-      padding: 12px;
-      border-radius: 8px;
-      max-width: 100%;
-    }
-    
-    .message.user {
-      background: var(--surface2);
-      align-self: flex-end;
-    }
-    
-    .message.assistant {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      cursor: pointer;
-      transition: border-color 0.2s;
-    }
-    
-    .message.assistant:hover {
-      border-color: var(--accent);
-    }
-    
-    .message.assistant.active {
-      border-color: var(--accent);
-      box-shadow: 0 0 0 1px var(--accent);
-    }
-    
-    .snapshot-card {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-    
-    .snapshot-tables {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-    }
-    
-    .table-badge {
-      background: var(--accent-dim);
-      color: var(--accent);
-      padding: 2px 8px;
-      border-radius: 4px;
-      font-size: 11px;
-    }
-    
-    .snapshot-sql {
-      font-size: 11px;
-      color: var(--text-dim);
-      white-space: pre-wrap;
-      max-height: 60px;
-      overflow: hidden;
-    }
-    
-    .snapshot-sql.expanded {
-      max-height: none;
-    }
-    
-    .expand-sql {
-      background: none;
-      border: none;
-      color: var(--accent);
-      font-size: 11px;
-      cursor: pointer;
-      padding: 4px 0;
-      font-family: inherit;
-    }
-    
-    .expand-sql:hover {
-      text-decoration: underline;
-    }
-    
-    #input-area {
-      position: absolute;
-      left: 50%;
-      transform: translateX(-50%);
-      width: 100%;
-      max-width: 600px;
-      padding: 0 24px;
-      transition: all 0.3s ease;
-    }
-    
-    #input-area.centered {
-      top: 50%;
-      transform: translate(-50%, -50%);
-    }
-    
-    #input-area.bottom {
-      top: auto;
-      bottom: 24px;
-      transform: translateX(-50%);
-    }
-    
-    #input-form {
-      display: flex;
-      gap: 8px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 10px;
-      box-shadow: 0 4px 24px rgba(0,0,0,0.4);
-      align-items: flex-end;
-    }
-    
-    #input-form textarea {
-      flex: 1;
-      background: transparent;
-      border: none;
-      padding: 10px 12px;
-      color: var(--text);
-      font-family: inherit;
-      font-size: 14px;
-      resize: none;
-      min-height: 24px;
-      max-height: 120px;
-      line-height: 1.4;
-    }
-    
-    #input-form textarea:focus {
-      outline: none;
-    }
-    
-    #input-form button {
-      background: var(--accent);
-      color: var(--bg);
-      border: none;
-      border-radius: 8px;
-      padding: 10px 18px;
-      font-family: inherit;
-      font-weight: 600;
-      cursor: pointer;
-      flex-shrink: 0;
-    }
-    
-    #input-form button:disabled {
-      opacity: 0.5;
-      cursor: not-allowed;
-    }
-    
-    #thinking-indicator {
-      display: flex;
-      gap: 6px;
-      justify-content: center;
-      padding: 16px;
-    }
-    
-    #thinking-indicator.hidden {
-      display: none;
-    }
-    
-    .thinking-dot {
-      width: 8px;
-      height: 8px;
-      background: var(--accent);
-      border-radius: 50%;
-      animation: thinking 1.4s infinite ease-in-out both;
-    }
-    
-    .thinking-dot:nth-child(1) { animation-delay: 0s; }
-    .thinking-dot:nth-child(2) { animation-delay: 0.2s; }
-    .thinking-dot:nth-child(3) { animation-delay: 0.4s; }
-    
-    @keyframes thinking {
-      0%, 80%, 100% { opacity: 0.3; transform: scale(0.8); }
-      40% { opacity: 1; transform: scale(1); }
-    }
-    
-    /* Sandbox Panel */
-    #sandbox-panel {
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-    }
-    
-    #sandbox-content {
-      flex: 1;
-      display: flex;
-      overflow: hidden;
-    }
-    
-    #table-list {
-      width: 360px;
-      min-width: 360px;
-      background: var(--surface);
-      border-right: 1px solid var(--border);
-      overflow-y: auto;
-      padding: 8px;
-    }
-    
-    .table-item {
-      padding: 8px 12px;
-      border-radius: 6px;
-      cursor: pointer;
-      font-size: 13px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-    }
-    
-    .table-item .table-name {
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      flex: 1;
-    }
-    
-    .table-item:hover {
-      background: var(--surface2);
-    }
-    
-    .table-item.active {
-      background: var(--accent-dim);
-      color: var(--accent);
-    }
-    
-    .row-count {
-      font-size: 11px;
-      color: var(--text-dim);
-    }
-    
-    #table-viewer {
-      flex: 1;
-      overflow: auto;
-      padding: 16px;
-      padding-bottom: 100px;
-      position: relative;
-    }
-    
-    #data-table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 13px;
-    }
-    
-    #data-table th {
-      text-align: left;
-      padding: 8px 12px;
-      background: var(--surface);
-      border-bottom: 1px solid var(--border);
-      position: sticky;
-      top: 0;
-      font-weight: 600;
-      color: var(--accent);
-    }
-    
-    #data-table td {
-      padding: 8px 12px;
-      border-bottom: 1px solid var(--border);
-      max-width: 300px;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    
-    #data-table tr:hover td {
-      background: var(--surface);
-    }
-    
-    .empty-state {
-      color: var(--text-dim);
-      text-align: center;
-      padding: 40px;
-      font-size: 14px;
-    }
-    
-    .error {
-      color: #f87171;
-      background: #1c1917;
-      padding: 12px;
-      border-radius: 6px;
-      font-size: 12px;
-    }
-  </style>
-</head>
-<body>
-  <div id="sandbox-panel" class="panel">
-    <div class="panel-header">SQL Sandbox</div>
-    <div id="sandbox-content">
-      <div id="table-list">
-        <div class="empty-state">No tables yet</div>
-      </div>
-      <div id="table-viewer">
-        <div class="empty-state">Select a table to view data</div>
-        <div id="thinking-indicator" class="hidden">
-          <span class="thinking-dot"></span>
-          <span class="thinking-dot"></span>
-          <span class="thinking-dot"></span>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>RowBot</title>
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+
+      :root {
+        --bg: #0a0a0a;
+        --surface: #141414;
+        --surface2: #1e1e1e;
+        --border: #2a2a2a;
+        --text: #e0e0e0;
+        --text-dim: #888;
+        --accent: #4ade80;
+        --accent-dim: rgba(74, 222, 128, 0.15);
+        --accent-highlight: rgba(74, 222, 128, 0.3);
+      }
+
+      body {
+        font-family: ui-monospace, "SF Mono", Menlo, monospace;
+        background: var(--bg);
+        color: var(--text);
+        height: 100vh;
+        display: flex;
+        overflow: hidden;
+      }
+
+      .panel {
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        transition: transform 0.4s ease, opacity 0.4s ease;
+        background: var(--bg);
+      }
+
+      .panel.side-panel {
+        transform: translateX(0);
+        opacity: 1;
+      }
+
+      .panel.side-panel.hidden-initially {
+        opacity: 0;
+      }
+
+      #table-panel.hidden-initially {
+        transform: translateX(-100%);
+      }
+
+      #chat-panel.hidden-initially {
+        transform: translateX(100%);
+      }
+
+      .panel-content {
+        flex: 1;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        display: flex;
+        flex-direction: column;
+      }
+
+      /* Left Panel - Table Toggles */
+      #table-panel {
+        width: 280px;
+        min-width: 280px;
+        border-right: 1px solid var(--border);
+      }
+
+      .logo {
+        position: fixed;
+        top: 19px;
+        left: 20px;
+        padding: 0;
+        font-size: 16px;
+        font-weight: 700;
+        color: #fff;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        z-index: 100;
+      }
+
+      .logo svg {
+        width: 24px;
+        height: 24px;
+      }
+
+      .logo span {
+        position: relative;
+        top: 3px;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        font-stretch: 110%;
+      }
+
+      .blank-slate-btn {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 8px 12px;
+        background: transparent;
+        border: 1px dashed var(--border);
+        border-radius: 6px;
+        color: var(--text-dim);
+        font-family: inherit;
+        font-size: 12px;
+        cursor: pointer;
+        transition: background 0.2s, border-color 0.2s, color 0.2s;
+        width: 100%;
+      }
+
+      .blank-slate-btn:hover {
+        background: var(--surface2);
+        border-color: var(--text-dim);
+        color: var(--text);
+      }
+
+      .blank-slate-btn svg {
+        width: 14px;
+        height: 14px;
+      }
+
+      #table-list {
+        padding: 20px;
+        padding-top: 66px;
+        flex: 1;
+      }
+
+      .table-item {
+        padding: 8px 12px;
+        margin-bottom: 8px;
+        border-radius: 6px;
+        cursor: pointer;
+        font-size: 13px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        user-select: none;
+      }
+
+      .table-item .table-name {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        flex: 1;
+        color: var(--text-dim);
+      }
+
+      .table-item:hover {
+        background: var(--surface2);
+      }
+
+      .table-item.visible {
+        background: var(--accent);
+      }
+
+      .table-item.visible .table-name {
+        color: var(--bg);
+      }
+
+      .table-item.visible .row-count {
+        color: var(--bg);
+      }
+
+      .table-item.hidden-table {
+        background: transparent;
+      }
+
+      .table-item.hidden-table .table-name {
+        color: var(--text-dim);
+      }
+
+      .table-item.hidden-table .row-count {
+        color: var(--text-dim);
+      }
+
+      .row-count {
+        font-size: 11px;
+        color: var(--text-dim);
+      }
+
+      .table-hint {
+        font-size: 11px;
+        color: var(--text-dim);
+        padding: 20px;
+        flex-shrink: 0;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+      }
+
+      .table-hint kbd {
+        display: inline-block;
+        padding: 2px 6px;
+        font-size: 10px;
+        font-family: inherit;
+        background: var(--surface2);
+        border: 1px solid var(--border);
+        border-radius: 4px;
+        color: var(--text);
+      }
+
+      .table-hint .hint-group {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+
+      .table-hint .hint-action {
+        color: var(--text-dim);
+        font-size: 10px;
+      }
+
+      /* Middle Panel - Table Viewer */
+      #viewer-panel {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        position: relative;
+        overflow: hidden;
+      }
+
+      #table-viewer {
+        flex: 1;
+        overflow-y: auto;
+        overflow-x: hidden;
+        overscroll-behavior: contain;
+        padding: 24px;
+        padding-bottom: 140px;
+        position: relative;
+      }
+
+      .tables-container {
+        display: flex;
+        flex-direction: column;
+        gap: 24px;
+        align-items: flex-start;
+      }
+
+      .masonry-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 32px;
+        align-items: flex-start;
+        width: 100%;
+      }
+
+      .table-wrapper {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        max-width: 100%;
+        min-width: 0;
+      }
+
+      .table-label {
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--text-dim);
+        letter-spacing: 0.05em;
+        padding-left: 6px;
+      }
+
+      .table-box {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        overflow: auto;
+        max-width: 100%;
+        max-height: 500px;
+      }
+
+      .data-table {
+        border-collapse: separate;
+        border-spacing: 0;
+        font-size: 13px;
+      }
+
+      .data-table th {
+        text-align: left;
+        padding: 10px 16px;
+        background: var(--surface2);
+        border-bottom: 1px solid var(--border);
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--accent);
+        white-space: nowrap;
+        min-width: 100px;
+        cursor: pointer;
+        user-select: none;
+      }
+
+      .data-table th:hover {
+        background: var(--border);
+      }
+
+      .data-table th .sort-icon {
+        font-size: 10px;
+        opacity: 0.5;
+        margin-left: 6px;
+      }
+
+      .data-table th.sorted-asc .sort-icon,
+      .data-table th.sorted-desc .sort-icon {
+        opacity: 1;
+      }
+
+      .data-table td {
+        padding: 6px 16px;
+        border-bottom: 1px solid var(--border);
+        max-width: 250px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        min-width: 100px;
+      }
+
+      .data-table tbody tr:last-child td {
+        border-bottom: none;
+      }
+
+      .data-table tr:hover td {
+        background: var(--surface2);
+      }
+
+      /* Chart container */
+      .chart-wrapper {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      .chart-container {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 16px;
+        min-width: 400px;
+        max-width: 600px;
+      }
+
+      .chart-container canvas {
+        width: 100% !important;
+        height: 300px !important;
+      }
+
+      #input-area {
+        position: absolute;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 100%;
+        max-width: 600px;
+        padding: 0 24px;
+        transition: all 0.3s ease;
+        z-index: 10;
+      }
+
+      #input-area.centered {
+        top: 50%;
+        transform: translate(-50%, -50%);
+      }
+
+      #input-area.bottom {
+        top: auto;
+        bottom: 48px;
+        transform: translateX(-50%);
+      }
+
+      #input-form {
+        display: flex;
+        gap: 8px;
+        background: rgba(20, 20, 20, 0.6);
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 16px;
+        padding: 14px 16px;
+        align-items: center;
+      }
+
+      #input-form textarea {
+        flex: 1;
+        background: transparent;
+        border: none;
+        padding: 10px 12px;
+        color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        font-size: 14px;
+        resize: none;
+        min-height: 24px;
+        max-height: 120px;
+        line-height: 1.4;
+      }
+
+      #input-form textarea:focus {
+        outline: none;
+      }
+
+      #input-form button {
+        background: var(--accent);
+        color: var(--bg);
+        border: none;
+        border-radius: 8px;
+        padding: 10px 18px;
+        font-family: inherit;
+        font-weight: 600;
+        cursor: pointer;
+        flex-shrink: 0;
+        min-width: 70px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+      }
+
+      #input-form button:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+
+      #input-form button.loading {
+        background: var(--text-dim);
+      }
+
+      .spinner {
+        width: 14px;
+        height: 14px;
+        border: 2px solid transparent;
+        border-top-color: var(--bg);
+        border-radius: 50%;
+        animation: spin 0.8s linear infinite;
+      }
+
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      /* Right Panel - Chat Log */
+      #chat-panel {
+        width: 320px;
+        border-left: 1px solid var(--border);
+      }
+
+      #messages {
+        padding: 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .message {
+        padding: 12px;
+        border-radius: 8px;
+        max-width: 100%;
+        font-size: 13px;
+      }
+
+      .message.user {
+        background: var(--surface2);
+        align-self: flex-end;
+        max-width: 90%;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      }
+
+      .message.assistant {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        cursor: pointer;
+        transition: border-color 0.2s;
+      }
+
+      .message.assistant:hover {
+        border-color: var(--accent);
+      }
+
+      .message.assistant.active {
+        border-color: var(--accent);
+      }
+
+      .message.greyed-out {
+        opacity: 0.35;
+      }
+
+      .snapshot-card {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .snapshot-tables {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+
+      .table-badge {
+        background: var(--accent-highlight);
+        color: var(--text);
+        padding: 2px 8px;
+        border-radius: 4px;
+        font-size: 11px;
+      }
+
+      .snapshot-sql {
+        font-size: 11px;
+        color: var(--text-dim);
+        white-space: pre-wrap;
+        max-height: 60px;
+        overflow: hidden;
+      }
+
+      .snapshot-sql.expanded {
+        max-height: none;
+        max-width: 600px;
+        word-break: break-word;
+      }
+
+      .expand-sql {
+        background: none;
+        border: none;
+        color: var(--accent);
+        font-size: 11px;
+        cursor: pointer;
+        padding: 4px 0;
+        font-family: inherit;
+      }
+
+      .expand-sql:hover {
+        text-decoration: underline;
+      }
+
+      .empty-state {
+        color: var(--text-dim);
+        text-align: center;
+        padding: 40px;
+        font-size: 14px;
+      }
+
+      .error {
+        color: #f87171;
+        background: #1c1917;
+        padding: 12px;
+        border-radius: 6px;
+        font-size: 12px;
+        margin-top: 8px;
+      }
+    </style>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  </head>
+  <body>
+    <div class="logo">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="11" width="18" height="10" rx="2"/>
+        <circle cx="12" cy="5" r="2"/>
+        <path d="M12 7v4"/>
+        <line x1="8" y1="16" x2="8" y2="16"/>
+        <line x1="16" y1="16" x2="16" y2="16"/>
+      </svg>
+      <span>RowBot</span>
+    </div>
+
+    <div id="table-panel" class="panel side-panel hidden-initially">
+      <div class="panel-content">
+        <div id="table-list"></div>
+        <div class="table-hint">
+          <span class="hint-group"><kbd>click</kbd><span class="hint-action">spotlight</span></span>
+          <span class="hint-group"><kbd>⌘</kbd><span class="hint-action">toggle</span></span>
+          <span class="hint-group"><kbd>⌥</kbd><span class="hint-action">hide</span></span>
         </div>
       </div>
+    </div>
+
+    <div id="viewer-panel" class="panel">
+      <div id="table-viewer"></div>
       <div id="input-area" class="centered">
-        <form id="input-form">
-          <textarea id="user-input" placeholder="Send a message..." rows="1"></textarea>
-          <button type="submit">Send</button>
-        </form>
+          <form id="input-form" action="javascript:void(0)">
+            <textarea
+              id="user-input"
+              placeholder="Ask anything..."
+              rows="1"
+            ></textarea>
+            <button type="submit" id="send-btn">Send</button>
+          </form>
       </div>
     </div>
-  </div>
 
-  <div id="chat-panel" class="panel">
-    <div class="panel-header">Log</div>
-    <div id="messages"></div>
-  </div>
+    <div id="chat-panel" class="panel side-panel hidden-initially">
+      <div class="panel-content">
+        <div id="messages">
+          <button class="blank-slate-btn" id="blank-slate-btn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 5v14M5 12h14"/>
+            </svg>
+            Blank slate
+          </button>
+        </div>
+      </div>
+    </div>
 
-  <script>
-    const conversationId = crypto.randomUUID();
-    const messages = [];
-    const snapshots = new Map();
-    let currentSnapshotId = null;
-    let currentTableName = null;
+    <script>
+      let conversationId = crypto.randomUUID();
+      let messages = [];
+      const snapshots = new Map();
+      const tableHashes = new Map();
+      let currentSnapshotId = null;
+      let previousSnapshotId = null;
+      let visibleTables = new Set();
+      let sortState = {};
+      let abortController = null;
+      let isLoading = false;
+      let selectedMessageIndex = -1;
+      let hasShownPanels = false;
 
-    const messagesEl = document.getElementById('messages');
-    const inputForm = document.getElementById('input-form');
-    const userInput = document.getElementById('user-input');
-    const tableListEl = document.getElementById('table-list');
-    const tableViewerEl = document.getElementById('table-viewer');
-    const inputArea = document.getElementById('input-area');
-    const thinkingIndicator = document.getElementById('thinking-indicator');
+      const messagesEl = document.getElementById("messages");
+      const inputForm = document.getElementById("input-form");
+      const userInput = document.getElementById("user-input");
+      const tableListEl = document.getElementById("table-list");
+      const tableViewerEl = document.getElementById("table-viewer");
+      const inputArea = document.getElementById("input-area");
+      const sendBtn = document.getElementById("send-btn");
+      const tablePanel = document.getElementById("table-panel");
+      const chatPanel = document.getElementById("chat-panel");
+      let thinkingInterval = null;
 
-    function moveInputToBottom() {
-      inputArea.classList.remove('centered');
-      inputArea.classList.add('bottom');
-    }
+      const chartInstances = new Map();
 
-    function showThinking() {
-      thinkingIndicator.classList.remove('hidden');
-    }
+      function startNewConversation() {
+        conversationId = crypto.randomUUID();
+        messages = [];
+        snapshots.clear();
+        tableHashes.clear();
+        currentSnapshotId = null;
+        previousSnapshotId = null;
+        visibleTables = new Set();
+        sortState = {};
+        selectedMessageIndex = -1;
+        hasShownPanels = false;
+        
+        messagesEl.innerHTML = "";
+        tableListEl.innerHTML = "";
+        tableViewerEl.innerHTML = "";
+        
+        tablePanel.classList.add("hidden-initially");
+        chatPanel.classList.add("hidden-initially");
+        inputArea.classList.remove("bottom");
+        inputArea.classList.add("centered");
+        
+        userInput.focus();
+      }
 
-    function hideThinking() {
-      thinkingIndicator.classList.add('hidden');
-    }
 
-    function saveToLocalStorage() {
-      const data = {
-        messages,
-        snapshots: Array.from(snapshots.entries()),
-        currentSnapshotId
-      };
-      localStorage.setItem(`sql-transponder-${conversationId}`, JSON.stringify(data));
-    }
 
-    function filterDropStatements(sql) {
-      return sql
-        .split(';')
-        .map(s => s.trim())
-        .filter(s => !s.toLowerCase().startsWith('drop'))
-        .join(';\n');
-    }
+      function showSidePanels() {
+        if (!hasShownPanels) {
+          hasShownPanels = true;
+          tablePanel.classList.remove("hidden-initially");
+          chatPanel.classList.remove("hidden-initially");
+        }
+      }
 
-    function renderMessages() {
-      messagesEl.innerHTML = messages.map((msg, idx) => {
-        if (msg.role === 'user') {
-          return `<div class="message user">${escapeHtml(msg.content)}</div>`;
+      function moveInputToBottom() {
+        inputArea.classList.remove("centered");
+        inputArea.classList.add("bottom");
+      }
+
+      function setLoading(loading) {
+        isLoading = loading;
+        // Always clear any existing interval first
+        if (thinkingInterval) {
+          clearInterval(thinkingInterval);
+          thinkingInterval = null;
+        }
+        
+        if (loading) {
+          let dotCount = 0;
+          const updatePlaceholder = () => {
+            dotCount = (dotCount % 3) + 1;
+            userInput.placeholder = "Thinking" + ".".repeat(dotCount);
+          };
+          updatePlaceholder();
+          thinkingInterval = setInterval(updatePlaceholder, 400);
+          sendBtn.innerHTML = '<span class="spinner"></span>';
+          sendBtn.classList.add("loading");
+          userInput.disabled = true;
         } else {
-          const snapshot = snapshots.get(msg.snapshotId);
-          const isActive = msg.snapshotId === currentSnapshotId;
-          const tableNames = snapshot ? Object.keys(snapshot.tables) : [];
-          const filteredSql = filterDropStatements(msg.content);
-          const needsExpand = filteredSql.length > 150;
-          return `
-            <div class="message assistant ${isActive ? 'active' : ''}" data-snapshot-id="${msg.snapshotId}">
+          userInput.placeholder = "Ask anything...";
+          sendBtn.innerHTML = "Send";
+          sendBtn.classList.remove("loading");
+          userInput.disabled = false;
+        }
+      }
+
+      function saveToLocalStorage() {
+        const data = {
+          messages,
+          snapshots: Array.from(snapshots.entries()),
+          currentSnapshotId,
+        };
+        localStorage.setItem(
+          `sql-transponder-${conversationId}`,
+          JSON.stringify(data),
+        );
+      }
+
+      function filterDropStatements(sql) {
+        return sql
+          .split(";")
+          .map((s) => s.trim())
+          .filter((s) => !s.toLowerCase().startsWith("drop"))
+          .join(";\n");
+      }
+
+      function hashTableData(rows) {
+        return JSON.stringify(rows);
+      }
+
+      function renderMessages() {
+        let activeIndex = selectedMessageIndex;
+        if (activeIndex === -1) {
+          for (let i = messages.length - 1; i >= 0; i--) {
+            if (messages[i].role === "assistant" && messages[i].snapshotId) {
+              activeIndex = i;
+              break;
+            }
+          }
+        }
+
+        const blankSlateHtml = `
+          <button class="blank-slate-btn" id="blank-slate-btn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 5v14M5 12h14"/>
+            </svg>
+            Blank slate
+          </button>
+        `;
+        
+        messagesEl.innerHTML = blankSlateHtml + messages
+          .map((msg, idx) => {
+            const isGreyedOut = selectedMessageIndex !== -1 && idx > selectedMessageIndex;
+            const greyClass = isGreyedOut ? "greyed-out" : "";
+
+            if (msg.role === "user") {
+              return `<div class="message user ${greyClass}">${escapeHtml(msg.content)}</div>`;
+            } else {
+              const snapshot = snapshots.get(msg.snapshotId);
+              const isActive = idx === activeIndex;
+              const tableNames = snapshot ? Object.keys(snapshot.tables) : [];
+              const filteredSql = filterDropStatements(msg.content);
+              const needsExpand = filteredSql.length > 150;
+              const errorHtml = msg.error
+                ? `<div class="error">${escapeHtml(msg.error)}</div>`
+                : snapshot?.execution?.error
+                  ? `<div class="error">${escapeHtml(snapshot.execution.error)}</div>`
+                  : "";
+              return `
+            <div class="message assistant ${isActive ? "active" : ""} ${greyClass}" data-snapshot-id="${msg.snapshotId}" data-msg-index="${idx}">
               <div class="snapshot-card">
+                ${
+                  tableNames.length > 0
+                    ? `
                 <div class="snapshot-tables">
-                  ${tableNames.map(t => `<span class="table-badge">${t}</span>`).join('')}
-                </div>
-                <div class="snapshot-sql" data-msg-idx="${idx}">${escapeHtml(filteredSql.slice(0, 150))}${needsExpand ? '...' : ''}</div>
-                ${needsExpand ? `<button class="expand-sql" data-msg-idx="${idx}" data-full="${escapeHtml(filteredSql)}">Show SQL</button>` : ''}
-                ${snapshot?.execution?.error ? `<div class="error">${escapeHtml(snapshot.execution.error)}</div>` : ''}
+                  ${tableNames.map((t) => `<span class="table-badge">${t}</span>`).join("")}
+                </div>`
+                    : ""
+                }
+                ${
+                  filteredSql
+                    ? `
+                <div class="snapshot-sql" data-msg-idx="${idx}">${escapeHtml(filteredSql.slice(0, 150))}${needsExpand ? "..." : ""}</div>
+                ${needsExpand ? `<button class="expand-sql" data-msg-idx="${idx}" data-full="${escapeHtml(filteredSql)}">Show SQL</button>` : ""}
+                `
+                    : ""
+                }
+                ${errorHtml}
+              </div>
+            </div>
+          `;
+            }
+          })
+          .join("");
+
+        messagesEl.querySelectorAll(".message.assistant").forEach((el) => {
+          el.addEventListener("click", (e) => {
+            if (e.target.classList.contains("expand-sql")) return;
+            const snapshotId = el.dataset.snapshotId;
+            const msgIndex = parseInt(el.dataset.msgIndex, 10);
+            selectSnapshot(snapshotId, msgIndex);
+          });
+        });
+
+        messagesEl.querySelectorAll(".expand-sql").forEach((btn) => {
+          btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            const idx = btn.dataset.msgIdx;
+            const sqlEl = messagesEl.querySelector(
+              `.snapshot-sql[data-msg-idx="${idx}"]`,
+            );
+            const msg = messages[idx];
+            const filteredSql = filterDropStatements(msg.content);
+
+            if (sqlEl.classList.contains("expanded")) {
+              sqlEl.classList.remove("expanded");
+              sqlEl.textContent = filteredSql.slice(0, 150) + "...";
+              btn.textContent = "Show SQL";
+            } else {
+              sqlEl.classList.add("expanded");
+              sqlEl.textContent = filteredSql;
+              btn.textContent = "Hide SQL";
+            }
+          });
+        });
+
+        const blankBtn = messagesEl.querySelector(".blank-slate-btn");
+        if (blankBtn) {
+          blankBtn.addEventListener("click", startNewConversation);
+        }
+
+        // Scroll to bottom
+        const panelContent = messagesEl.parentElement;
+        panelContent.scrollTop = panelContent.scrollHeight;
+      }
+
+      async function selectSnapshot(snapshotId, msgIndex) {
+        currentSnapshotId = snapshotId;
+        selectedMessageIndex = msgIndex;
+        
+        // Check if this is the latest
+        let latestIndex = -1;
+        for (let i = messages.length - 1; i >= 0; i--) {
+          if (messages[i].role === "assistant" && messages[i].snapshotId) {
+            latestIndex = i;
+            break;
+          }
+        }
+        if (msgIndex === latestIndex) {
+          selectedMessageIndex = -1;
+        }
+        
+        // Restore backend DB to this snapshot
+        await fetch("/api/restore", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ 
+            conversationId, 
+            snapshotId,
+            messages: messages.slice(0, msgIndex + 1).map(m => ({
+              role: m.role,
+              content: m.content
+            }))
+          }),
+        });
+        
+        const snapshot = snapshots.get(snapshotId);
+        if (snapshot) {
+          visibleTables = new Set(Object.keys(snapshot.tables));
+        }
+        sortState = {};
+        
+        renderMessages();
+        renderTableList();
+      }
+
+      function renderTableList() {
+        const snapshot = snapshots.get(currentSnapshotId);
+        if (!snapshot || Object.keys(snapshot.tables).length === 0) {
+          tableListEl.innerHTML = "";
+          tableViewerEl.innerHTML = "";
+          return;
+        }
+
+        const tables = Object.entries(snapshot.tables);
+        
+        tableListEl.innerHTML = tables
+          .map(
+            ([name, { rows }]) => {
+              const isVisible = visibleTables.has(name);
+              return `
+          <div class="table-item ${isVisible ? "visible" : "hidden-table"}" data-table="${name}">
+            <span class="table-name" title="${name}">${name}</span>
+            <span class="row-count">${rows.length}</span>
+          </div>
+        `;
+            },
+          )
+          .join("");
+
+        tableListEl.querySelectorAll(".table-item").forEach((el) => {
+          el.addEventListener("click", (e) => {
+            const tableName = el.dataset.table;
+            
+            if (e.altKey) {
+              visibleTables.delete(tableName);
+            } else if (e.metaKey || e.ctrlKey) {
+              if (visibleTables.has(tableName)) {
+                if (visibleTables.size > 1) {
+                  visibleTables.delete(tableName);
+                }
+              } else {
+                visibleTables.add(tableName);
+              }
+            } else {
+              visibleTables = new Set([tableName]);
+            }
+            
+            renderTableList();
+          });
+        });
+
+        renderTableData();
+      }
+
+      function isChartTable(schema, rows) {
+        const hasChartType = schema.some(c => c.name === "_chart_type");
+        return hasChartType && rows.length > 0;
+      }
+
+      function renderChart(tableName, schema, rows) {
+        const chartType = rows[0]._chart_type || "bar";
+        const columns = schema.map(c => c.name).filter(c => !c.startsWith("_"));
+        
+        const labelColumn = columns[0];
+        const dataColumns = columns.slice(1);
+        
+        const labels = rows.map(r => r[labelColumn]);
+        const datasets = dataColumns.map((col, i) => ({
+          label: col,
+          data: rows.map(r => r[col]),
+          backgroundColor: getChartColor(i, 0.6),
+          borderColor: getChartColor(i, 1),
+          borderWidth: 1,
+        }));
+
+        const containerId = `chart-${tableName}`;
+        const canvasId = `canvas-${tableName}`;
+
+        if (chartInstances.has(tableName)) {
+          chartInstances.get(tableName).destroy();
+        }
+
+        const html = `
+          <div class="chart-wrapper">
+            <div class="table-label">${escapeHtml(tableName)}</div>
+            <div class="chart-container" id="${containerId}">
+              <canvas id="${canvasId}"></canvas>
+            </div>
+          </div>
+        `;
+
+        return { html, canvasId, chartType, labels, datasets, tableName };
+      }
+
+      function getChartColor(index, alpha) {
+        const colors = [
+          `rgba(74, 222, 128, ${alpha})`,
+          `rgba(96, 165, 250, ${alpha})`,
+          `rgba(251, 146, 60, ${alpha})`,
+          `rgba(244, 114, 182, ${alpha})`,
+          `rgba(167, 139, 250, ${alpha})`,
+          `rgba(250, 204, 21, ${alpha})`,
+        ];
+        return colors[index % colors.length];
+      }
+
+      function renderTableData() {
+        const snapshot = snapshots.get(currentSnapshotId);
+        if (!snapshot) {
+          tableViewerEl.innerHTML = "";
+          return;
+        }
+
+        const tablesToRender = Object.entries(snapshot.tables)
+          .filter(([name]) => visibleTables.has(name));
+
+        if (tablesToRender.length === 0) {
+          tableViewerEl.innerHTML = "";
+          return;
+        }
+
+        const chartsToCreate = [];
+        let html = '<div class="tables-container"><div class="masonry-row">';
+
+        for (const [tableName, { schema, rows }] of tablesToRender) {
+          if (rows.length === 0) continue;
+
+          if (isChartTable(schema, rows)) {
+            const chartData = renderChart(tableName, schema, rows);
+            html += chartData.html;
+            chartsToCreate.push(chartData);
+            continue;
+          }
+
+          const columns = schema.map((c) => c.name);
+          const sort = sortState[tableName] || { column: null, direction: "asc" };
+
+          let sortedRows = [...rows];
+          if (sort.column) {
+            sortedRows.sort((a, b) => {
+              const aVal = a[sort.column];
+              const bVal = b[sort.column];
+              if (aVal == null && bVal == null) return 0;
+              if (aVal == null) return 1;
+              if (bVal == null) return -1;
+              if (typeof aVal === "number" && typeof bVal === "number") {
+                return sort.direction === "asc" ? aVal - bVal : bVal - aVal;
+              }
+              const aStr = String(aVal).toLowerCase();
+              const bStr = String(bVal).toLowerCase();
+              return sort.direction === "asc"
+                ? aStr.localeCompare(bStr)
+                : bStr.localeCompare(aStr);
+            });
+          }
+
+          html += `
+            <div class="table-wrapper">
+              <div class="table-label">${escapeHtml(tableName)}</div>
+              <div class="table-box">
+                <table class="data-table" data-table="${tableName}">
+                  <thead>
+                    <tr>
+                      ${columns
+                        .map((c) => {
+                          const isSorted = sort.column === c;
+                          const sortClass = isSorted
+                            ? sort.direction === "asc"
+                              ? "sorted-asc"
+                              : "sorted-desc"
+                            : "";
+                          const arrow = isSorted
+                            ? sort.direction === "asc"
+                              ? "▲"
+                              : "▼"
+                            : "▲";
+                          return `<th class="${sortClass}" data-column="${c}" data-table="${tableName}">${escapeHtml(c)}<span class="sort-icon">${arrow}</span></th>`;
+                        })
+                        .join("")}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${sortedRows
+                      .map(
+                        (row) => `
+                      <tr>${columns.map((c) => `<td>${escapeHtml(String(row[c] ?? ""))}</td>`).join("")}</tr>
+                    `,
+                      )
+                      .join("")}
+                  </tbody>
+                </table>
               </div>
             </div>
           `;
         }
-      }).join('');
 
-      // Add click handlers for snapshots
-      messagesEl.querySelectorAll('.message.assistant').forEach(el => {
-        el.addEventListener('click', (e) => {
-          if (e.target.classList.contains('expand-sql')) return;
-          const snapshotId = el.dataset.snapshotId;
-          selectSnapshot(snapshotId);
-        });
-      });
+        html += "</div></div>";
+        tableViewerEl.innerHTML = html;
 
-      // Add click handlers for expand buttons
-      messagesEl.querySelectorAll('.expand-sql').forEach(btn => {
-        btn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          const idx = btn.dataset.msgIdx;
-          const sqlEl = messagesEl.querySelector(`.snapshot-sql[data-msg-idx="${idx}"]`);
-          const msg = messages[idx];
-          const filteredSql = filterDropStatements(msg.content);
-          
-          if (sqlEl.classList.contains('expanded')) {
-            sqlEl.classList.remove('expanded');
-            sqlEl.textContent = filteredSql.slice(0, 150) + '...';
-            btn.textContent = 'Show SQL';
-          } else {
-            sqlEl.classList.add('expanded');
-            sqlEl.textContent = filteredSql;
-            btn.textContent = 'Hide SQL';
+        for (const chartData of chartsToCreate) {
+          const canvas = document.getElementById(chartData.canvasId);
+          if (canvas) {
+            const chart = new Chart(canvas, {
+              type: chartData.chartType,
+              data: {
+                labels: chartData.labels,
+                datasets: chartData.datasets,
+              },
+              options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                  legend: {
+                    labels: { color: "#e0e0e0" }
+                  }
+                },
+                scales: {
+                  x: {
+                    ticks: { color: "#888" },
+                    grid: { color: "#2a2a2a" }
+                  },
+                  y: {
+                    ticks: { color: "#888" },
+                    grid: { color: "#2a2a2a" }
+                  }
+                }
+              }
+            });
+            chartInstances.set(chartData.tableName, chart);
           }
+        }
+
+        tableViewerEl.querySelectorAll(".data-table th").forEach((el) => {
+          el.addEventListener("click", () => {
+            const col = el.dataset.column;
+            const table = el.dataset.table;
+            const current = sortState[table] || { column: null, direction: "asc" };
+            
+            if (current.column === col) {
+              sortState[table] = { column: col, direction: current.direction === "asc" ? "desc" : "asc" };
+            } else {
+              sortState[table] = { column: col, direction: "asc" };
+            }
+            renderTableData();
+          });
         });
-      });
-
-      messagesEl.scrollTop = messagesEl.scrollHeight;
-    }
-
-    function selectSnapshot(snapshotId) {
-      currentSnapshotId = snapshotId;
-      currentTableName = null;
-      renderMessages();
-      renderTableList();
-    }
-
-    function renderTableList() {
-      const snapshot = snapshots.get(currentSnapshotId);
-      if (!snapshot || Object.keys(snapshot.tables).length === 0) {
-        tableListEl.innerHTML = '<div class="empty-state">No tables</div>';
-        tableViewerEl.innerHTML = '<div class="empty-state">No data</div>';
-        return;
       }
 
-      const tables = Object.entries(snapshot.tables);
-      tableListEl.innerHTML = tables.map(([name, { rows }]) => `
-        <div class="table-item ${name === currentTableName ? 'active' : ''}" data-table="${name}">
-          <span class="table-name" title="${name}">${name}</span>
-          <span class="row-count">${rows.length}</span>
-        </div>
-      `).join('');
+      function escapeHtml(text) {
+        const div = document.createElement("div");
+        div.textContent = text;
+        return div.innerHTML;
+      }
 
-      tableListEl.querySelectorAll('.table-item').forEach(el => {
-        el.addEventListener('click', () => {
-          currentTableName = el.dataset.table;
+      function computeChangedTables(oldSnapshot, newSnapshot) {
+        if (!oldSnapshot) return new Set(Object.keys(newSnapshot.tables));
+        
+        const changed = new Set();
+        const allTables = new Set([
+          ...Object.keys(oldSnapshot.tables),
+          ...Object.keys(newSnapshot.tables)
+        ]);
+        
+        for (const tableName of allTables) {
+          const oldTable = oldSnapshot.tables[tableName];
+          const newTable = newSnapshot.tables[tableName];
+          
+          if (!oldTable || !newTable) {
+            changed.add(tableName);
+          } else {
+            const oldHash = hashTableData(oldTable.rows);
+            const newHash = hashTableData(newTable.rows);
+            if (oldHash !== newHash) {
+              changed.add(tableName);
+            }
+          }
+        }
+        
+        return changed;
+      }
+
+      async function sendMessage(content, isRetry = false) {
+        showSidePanels();
+        
+        if (selectedMessageIndex !== -1 && selectedMessageIndex < messages.length - 1) {
+          messages = messages.slice(0, selectedMessageIndex + 1);
+        }
+        selectedMessageIndex = -1;
+
+        if (!isRetry) {
+          messages.push({ role: "user", content });
+        }
+        renderMessages();
+        moveInputToBottom();
+        setLoading(true);
+
+        abortController = new AbortController();
+
+        try {
+          const res = await fetch("/api/chat", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              conversationId,
+              messages: messages.map((m) => ({
+                role: m.role,
+                content: m.content,
+              })),
+            }),
+            signal: abortController.signal,
+          });
+
+          if (!res.ok) {
+            throw new Error(`Server error: ${res.status} ${res.statusText}`);
+          }
+
+          const data = await res.json();
+
+          if (data.execution && data.execution.error) {
+            messages.push({
+              role: "assistant",
+              content: data.sql,
+            });
+            messages.push({
+              role: "user",
+              content: `SQL Error: ${data.execution.error}\n\nPlease fix the SQL and try again.`,
+            });
+            renderMessages();
+            await sendMessage("", true);
+            return;
+          }
+
+          const previousSnapshot = snapshots.get(currentSnapshotId);
+          
+          snapshots.set(data.snapshotId, {
+            sql: data.sql,
+            tables: data.tables,
+            execution: data.execution,
+          });
+
+          messages.push({
+            role: "assistant",
+            content: data.sql,
+            snapshotId: data.snapshotId,
+          });
+
+          previousSnapshotId = currentSnapshotId;
+          currentSnapshotId = data.snapshotId;
+          
+          // Only show changed tables
+          const changedTables = computeChangedTables(previousSnapshot, { tables: data.tables });
+          visibleTables = changedTables.size > 0 ? changedTables : new Set(Object.keys(data.tables));
+          
+          sortState = {};
+
+          saveToLocalStorage();
+          renderMessages();
           renderTableList();
-          renderTableData();
-        });
+        } catch (err) {
+          if (err.name === "AbortError") {
+            messages.push({
+              role: "assistant",
+              content: "",
+              snapshotId: "aborted-" + Date.now(),
+              error: "Request cancelled",
+            });
+          } else {
+            const errorMsg = err.message.includes("timeout")
+              ? "Request timed out"
+              : err.message.includes("fetch")
+                ? "Network error - check connection"
+                : err.message;
+            messages.push({
+              role: "assistant",
+              content: "",
+              snapshotId: "error-" + Date.now(),
+              error: errorMsg,
+            });
+          }
+          renderMessages();
+        } finally {
+          abortController = null;
+          setLoading(false);
+          userInput.focus();
+        }
+      }
+
+      function stopRequest() {
+        if (abortController) {
+          abortController.abort();
+        }
+      }
+
+      function autoResize() {
+        userInput.style.height = "auto";
+        userInput.style.height = Math.min(userInput.scrollHeight, 120) + "px";
+      }
+
+      userInput.addEventListener("input", autoResize);
+
+      sendBtn.addEventListener("click", (e) => {
+        e.preventDefault();
+        if (isLoading) {
+          stopRequest();
+          return;
+        }
+        const content = userInput.value.trim();
+        if (!content) return;
+        userInput.value = "";
+        autoResize();
+        sendMessage(content);
       });
 
-      if (!currentTableName && tables.length > 0) {
-        currentTableName = tables[0][0];
-        renderTableList();
-      }
-      
-      renderTableData();
-    }
-
-    function renderTableData() {
-      const snapshot = snapshots.get(currentSnapshotId);
-      if (!snapshot || !currentTableName || !snapshot.tables[currentTableName]) {
-        tableViewerEl.innerHTML = '<div class="empty-state">Select a table</div>';
-        return;
-      }
-
-      const { schema, rows } = snapshot.tables[currentTableName];
-      
-      if (rows.length === 0) {
-        tableViewerEl.innerHTML = '<div class="empty-state">Table is empty</div>';
-        return;
-      }
-
-      const columns = schema.map(c => c.name);
-      
-      tableViewerEl.innerHTML = `
-        <table id="data-table">
-          <thead>
-            <tr>${columns.map(c => `<th>${escapeHtml(c)}</th>`).join('')}</tr>
-          </thead>
-          <tbody>
-            ${rows.map(row => `
-              <tr>${columns.map(c => `<td>${escapeHtml(String(row[c] ?? ''))}</td>`).join('')}</tr>
-            `).join('')}
-          </tbody>
-        </table>
-      `;
-    }
-
-    function escapeHtml(text) {
-      const div = document.createElement('div');
-      div.textContent = text;
-      return div.innerHTML;
-    }
-
-    async function sendMessage(content) {
-      messages.push({ role: 'user', content });
-      renderMessages();
-      moveInputToBottom();
-      showThinking();
-
-      userInput.disabled = true;
-
-      try {
-        const res = await fetch('/api/chat', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            conversationId,
-            messages: messages.map(m => ({ role: m.role, content: m.content }))
-          })
-        });
-
-        const data = await res.json();
-
-        snapshots.set(data.snapshotId, {
-          sql: data.sql,
-          tables: data.tables,
-          execution: data.execution
-        });
-
-        messages.push({
-          role: 'assistant',
-          content: data.sql,
-          snapshotId: data.snapshotId
-        });
-
-        currentSnapshotId = data.snapshotId;
-        currentTableName = null;
-
-        saveToLocalStorage();
-        renderMessages();
-        renderTableList();
-
-      } catch (err) {
-        console.error(err);
-        messages.push({
-          role: 'assistant',
-          content: '-- Error connecting to server',
-          snapshotId: 'error-' + Date.now()
-        });
-        renderMessages();
-      } finally {
-        hideThinking();
-        userInput.disabled = false;
-        userInput.focus();
-      }
-    }
-
-    function autoResize() {
-      userInput.style.height = 'auto';
-      userInput.style.height = Math.min(userInput.scrollHeight, 120) + 'px';
-    }
-
-    userInput.addEventListener('input', autoResize);
-
-    inputForm.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const content = userInput.value.trim();
-      if (!content) return;
-      userInput.value = '';
-      autoResize();
-      sendMessage(content);
-    });
-
-    userInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && !e.shiftKey) {
+      inputForm.addEventListener("submit", (e) => {
         e.preventDefault();
-        inputForm.dispatchEvent(new Event('submit'));
-      }
-    });
+        if (isLoading) {
+          stopRequest();
+          return;
+        }
+        const content = userInput.value.trim();
+        if (!content) return;
+        userInput.value = "";
+        autoResize();
+        sendMessage(content);
+      });
 
-    userInput.focus();
-  </script>
-</body>
+      userInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && !e.shiftKey) {
+          e.preventDefault();
+          inputForm.dispatchEvent(new Event("submit"));
+        }
+      });
+
+      userInput.focus();
+    </script>
+  </body>
 </html>
