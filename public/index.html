@@ -37,7 +37,9 @@
         display: flex;
         flex-direction: column;
         overflow: hidden;
-        transition: transform 0.4s ease, opacity 0.4s ease;
+        transition:
+          transform 0.4s ease,
+          opacity 0.4s ease;
         background: var(--bg);
       }
 
@@ -82,20 +84,20 @@
         font-weight: 700;
         color: #fff;
         display: flex;
-        align-items: center;
+        align-items: flex-end;
         gap: 8px;
         z-index: 100;
       }
 
+      .logo img,
       .logo svg {
-        width: 24px;
-        height: 24px;
+        width: 28px;
+        height: 28px;
       }
 
       .logo span {
-        position: relative;
-        top: 3px;
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        font-family:
+          -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
         font-stretch: 110%;
       }
 
@@ -111,7 +113,10 @@
         font-family: inherit;
         font-size: 13px;
         cursor: pointer;
-        transition: background 0.2s, border-color 0.2s, color 0.2s;
+        transition:
+          background 0.2s,
+          border-color 0.2s,
+          color 0.2s;
         width: 100%;
       }
 
@@ -441,7 +446,8 @@
         border: none;
         padding: 10px 12px;
         color: var(--text);
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        font-family:
+          -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
         font-size: 14px;
         resize: none;
         min-height: 24px;
@@ -518,7 +524,8 @@
         background: var(--surface2);
         align-self: flex-end;
         max-width: 90%;
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        font-family:
+          -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       }
 
       .message.assistant {
@@ -608,12 +615,15 @@
   </head>
   <body>
     <div class="logo">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <rect x="3" y="11" width="18" height="10" rx="2"/>
-        <circle cx="12" cy="5" r="2"/>
-        <path d="M12 7v4"/>
-        <line x1="8" y1="16" x2="8" y2="16"/>
-        <line x1="16" y1="16" x2="16" y2="16"/>
+      <svg id="logo-svg" viewBox="0 0 100 80" xmlns="http://www.w3.org/2000/svg">
+        <!-- Left eye -->
+        <circle cx="13" cy="46" r="12" fill="white"/>
+        <circle id="left-pupil" cx="15" cy="46" r="11" fill="black"/>
+        <!-- Right eye -->
+        <circle cx="59" cy="46" r="12" fill="white"/>
+        <circle id="right-pupil" cx="61" cy="46" r="11" fill="black"/>
+        <!-- Mouth -->
+        <rect x="0" y="74.6" width="100" height="5.24" fill="white"/>
       </svg>
       <span>RowBot</span>
     </div>
@@ -622,9 +632,15 @@
       <div class="panel-content">
         <div id="table-list"></div>
         <div class="table-hint">
-          <span class="hint-group" data-hint="click"><kbd>click</kbd><span class="hint-action">spotlight</span></span>
-          <span class="hint-group" data-hint="cmd"><kbd>⌘</kbd><span class="hint-action">toggle</span></span>
-          <span class="hint-group" data-hint="alt"><kbd>⌥</kbd><span class="hint-action">hide</span></span>
+          <span class="hint-group" data-hint="click"
+            ><kbd>click</kbd><span class="hint-action">spotlight</span></span
+          >
+          <span class="hint-group" data-hint="cmd"
+            ><kbd>⌘</kbd><span class="hint-action">toggle</span></span
+          >
+          <span class="hint-group" data-hint="alt"
+            ><kbd>⌥</kbd><span class="hint-action">hide</span></span
+          >
         </div>
       </div>
     </div>
@@ -632,14 +648,14 @@
     <div id="viewer-panel" class="panel">
       <div id="table-viewer"></div>
       <div id="input-area" class="centered">
-          <form id="input-form" action="javascript:void(0)">
-            <textarea
-              id="user-input"
-              placeholder="Ask anything..."
-              rows="1"
-            ></textarea>
-            <button type="submit" id="send-btn">Send</button>
-          </form>
+        <form id="input-form" action="javascript:void(0)">
+          <textarea
+            id="user-input"
+            placeholder="Ask anything..."
+            rows="1"
+          ></textarea>
+          <button type="submit" id="send-btn">Send</button>
+        </form>
       </div>
     </div>
 
@@ -683,7 +699,12 @@
       const tableHint = document.querySelector(".table-hint");
 
       function updateHintVisibility(mode) {
-        tableHint.classList.remove("visible", "show-click", "show-cmd", "show-alt");
+        tableHint.classList.remove(
+          "visible",
+          "show-click",
+          "show-cmd",
+          "show-alt",
+        );
         if (mode === "hover") {
           tableHint.classList.add("visible", "show-click");
         } else if (mode === "cmd") {
@@ -713,7 +734,10 @@
         }
       });
       tableListEl.addEventListener("mouseout", (e) => {
-        if (e.target.closest(".table-item") && !e.relatedTarget?.closest(".table-item")) {
+        if (
+          e.target.closest(".table-item") &&
+          !e.relatedTarget?.closest(".table-item")
+        ) {
           updateHintVisibility(null);
         }
       });
@@ -729,20 +753,18 @@
         sortState = {};
         selectedMessageIndex = -1;
         hasShownPanels = false;
-        
+
         messagesEl.innerHTML = "";
         tableListEl.innerHTML = "";
         tableViewerEl.innerHTML = "";
-        
+
         tablePanel.classList.add("hidden-initially");
         chatPanel.classList.add("hidden-initially");
         inputArea.classList.remove("bottom");
         inputArea.classList.add("centered");
-        
+
         userInput.focus();
       }
-
-
 
       function showSidePanels() {
         if (!hasShownPanels) {
@@ -764,7 +786,7 @@
           clearInterval(thinkingInterval);
           thinkingInterval = null;
         }
-        
+
         if (loading) {
           let dotCount = 0;
           const updatePlaceholder = () => {
@@ -825,26 +847,29 @@
             <span class="row-count">0</span>
           </button>
         `;
-        
-        messagesEl.innerHTML = blankSlateHtml + messages
-          .map((msg, idx) => {
-            const isGreyedOut = selectedMessageIndex !== -1 && idx > selectedMessageIndex;
-            const greyClass = isGreyedOut ? "greyed-out" : "";
 
-            if (msg.role === "user") {
-              return `<div class="message user ${greyClass}">${escapeHtml(msg.content)}</div>`;
-            } else {
-              const snapshot = snapshots.get(msg.snapshotId);
-              const isActive = idx === activeIndex;
-              const tableNames = snapshot ? Object.keys(snapshot.tables) : [];
-              const filteredSql = filterDropStatements(msg.content);
-              const needsExpand = filteredSql.length > 150;
-              const errorHtml = msg.error
-                ? `<div class="error">${escapeHtml(msg.error)}</div>`
-                : snapshot?.execution?.error
-                  ? `<div class="error">${escapeHtml(snapshot.execution.error)}</div>`
-                  : "";
-              return `
+        messagesEl.innerHTML =
+          blankSlateHtml +
+          messages
+            .map((msg, idx) => {
+              const isGreyedOut =
+                selectedMessageIndex !== -1 && idx > selectedMessageIndex;
+              const greyClass = isGreyedOut ? "greyed-out" : "";
+
+              if (msg.role === "user") {
+                return `<div class="message user ${greyClass}">${escapeHtml(msg.content)}</div>`;
+              } else {
+                const snapshot = snapshots.get(msg.snapshotId);
+                const isActive = idx === activeIndex;
+                const tableNames = snapshot ? Object.keys(snapshot.tables) : [];
+                const filteredSql = filterDropStatements(msg.content);
+                const needsExpand = filteredSql.length > 150;
+                const errorHtml = msg.error
+                  ? `<div class="error">${escapeHtml(msg.error)}</div>`
+                  : snapshot?.execution?.error
+                    ? `<div class="error">${escapeHtml(snapshot.execution.error)}</div>`
+                    : "";
+                return `
             <div class="message assistant ${isActive ? "active" : ""} ${greyClass}" data-snapshot-id="${msg.snapshotId}" data-msg-index="${idx}">
               <div class="snapshot-card">
                 ${
@@ -867,9 +892,9 @@
               </div>
             </div>
           `;
-            }
-          })
-          .join("");
+              }
+            })
+            .join("");
 
         messagesEl.querySelectorAll(".message.assistant").forEach((el) => {
           el.addEventListener("click", (e) => {
@@ -915,7 +940,7 @@
       async function selectSnapshot(snapshotId, msgIndex) {
         currentSnapshotId = snapshotId;
         selectedMessageIndex = msgIndex;
-        
+
         // Check if this is the latest
         let latestIndex = -1;
         for (let i = messages.length - 1; i >= 0; i--) {
@@ -927,27 +952,27 @@
         if (msgIndex === latestIndex) {
           selectedMessageIndex = -1;
         }
-        
+
         // Restore backend DB to this snapshot
         await fetch("/api/restore", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ 
-            conversationId, 
+          body: JSON.stringify({
+            conversationId,
             snapshotId,
-            messages: messages.slice(0, msgIndex + 1).map(m => ({
+            messages: messages.slice(0, msgIndex + 1).map((m) => ({
               role: m.role,
-              content: m.content
-            }))
+              content: m.content,
+            })),
           }),
         });
-        
+
         const snapshot = snapshots.get(snapshotId);
         if (snapshot) {
           visibleTables = new Set(Object.keys(snapshot.tables));
         }
         sortState = {};
-        
+
         renderMessages();
         renderTableList();
       }
@@ -961,12 +986,11 @@
         }
 
         const tables = Object.entries(snapshot.tables);
-        
+
         tableListEl.innerHTML = tables
-          .map(
-            ([name, { rows }]) => {
-              const isVisible = visibleTables.has(name);
-              return `
+          .map(([name, { rows }]) => {
+            const isVisible = visibleTables.has(name);
+            return `
           <div class="table-item ${isVisible ? "visible" : "hidden-table"}" data-table="${name}">
             <span class="table-name" title="${name}">${name}</span>
             <span class="row-count">${rows.length}</span>
@@ -978,15 +1002,14 @@
             </button>
           </div>
         `;
-            },
-          )
+          })
           .join("");
 
         tableListEl.querySelectorAll(".table-item").forEach((el) => {
           el.addEventListener("click", (e) => {
             if (e.target.closest(".trash-btn")) return;
             const tableName = el.dataset.table;
-            
+
             if (e.altKey) {
               visibleTables.delete(tableName);
             } else if (e.metaKey || e.ctrlKey) {
@@ -1000,7 +1023,7 @@
             } else {
               visibleTables = new Set([tableName]);
             }
-            
+
             renderTableList();
           });
         });
@@ -1018,27 +1041,27 @@
 
       async function dropTable(tableName) {
         visibleTables.delete(tableName);
-        
+
         const dropSql = `DROP TABLE IF EXISTS "${tableName}"`;
         messages.push({
           role: "assistant",
           content: dropSql,
           snapshotId: "drop-" + Date.now(),
         });
-        
+
         const res = await fetch("/api/restore", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             conversationId,
             snapshotId: "drop-" + Date.now(),
-            messages: messages.map(m => ({
+            messages: messages.map((m) => ({
               role: m.role,
-              content: m.content
-            }))
+              content: m.content,
+            })),
           }),
         });
-        
+
         const data = await res.json();
         const newSnapshotId = "drop-" + Date.now();
         snapshots.set(newSnapshotId, {
@@ -1046,31 +1069,33 @@
           tables: data.tables,
           execution: { success: true },
         });
-        
+
         messages[messages.length - 1].snapshotId = newSnapshotId;
         currentSnapshotId = newSnapshotId;
-        
+
         saveToLocalStorage();
         renderMessages();
         renderTableList();
       }
 
       function isChartTable(schema, rows) {
-        const hasChartType = schema.some(c => c.name === "_chart_type");
+        const hasChartType = schema.some((c) => c.name === "_chart_type");
         return hasChartType && rows.length > 0;
       }
 
       function renderChart(tableName, schema, rows) {
         const chartType = rows[0]._chart_type || "bar";
-        const columns = schema.map(c => c.name).filter(c => !c.startsWith("_"));
-        
+        const columns = schema
+          .map((c) => c.name)
+          .filter((c) => !c.startsWith("_"));
+
         const labelColumn = columns[0];
         const dataColumns = columns.slice(1);
-        
-        const labels = rows.map(r => r[labelColumn]);
+
+        const labels = rows.map((r) => r[labelColumn]);
         const datasets = dataColumns.map((col, i) => ({
           label: col,
-          data: rows.map(r => r[col]),
+          data: rows.map((r) => r[col]),
           backgroundColor: getChartColor(i, 0.6),
           borderColor: getChartColor(i, 1),
           borderWidth: 1,
@@ -1114,8 +1139,9 @@
           return;
         }
 
-        const tablesToRender = Object.entries(snapshot.tables)
-          .filter(([name]) => visibleTables.has(name));
+        const tablesToRender = Object.entries(snapshot.tables).filter(
+          ([name]) => visibleTables.has(name),
+        );
 
         if (tablesToRender.length === 0) {
           tableViewerEl.innerHTML = "";
@@ -1136,7 +1162,10 @@
           }
 
           const columns = schema.map((c) => c.name);
-          const sort = sortState[tableName] || { column: null, direction: "asc" };
+          const sort = sortState[tableName] || {
+            column: null,
+            direction: "asc",
+          };
 
           let sortedRows = [...rows];
           if (sort.column) {
@@ -1214,20 +1243,20 @@
                 maintainAspectRatio: false,
                 plugins: {
                   legend: {
-                    labels: { color: "#e0e0e0" }
-                  }
+                    labels: { color: "#e0e0e0" },
+                  },
                 },
                 scales: {
                   x: {
                     ticks: { color: "#888" },
-                    grid: { color: "#2a2a2a" }
+                    grid: { color: "#2a2a2a" },
                   },
                   y: {
                     ticks: { color: "#888" },
-                    grid: { color: "#2a2a2a" }
-                  }
-                }
-              }
+                    grid: { color: "#2a2a2a" },
+                  },
+                },
+              },
             });
             chartInstances.set(chartData.tableName, chart);
           }
@@ -1237,10 +1266,16 @@
           el.addEventListener("click", () => {
             const col = el.dataset.column;
             const table = el.dataset.table;
-            const current = sortState[table] || { column: null, direction: "asc" };
-            
+            const current = sortState[table] || {
+              column: null,
+              direction: "asc",
+            };
+
             if (current.column === col) {
-              sortState[table] = { column: col, direction: current.direction === "asc" ? "desc" : "asc" };
+              sortState[table] = {
+                column: col,
+                direction: current.direction === "asc" ? "desc" : "asc",
+              };
             } else {
               sortState[table] = { column: col, direction: "asc" };
             }
@@ -1257,17 +1292,17 @@
 
       function computeChangedTables(oldSnapshot, newSnapshot) {
         if (!oldSnapshot) return new Set(Object.keys(newSnapshot.tables));
-        
+
         const changed = new Set();
         const allTables = new Set([
           ...Object.keys(oldSnapshot.tables),
-          ...Object.keys(newSnapshot.tables)
+          ...Object.keys(newSnapshot.tables),
         ]);
-        
+
         for (const tableName of allTables) {
           const oldTable = oldSnapshot.tables[tableName];
           const newTable = newSnapshot.tables[tableName];
-          
+
           if (!oldTable || !newTable) {
             changed.add(tableName);
           } else {
@@ -1278,14 +1313,17 @@
             }
           }
         }
-        
+
         return changed;
       }
 
       async function sendMessage(content, isRetry = false) {
         showSidePanels();
-        
-        if (selectedMessageIndex !== -1 && selectedMessageIndex < messages.length - 1) {
+
+        if (
+          selectedMessageIndex !== -1 &&
+          selectedMessageIndex < messages.length - 1
+        ) {
           messages = messages.slice(0, selectedMessageIndex + 1);
         }
         selectedMessageIndex = -1;
@@ -1334,7 +1372,7 @@
           }
 
           const previousSnapshot = snapshots.get(currentSnapshotId);
-          
+
           snapshots.set(data.snapshotId, {
             sql: data.sql,
             tables: data.tables,
@@ -1349,11 +1387,16 @@
 
           previousSnapshotId = currentSnapshotId;
           currentSnapshotId = data.snapshotId;
-          
+
           // Only show changed tables
-          const changedTables = computeChangedTables(previousSnapshot, { tables: data.tables });
-          visibleTables = changedTables.size > 0 ? changedTables : new Set(Object.keys(data.tables));
-          
+          const changedTables = computeChangedTables(previousSnapshot, {
+            tables: data.tables,
+          });
+          visibleTables =
+            changedTables.size > 0
+              ? changedTables
+              : new Set(Object.keys(data.tables));
+
           sortState = {};
 
           saveToLocalStorage();
@@ -1435,6 +1478,42 @@
       });
 
       userInput.focus();
+
+      // Eye tracking
+      const logoSvg = document.getElementById('logo-svg');
+      const leftPupil = document.getElementById('left-pupil');
+      const rightPupil = document.getElementById('right-pupil');
+      
+      // Center between both eyes in SVG coordinates
+      const eyesCenterX = 36;
+      const eyesCenterY = 46;
+      
+      document.addEventListener('mousemove', (e) => {
+        const rect = logoSvg.getBoundingClientRect();
+        const scaleX = 100 / rect.width;
+        const scaleY = 80 / rect.height;
+        
+        // Convert mouse to SVG coordinates
+        const mouseX = (e.clientX - rect.left) * scaleX;
+        const mouseY = (e.clientY - rect.top) * scaleY;
+        
+        // Calculate angle from eyes center to cursor
+        const dx = mouseX - eyesCenterX;
+        const dy = mouseY - eyesCenterY;
+        
+        // Get angle in degrees (0 = right, 90 = down in SVG)
+        let angle = Math.atan2(dy, dx) * (180 / Math.PI);
+        
+        // Clamp to 0-90 range (direct right to direct down)
+        const rotation = Math.max(0, Math.min(90, angle));
+        
+        // Calculate transform once, apply to both
+        // Pivot from left edge of pupil (cx - r = 15 - 11 = 4, offset from eye center = 4 - 13 = -9)
+        const pivotOffset = -9; // left edge of pupil relative to eye center
+        const transform = `rotate(${rotation}, ${pivotOffset}, 0)`;
+        leftPupil.setAttribute('transform', `translate(13, 46) ${transform} translate(-13, -46)`);
+        rightPupil.setAttribute('transform', `translate(59, 46) ${transform} translate(-59, -46)`);
+      });
     </script>
   </body>
 </html>
