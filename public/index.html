@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SQL Transponder</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    
+    :root {
+      --bg: #0a0a0a;
+      --surface: #141414;
+      --surface2: #1e1e1e;
+      --border: #2a2a2a;
+      --text: #e0e0e0;
+      --text-dim: #888;
+      --accent: #4ade80;
+      --accent-dim: #22543d;
+    }
+    
+    body {
+      font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+    }
+    
+    .panel {
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    
+    .panel-header {
+      padding: 12px 16px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--text-dim);
+    }
+    
+    /* Chat Panel */
+    #chat-panel {
+      width: 360px;
+      border-left: 1px solid var(--border);
+    }
+    
+    #messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    
+    .message {
+      padding: 12px;
+      border-radius: 8px;
+      max-width: 100%;
+    }
+    
+    .message.user {
+      background: var(--surface2);
+      align-self: flex-end;
+    }
+    
+    .message.assistant {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      cursor: pointer;
+      transition: border-color 0.2s;
+    }
+    
+    .message.assistant:hover {
+      border-color: var(--accent);
+    }
+    
+    .message.assistant.active {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 1px var(--accent);
+    }
+    
+    .snapshot-card {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    
+    .snapshot-tables {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    
+    .table-badge {
+      background: var(--accent-dim);
+      color: var(--accent);
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: 11px;
+    }
+    
+    .snapshot-sql {
+      font-size: 11px;
+      color: var(--text-dim);
+      white-space: pre-wrap;
+      max-height: 60px;
+      overflow: hidden;
+    }
+    
+    .snapshot-sql.expanded {
+      max-height: none;
+    }
+    
+    .expand-sql {
+      background: none;
+      border: none;
+      color: var(--accent);
+      font-size: 11px;
+      cursor: pointer;
+      padding: 4px 0;
+      font-family: inherit;
+    }
+    
+    .expand-sql:hover {
+      text-decoration: underline;
+    }
+    
+    #input-area {
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 100%;
+      max-width: 600px;
+      padding: 0 24px;
+      transition: all 0.3s ease;
+    }
+    
+    #input-area.centered {
+      top: 50%;
+      transform: translate(-50%, -50%);
+    }
+    
+    #input-area.bottom {
+      top: auto;
+      bottom: 24px;
+      transform: translateX(-50%);
+    }
+    
+    #input-form {
+      display: flex;
+      gap: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 10px;
+      box-shadow: 0 4px 24px rgba(0,0,0,0.4);
+      align-items: flex-end;
+    }
+    
+    #input-form textarea {
+      flex: 1;
+      background: transparent;
+      border: none;
+      padding: 10px 12px;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 14px;
+      resize: none;
+      min-height: 24px;
+      max-height: 120px;
+      line-height: 1.4;
+    }
+    
+    #input-form textarea:focus {
+      outline: none;
+    }
+    
+    #input-form button {
+      background: var(--accent);
+      color: var(--bg);
+      border: none;
+      border-radius: 8px;
+      padding: 10px 18px;
+      font-family: inherit;
+      font-weight: 600;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    
+    #input-form button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    
+    #thinking-indicator {
+      display: flex;
+      gap: 6px;
+      justify-content: center;
+      padding: 16px;
+    }
+    
+    #thinking-indicator.hidden {
+      display: none;
+    }
+    
+    .thinking-dot {
+      width: 8px;
+      height: 8px;
+      background: var(--accent);
+      border-radius: 50%;
+      animation: thinking 1.4s infinite ease-in-out both;
+    }
+    
+    .thinking-dot:nth-child(1) { animation-delay: 0s; }
+    .thinking-dot:nth-child(2) { animation-delay: 0.2s; }
+    .thinking-dot:nth-child(3) { animation-delay: 0.4s; }
+    
+    @keyframes thinking {
+      0%, 80%, 100% { opacity: 0.3; transform: scale(0.8); }
+      40% { opacity: 1; transform: scale(1); }
+    }
+    
+    /* Sandbox Panel */
+    #sandbox-panel {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+    }
+    
+    #sandbox-content {
+      flex: 1;
+      display: flex;
+      overflow: hidden;
+    }
+    
+    #table-list {
+      width: 360px;
+      min-width: 360px;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      overflow-y: auto;
+      padding: 8px;
+    }
+    
+    .table-item {
+      padding: 8px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 13px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    
+    .table-item .table-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      flex: 1;
+    }
+    
+    .table-item:hover {
+      background: var(--surface2);
+    }
+    
+    .table-item.active {
+      background: var(--accent-dim);
+      color: var(--accent);
+    }
+    
+    .row-count {
+      font-size: 11px;
+      color: var(--text-dim);
+    }
+    
+    #table-viewer {
+      flex: 1;
+      overflow: auto;
+      padding: 16px;
+      padding-bottom: 100px;
+      position: relative;
+    }
+    
+    #data-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    
+    #data-table th {
+      text-align: left;
+      padding: 8px 12px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      font-weight: 600;
+      color: var(--accent);
+    }
+    
+    #data-table td {
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--border);
+      max-width: 300px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    
+    #data-table tr:hover td {
+      background: var(--surface);
+    }
+    
+    .empty-state {
+      color: var(--text-dim);
+      text-align: center;
+      padding: 40px;
+      font-size: 14px;
+    }
+    
+    .error {
+      color: #f87171;
+      background: #1c1917;
+      padding: 12px;
+      border-radius: 6px;
+      font-size: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div id="sandbox-panel" class="panel">
+    <div class="panel-header">SQL Sandbox</div>
+    <div id="sandbox-content">
+      <div id="table-list">
+        <div class="empty-state">No tables yet</div>
+      </div>
+      <div id="table-viewer">
+        <div class="empty-state">Select a table to view data</div>
+        <div id="thinking-indicator" class="hidden">
+          <span class="thinking-dot"></span>
+          <span class="thinking-dot"></span>
+          <span class="thinking-dot"></span>
+        </div>
+      </div>
+      <div id="input-area" class="centered">
+        <form id="input-form">
+          <textarea id="user-input" placeholder="Send a message..." rows="1"></textarea>
+          <button type="submit">Send</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div id="chat-panel" class="panel">
+    <div class="panel-header">Log</div>
+    <div id="messages"></div>
+  </div>
+
+  <script>
+    const conversationId = crypto.randomUUID();
+    const messages = [];
+    const snapshots = new Map();
+    let currentSnapshotId = null;
+    let currentTableName = null;
+
+    const messagesEl = document.getElementById('messages');
+    const inputForm = document.getElementById('input-form');
+    const userInput = document.getElementById('user-input');
+    const tableListEl = document.getElementById('table-list');
+    const tableViewerEl = document.getElementById('table-viewer');
+    const inputArea = document.getElementById('input-area');
+    const thinkingIndicator = document.getElementById('thinking-indicator');
+
+    function moveInputToBottom() {
+      inputArea.classList.remove('centered');
+      inputArea.classList.add('bottom');
+    }
+
+    function showThinking() {
+      thinkingIndicator.classList.remove('hidden');
+    }
+
+    function hideThinking() {
+      thinkingIndicator.classList.add('hidden');
+    }
+
+    function saveToLocalStorage() {
+      const data = {
+        messages,
+        snapshots: Array.from(snapshots.entries()),
+        currentSnapshotId
+      };
+      localStorage.setItem(`sql-transponder-${conversationId}`, JSON.stringify(data));
+    }
+
+    function filterDropStatements(sql) {
+      return sql
+        .split(';')
+        .map(s => s.trim())
+        .filter(s => !s.toLowerCase().startsWith('drop'))
+        .join(';\n');
+    }
+
+    function renderMessages() {
+      messagesEl.innerHTML = messages.map((msg, idx) => {
+        if (msg.role === 'user') {
+          return `<div class="message user">${escapeHtml(msg.content)}</div>`;
+        } else {
+          const snapshot = snapshots.get(msg.snapshotId);
+          const isActive = msg.snapshotId === currentSnapshotId;
+          const tableNames = snapshot ? Object.keys(snapshot.tables) : [];
+          const filteredSql = filterDropStatements(msg.content);
+          const needsExpand = filteredSql.length > 150;
+          return `
+            <div class="message assistant ${isActive ? 'active' : ''}" data-snapshot-id="${msg.snapshotId}">
+              <div class="snapshot-card">
+                <div class="snapshot-tables">
+                  ${tableNames.map(t => `<span class="table-badge">${t}</span>`).join('')}
+                </div>
+                <div class="snapshot-sql" data-msg-idx="${idx}">${escapeHtml(filteredSql.slice(0, 150))}${needsExpand ? '...' : ''}</div>
+                ${needsExpand ? `<button class="expand-sql" data-msg-idx="${idx}" data-full="${escapeHtml(filteredSql)}">Show SQL</button>` : ''}
+                ${snapshot?.execution?.error ? `<div class="error">${escapeHtml(snapshot.execution.error)}</div>` : ''}
+              </div>
+            </div>
+          `;
+        }
+      }).join('');
+
+      // Add click handlers for snapshots
+      messagesEl.querySelectorAll('.message.assistant').forEach(el => {
+        el.addEventListener('click', (e) => {
+          if (e.target.classList.contains('expand-sql')) return;
+          const snapshotId = el.dataset.snapshotId;
+          selectSnapshot(snapshotId);
+        });
+      });
+
+      // Add click handlers for expand buttons
+      messagesEl.querySelectorAll('.expand-sql').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const idx = btn.dataset.msgIdx;
+          const sqlEl = messagesEl.querySelector(`.snapshot-sql[data-msg-idx="${idx}"]`);
+          const msg = messages[idx];
+          const filteredSql = filterDropStatements(msg.content);
+          
+          if (sqlEl.classList.contains('expanded')) {
+            sqlEl.classList.remove('expanded');
+            sqlEl.textContent = filteredSql.slice(0, 150) + '...';
+            btn.textContent = 'Show SQL';
+          } else {
+            sqlEl.classList.add('expanded');
+            sqlEl.textContent = filteredSql;
+            btn.textContent = 'Hide SQL';
+          }
+        });
+      });
+
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+
+    function selectSnapshot(snapshotId) {
+      currentSnapshotId = snapshotId;
+      currentTableName = null;
+      renderMessages();
+      renderTableList();
+    }
+
+    function renderTableList() {
+      const snapshot = snapshots.get(currentSnapshotId);
+      if (!snapshot || Object.keys(snapshot.tables).length === 0) {
+        tableListEl.innerHTML = '<div class="empty-state">No tables</div>';
+        tableViewerEl.innerHTML = '<div class="empty-state">No data</div>';
+        return;
+      }
+
+      const tables = Object.entries(snapshot.tables);
+      tableListEl.innerHTML = tables.map(([name, { rows }]) => `
+        <div class="table-item ${name === currentTableName ? 'active' : ''}" data-table="${name}">
+          <span class="table-name" title="${name}">${name}</span>
+          <span class="row-count">${rows.length}</span>
+        </div>
+      `).join('');
+
+      tableListEl.querySelectorAll('.table-item').forEach(el => {
+        el.addEventListener('click', () => {
+          currentTableName = el.dataset.table;
+          renderTableList();
+          renderTableData();
+        });
+      });
+
+      if (!currentTableName && tables.length > 0) {
+        currentTableName = tables[0][0];
+        renderTableList();
+      }
+      
+      renderTableData();
+    }
+
+    function renderTableData() {
+      const snapshot = snapshots.get(currentSnapshotId);
+      if (!snapshot || !currentTableName || !snapshot.tables[currentTableName]) {
+        tableViewerEl.innerHTML = '<div class="empty-state">Select a table</div>';
+        return;
+      }
+
+      const { schema, rows } = snapshot.tables[currentTableName];
+      
+      if (rows.length === 0) {
+        tableViewerEl.innerHTML = '<div class="empty-state">Table is empty</div>';
+        return;
+      }
+
+      const columns = schema.map(c => c.name);
+      
+      tableViewerEl.innerHTML = `
+        <table id="data-table">
+          <thead>
+            <tr>${columns.map(c => `<th>${escapeHtml(c)}</th>`).join('')}</tr>
+          </thead>
+          <tbody>
+            ${rows.map(row => `
+              <tr>${columns.map(c => `<td>${escapeHtml(String(row[c] ?? ''))}</td>`).join('')}</tr>
+            `).join('')}
+          </tbody>
+        </table>
+      `;
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    async function sendMessage(content) {
+      messages.push({ role: 'user', content });
+      renderMessages();
+      moveInputToBottom();
+      showThinking();
+
+      userInput.disabled = true;
+
+      try {
+        const res = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            conversationId,
+            messages: messages.map(m => ({ role: m.role, content: m.content }))
+          })
+        });
+
+        const data = await res.json();
+
+        snapshots.set(data.snapshotId, {
+          sql: data.sql,
+          tables: data.tables,
+          execution: data.execution
+        });
+
+        messages.push({
+          role: 'assistant',
+          content: data.sql,
+          snapshotId: data.snapshotId
+        });
+
+        currentSnapshotId = data.snapshotId;
+        currentTableName = null;
+
+        saveToLocalStorage();
+        renderMessages();
+        renderTableList();
+
+      } catch (err) {
+        console.error(err);
+        messages.push({
+          role: 'assistant',
+          content: '-- Error connecting to server',
+          snapshotId: 'error-' + Date.now()
+        });
+        renderMessages();
+      } finally {
+        hideThinking();
+        userInput.disabled = false;
+        userInput.focus();
+      }
+    }
+
+    function autoResize() {
+      userInput.style.height = 'auto';
+      userInput.style.height = Math.min(userInput.scrollHeight, 120) + 'px';
+    }
+
+    userInput.addEventListener('input', autoResize);
+
+    inputForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const content = userInput.value.trim();
+      if (!content) return;
+      userInput.value = '';
+      autoResize();
+      sendMessage(content);
+    });
+
+    userInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        inputForm.dispatchEvent(new Event('submit'));
+      }
+    });
+
+    userInput.focus();
+  </script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+{
+  "name": "sql-transponder",
+  "version": "1.0.0",
+  "description": "Chat with an AI that speaks only SQL",
+  "type": "module",
+  "scripts": {
+    "dev": "bun run --watch index.ts",
+    "start": "bun run index.ts"
+  },
+  "dependencies": {
+    "@ai-sdk/gateway": "^3.0.29",
+    "@ai-sdk/react": "^3.0.64",
+    "ai": "^6.0.62",
+    "hono": "^4.11.7",
+    "react": "^19",
+    "react-dom": "^19"
+  },
+  "devDependencies": {
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@types/bun": "latest"
+  }
+}
