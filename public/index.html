@@ -776,6 +776,11 @@
         background: #22c55e;
       }
 
+      #input-form button:focus {
+        background: var(--accent);
+        outline: none;
+      }
+
       #input-form button:disabled {
         opacity: 0.5;
         cursor: not-allowed;
@@ -1205,20 +1210,20 @@
 
         #input-area.mobile-input-modal {
           position: fixed;
-          inset: calc(var(--safe-area-inset-top) + 6px) 0
-            calc(var(--safe-area-inset-bottom) + 6px);
+          top: calc(var(--safe-area-inset-top) + 14px);
+          bottom: calc(var(--safe-area-inset-bottom) + 14px);
+          left: 0 !important;
+          right: 0 !important;
           margin: 0 auto;
           width: 100%;
           max-width: 100%;
-          padding: 0;
+          padding: 0 14px;
           background: transparent;
           border-radius: 0;
           box-shadow: none;
           z-index: 200;
           display: flex;
           flex-direction: column;
-          left: 0 !important;
-          right: 0 !important;
           transform: none !important;
           transition: none !important;
         }
@@ -1227,17 +1232,18 @@
           width: 100%;
           margin: 0;
           gap: 8px;
-          flex-direction: column;
+          flex-direction: row;
           background: rgba(20, 20, 20, 0.98);
           border-radius: 12px;
-          padding: 12px;
+          padding: 14px;
           box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+          align-items: flex-end;
         }
 
-        #input-area.mobile-input-modal #input-form button {
-          width: 100%;
-          border-radius: 14px;
-          padding: 14px 0;
+        #input-area.mobile-input-modal #input-form button:hover,
+        #input-area.mobile-input-modal #input-form button:focus,
+        #input-area.mobile-input-modal #input-form button:active {
+          background: var(--accent);
         }
 
         #input-area.mobile-input-modal textarea {
