@@ -138,58 +138,58 @@
         font-stretch: 110%;
       }
 
-      /* Hamburger Menu - Modern & Tight */
-      .hamburger-menu {
+      /* Mobile Nav Buttons */
+      .mobile-nav-buttons {
         position: fixed;
-        top: 23px;
-        right: 23px;
-        width: 20px;
-        height: 20px;
-        cursor: pointer;
+        top: 12px;
+        right: 12px;
         display: none;
-        flex-direction: column;
+        gap: 8px;
+        z-index: 101;
+      }
+
+      .mobile-nav-btn {
+        width: 28px;
+        height: 28px;
+        cursor: pointer;
+        display: flex;
         align-items: center;
         justify-content: center;
-        gap: 4px;
-        z-index: 101;
-        padding: 0;
-        background: transparent;
-        border: none;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        color: var(--text-dim);
         -webkit-tap-highlight-color: transparent;
+        transition:
+          background 0.2s,
+          border-color 0.2s,
+          color 0.2s;
       }
 
-      .hamburger-menu.show-hamburger {
-        display: flex;
+      .mobile-nav-btn:hover {
+        background: var(--surface2);
+        border-color: var(--accent);
+        color: var(--text);
       }
 
-      .hamburger-menu:hover {
-        opacity: 0.8;
-      }
-
-      .hamburger-menu:active {
+      .mobile-nav-btn:active {
         transform: scale(0.95);
       }
 
-      .hamburger-menu span {
-        width: 18px;
-        height: 2px;
-        background: var(--text);
-        border-radius: 1px;
-        transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-        transform-origin: center;
+      .mobile-nav-btn.active {
+        background: var(--accent-dim);
+        border-color: var(--accent);
+        color: var(--accent);
       }
 
-      .hamburger-menu.active span:nth-child(1) {
-        transform: translateY(6px) rotate(45deg);
+      .mobile-nav-btn svg {
+        width: 16px;
+        height: 16px;
       }
 
-      .hamburger-menu.active span:nth-child(2) {
-        opacity: 0;
-        transform: scaleX(0);
-      }
-
-      .hamburger-menu.active span:nth-child(3) {
-        transform: translateY(-6px) rotate(-45deg);
+      /* Mobile panel headings - hidden on desktop */
+      .mobile-panel-heading {
+        display: none;
       }
 
       .blank-slate-btn {
@@ -1033,10 +1033,9 @@
           z-index: 98;
         }
 
-        /* Show hamburger menu on mobile */
-        .hamburger-menu {
+        /* Show mobile nav buttons */
+        .mobile-nav-buttons {
           display: flex;
-          top: 16px;
         }
 
         /* Mobile table panel - slide in from left */
@@ -1059,9 +1058,23 @@
           transform: translateX(0);
         }
 
-        /* Hide chat panel on mobile */
+        /* Mobile chat panel - slide in from right */
         #chat-panel {
-          display: none;
+          position: fixed;
+          top: 0;
+          right: 0;
+          width: 80%;
+          max-width: 320px;
+          height: 100vh;
+          z-index: 100;
+          transform: translateX(100%);
+          box-shadow: -2px 0 10px rgba(0, 0, 0, 0.3);
+          display: flex;
+          margin-right: 0 !important;
+        }
+
+        #chat-panel.mobile-open {
+          transform: translateX(0);
         }
 
         /* Make viewer panel full width */
@@ -1085,7 +1098,7 @@
           display: block;
         }
 
-        /* Adjust logo and hamburger for mobile */
+        /* Adjust logo for mobile */
         .logo {
           top: 14px;
           left: 15px;
@@ -1098,16 +1111,28 @@
           height: 24px;
         }
 
-        .hamburger-menu {
-          top: 18px;
-          right: 15px;
-          width: 20px;
-          height: 20px;
-          gap: 4px;
+        /* Mobile panel headings */
+        .mobile-panel-heading {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          padding: 18px 20px 17px;
+          font-size: 13px;
+          font-weight: 600;
+          color: var(--text);
+          border-bottom: 1px solid var(--border);
+          background: var(--bg);
         }
 
-        .hamburger-menu span {
-          width: 18px;
+        .mobile-panel-heading svg {
+          width: 16px;
+          height: 16px;
+          color: var(--text-dim);
+        }
+
+        /* Remove top padding from table-list on mobile */
+        #table-list {
+          padding-top: 20px;
         }
 
         /* Mobile table viewer adjustments */
@@ -1277,15 +1302,57 @@
       <span>RowBot</span>
     </div>
 
-    <div class="hamburger-menu" id="hamburger-menu">
-      <span></span>
-      <span></span>
-      <span></span>
+    <div class="mobile-nav-buttons" id="mobile-nav-buttons">
+      <button class="mobile-nav-btn" id="tables-nav-btn" title="Tables">
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+          <line x1="3" y1="9" x2="21" y2="9"></line>
+          <line x1="3" y1="15" x2="21" y2="15"></line>
+        </svg>
+      </button>
+      <button class="mobile-nav-btn" id="logs-nav-btn" title="Logs">
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path
+            d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"
+          ></path>
+          <line x1="8" y1="8" x2="16" y2="8"></line>
+          <line x1="8" y1="12" x2="14" y2="12"></line>
+        </svg>
+      </button>
     </div>
 
     <div class="mobile-overlay" id="mobile-overlay"></div>
 
     <div id="table-panel" class="panel side-panel hidden-initially">
+      <div class="mobile-panel-heading">
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+          <line x1="3" y1="9" x2="21" y2="9"></line>
+          <line x1="3" y1="15" x2="21" y2="15"></line>
+        </svg>
+        Tables
+      </div>
       <div class="panel-content">
         <div id="table-list"></div>
         <div class="table-hint">
@@ -1339,6 +1406,23 @@
     </div>
 
     <div id="chat-panel" class="panel side-panel hidden-initially">
+      <div class="mobile-panel-heading">
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path
+            d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"
+          ></path>
+          <line x1="8" y1="8" x2="16" y2="8"></line>
+          <line x1="8" y1="12" x2="14" y2="12"></line>
+        </svg>
+        Logs
+      </div>
       <div class="panel-content">
         <div id="messages">
           <button class="blank-slate-btn" id="blank-slate-btn">
@@ -1394,24 +1478,48 @@
       const chatPanel = document.getElementById("chat-panel");
       let thinkingInterval = null;
 
-      // Mobile hamburger menu
-      const hamburgerMenu = document.getElementById("hamburger-menu");
+      // Mobile nav buttons
+      const tablesNavBtn = document.getElementById("tables-nav-btn");
+      const logsNavBtn = document.getElementById("logs-nav-btn");
       const mobileOverlay = document.getElementById("mobile-overlay");
 
-      function toggleMobileMenu() {
-        hamburgerMenu.classList.toggle("active");
-        tablePanel.classList.toggle("mobile-open");
-        mobileOverlay.classList.toggle("active");
+      function closeMobilePanels() {
+        tablePanel.classList.remove("mobile-open");
+        chatPanel.classList.remove("mobile-open");
+        tablesNavBtn.classList.remove("active");
+        logsNavBtn.classList.remove("active");
+        mobileOverlay.classList.remove("active");
+      }
 
+      function toggleTablesPanel() {
+        const isOpen = tablePanel.classList.contains("mobile-open");
+        closeMobilePanels();
+        if (!isOpen) {
+          tablePanel.classList.add("mobile-open");
+          tablesNavBtn.classList.add("active");
+          mobileOverlay.classList.add("active");
+        }
         if (window.innerWidth > 768) {
           showSidePanels();
         }
       }
 
-      hamburgerMenu.addEventListener("click", toggleMobileMenu);
-      mobileOverlay.addEventListener("click", toggleMobileMenu);
+      function toggleLogsPanel() {
+        const isOpen = chatPanel.classList.contains("mobile-open");
+        closeMobilePanels();
+        if (!isOpen) {
+          chatPanel.classList.add("mobile-open");
+          logsNavBtn.classList.add("active");
+          mobileOverlay.classList.add("active");
+        }
+        if (window.innerWidth > 768) {
+          showSidePanels();
+        }
+      }
 
-      // Initial state: ensure hamburger hidden if no tables (default CSS is hidden, JS handled in startNewConversation/renderTableList)
+      tablesNavBtn.addEventListener("click", toggleTablesPanel);
+      logsNavBtn.addEventListener("click", toggleLogsPanel);
+      mobileOverlay.addEventListener("click", closeMobilePanels);
 
       const chartInstances = new Map();
       const tableHint = document.querySelector(".table-hint");
@@ -1499,8 +1607,7 @@
 
         tablePanel.classList.add("hidden-initially");
         chatPanel.classList.add("hidden-initially");
-        hamburgerMenu.classList.remove("show-hamburger");
-        hamburgerMenu.classList.remove("active");
+        closeMobilePanels();
         inputArea.classList.remove("bottom");
         inputArea.classList.add("centered");
 
@@ -1512,7 +1619,6 @@
           hasShownPanels = true;
           tablePanel.classList.remove("hidden-initially");
           chatPanel.classList.remove("hidden-initially");
-          // Hamburger handling is done in renderTableList or based on table presence
         }
       }
 
