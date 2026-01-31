@@ -223,6 +223,14 @@
         flex: 1;
       }
 
+      .no-tables-message {
+        display: none;
+        padding: 20px;
+        color: var(--text-dim);
+        text-align: center;
+        font-size: 13px;
+      }
+
       .table-item {
         padding: 8px 12px;
         margin-bottom: 8px;
@@ -1188,6 +1196,10 @@
         .table-actions {
           gap: 4px;
         }
+
+        .no-tables-message {
+          display: block;
+        }
       }
 
       /* Small mobile devices */
@@ -1812,16 +1824,9 @@
 
       function renderTableList() {
         const snapshot = snapshots.get(currentSnapshotId);
-        
-        // Handle hamburger visibility on desktop
-        if (snapshot && Object.keys(snapshot.tables).length > 0) {
-          hamburgerMenu.classList.add("show-hamburger");
-        } else {
-          hamburgerMenu.classList.remove("show-hamburger");
-        }
 
         if (!snapshot || Object.keys(snapshot.tables).length === 0) {
-          tableListEl.innerHTML = "";
+          tableListEl.innerHTML = '<div class="no-tables-message">No tables loaded</div>';
           tableViewerEl.innerHTML = "";
           return;
         }
