@@ -131,6 +131,56 @@
         font-stretch: 110%;
       }
 
+      /* Hamburger Menu */
+      .hamburger-menu {
+        position: fixed;
+        top: 19px;
+        right: 20px;
+        width: 40px;
+        height: 28px;
+        background: var(--surface2);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        cursor: pointer;
+        display: none;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        z-index: 101;
+        transition: all 0.3s ease;
+      }
+
+      .hamburger-menu:hover {
+        background: var(--border);
+        border-color: var(--accent);
+      }
+
+      .hamburger-menu.active {
+        background: var(--accent);
+        border-color: var(--accent);
+      }
+
+      .hamburger-menu span {
+        width: 20px;
+        height: 2px;
+        background: var(--text);
+        border-radius: 2px;
+        transition: all 0.3s ease;
+      }
+
+      .hamburger-menu.active span:nth-child(1) {
+        transform: rotate(45deg) translate(5px, 5px);
+      }
+
+      .hamburger-menu.active span:nth-child(2) {
+        opacity: 0;
+      }
+
+      .hamburger-menu.active span:nth-child(3) {
+        transform: rotate(-45deg) translate(6px, -6px);
+      }
+
       .blank-slate-btn {
         display: flex;
         align-items: center;
@@ -594,7 +644,7 @@
       }
 
       #input-area {
-        position: absolute;
+        position: fixed;
         left: 50%;
         transform: translateX(-50%);
         width: 100%;
@@ -605,7 +655,7 @@
       }
 
       #input-area.centered {
-        top: 43%;
+        top: 50%;
         transform: translate(-50%, -50%);
       }
 
@@ -640,7 +690,7 @@
         align-items: center;
       }
 
-      @media (min-width: 1331px) {
+      @media (min-width: 1200px) {
         #input-form {
           max-width: 620px;
           margin: 0 auto;
@@ -908,6 +958,222 @@
         border-radius: 50%;
         animation: spin 0.8s linear infinite;
       }
+
+      /* Hide right sidebar on smaller screens */
+      @media (max-width: 1199px) {
+        #chat-panel {
+          display: none;
+        }
+      }
+
+      /* Constrain content width when right sidebar is hidden */
+      @media (min-width: 769px) and (max-width: 1199px) {
+        #table-viewer {
+          max-width: 630px;
+          margin: 0 auto;
+        }
+
+        #input-area {
+          max-width: 630px;
+        }
+      }
+
+      /* Mobile Responsive Styles */
+      @media (max-width: 768px) {
+        body {
+          flex-direction: column;
+        }
+
+        /* Show hamburger menu on mobile */
+        .hamburger-menu {
+          display: flex;
+        }
+
+        /* Mobile table panel - slide in from left */
+        #table-panel {
+          position: fixed;
+          top: 0;
+          left: 0;
+          width: 80%;
+          max-width: 300px;
+          height: 100vh;
+          z-index: 100;
+          transform: translateX(-100%);
+          box-shadow: 2px 0 10px rgba(0, 0, 0, 0.3);
+          display: flex;
+        }
+
+        #table-panel.mobile-open {
+          transform: translateX(0);
+        }
+
+        /* Hide chat panel on mobile */
+        #chat-panel {
+          display: none;
+        }
+
+        /* Make viewer panel full width */
+        #viewer-panel {
+          width: 100%;
+        }
+
+        /* Mobile overlay for menu */
+        .mobile-overlay {
+          position: fixed;
+          top: 0;
+          left: 0;
+          width: 100%;
+          height: 100%;
+          background: rgba(0, 0, 0, 0.5);
+          z-index: 99;
+          display: none;
+        }
+
+        .mobile-overlay.active {
+          display: block;
+        }
+
+        /* Adjust logo for mobile */
+        .logo {
+          top: 12px;
+          left: 12px;
+          font-size: 14px;
+        }
+
+        .logo img,
+        .logo svg {
+          width: 24px;
+          height: 24px;
+        }
+
+        /* Mobile table viewer adjustments */
+        #table-viewer {
+          padding: 20px;
+          padding-top: 60px;
+          padding-bottom: 140px;
+        }
+
+        /* Reduce gap between tables on mobile */
+        .masonry-row {
+          gap: 24px;
+        }
+
+        /* Make tables scrollable horizontally on mobile */
+        .table-box {
+          max-height: 400px;
+        }
+
+        .data-table {
+          font-size: 12px;
+        }
+
+        .data-table th,
+        .data-table td {
+          padding: 8px 10px;
+          font-size: 11px;
+        }
+
+        /* Chart adjustments for mobile */
+        .chart-container {
+          min-width: 280px;
+          max-width: 100%;
+          padding: 12px;
+        }
+
+        .chart-container canvas {
+          height: 250px !important;
+        }
+
+        /* Input area adjustments for mobile */
+        #input-area {
+          padding: 0 16px;
+        }
+
+        #input-area.bottom {
+          bottom: 24px;
+        }
+
+        #input-area.centered {
+          top: 40%;
+        }
+
+        #input-quote {
+          font-size: 14px;
+          margin-bottom: 32px;
+        }
+
+        #input-form {
+          padding: 12px 14px;
+          gap: 6px;
+        }
+
+        #input-form textarea {
+          font-size: 16px; /* Prevent zoom on iOS */
+          padding: 8px 10px;
+        }
+
+        #input-form button {
+          width: 32px;
+          height: 32px;
+        }
+
+        /* Make action buttons always visible on mobile (no hover) */
+        .table-action-btn {
+          opacity: 0.7;
+        }
+
+        .table-action-btn.pinned,
+        .table-action-btn.pin-btn-placeholder {
+          opacity: 1;
+        }
+
+        /* Mobile-friendly table headers */
+        .table-label {
+          font-size: 10px;
+        }
+
+        /* Adjust table header spacing */
+        .table-header {
+          padding: 0 4px 4px 4px;
+        }
+
+        .table-title-group {
+          gap: 6px;
+        }
+
+        .table-actions {
+          gap: 4px;
+        }
+      }
+
+      /* Small mobile devices */
+      @media (max-width: 375px) {
+        #table-viewer {
+          padding: 8px;
+          padding-top: 56px;
+          padding-bottom: 120px;
+        }
+
+        #input-area {
+          padding: 0 12px;
+        }
+
+        #input-quote {
+          font-size: 12px;
+          margin-bottom: 24px;
+        }
+
+        .chart-container {
+          min-width: 100%;
+        }
+
+        .data-table th,
+        .data-table td {
+          padding: 6px 8px;
+          font-size: 10px;
+          min-width: 50px;
+        }
+      }
     </style>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   </head>
@@ -929,6 +1195,14 @@
       </svg>
       <span>RowBot</span>
     </div>
+
+    <div class="hamburger-menu" id="hamburger-menu">
+      <span></span>
+      <span></span>
+      <span></span>
+    </div>
+
+    <div class="mobile-overlay" id="mobile-overlay"></div>
 
     <div id="table-panel" class="panel side-panel hidden-initially">
       <div class="panel-content">
@@ -1038,6 +1312,19 @@
       const tablePanel = document.getElementById("table-panel");
       const chatPanel = document.getElementById("chat-panel");
       let thinkingInterval = null;
+
+      // Mobile hamburger menu
+      const hamburgerMenu = document.getElementById("hamburger-menu");
+      const mobileOverlay = document.getElementById("mobile-overlay");
+
+      function toggleMobileMenu() {
+        hamburgerMenu.classList.toggle("active");
+        tablePanel.classList.toggle("mobile-open");
+        mobileOverlay.classList.toggle("active");
+      }
+
+      hamburgerMenu.addEventListener("click", toggleMobileMenu);
+      mobileOverlay.addEventListener("click", toggleMobileMenu);
 
       const chartInstances = new Map();
       const tableHint = document.querySelector(".table-hint");
