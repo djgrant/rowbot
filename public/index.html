@@ -1473,7 +1473,13 @@
               // no effect
               return;
             } else if (e.metaKey || e.ctrlKey) {
-              visibleTables = new Set([tableName]);
+              const snapshot = snapshots.get(currentSnapshotId);
+              // If already spotlighted, show all tables
+              if (visibleTables.size === 1 && visibleTables.has(tableName)) {
+                visibleTables = new Set(Object.keys(snapshot?.tables || {}));
+              } else {
+                visibleTables = new Set([tableName]);
+              }
             } else {
               if (visibleTables.has(tableName)) {
                 if (visibleTables.size > 1) {
@@ -1994,13 +2000,18 @@
             if (isCmdClick) {
               const snapshot = snapshots.get(currentSnapshotId);
               if (!snapshot || !snapshot.tables[tableName]) return;
-              const nextVisible = new Set([tableName]);
-              for (const pinned of pinnedTables) {
-                if (pinned !== tableName && snapshot.tables[pinned]) {
-                  nextVisible.add(pinned);
+              // If already spotlighted, show all tables
+              if (visibleTables.size === 1 && visibleTables.has(tableName)) {
+                visibleTables = new Set(Object.keys(snapshot.tables));
+              } else {
+                const nextVisible = new Set([tableName]);
+                for (const pinned of pinnedTables) {
+                  if (pinned !== tableName && snapshot.tables[pinned]) {
+                    nextVisible.add(pinned);
+                  }
                 }
+                visibleTables = nextVisible;
               }
-              visibleTables = nextVisible;
             } else {
               visibleTables.delete(tableName);
             }
