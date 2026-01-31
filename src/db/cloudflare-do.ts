@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import type { DatabaseAdapter, DbSnapshot, SqlExecutionResult } from "../types/index.ts";
 import { splitSqlStatements } from "../utils/sql.ts";
+import { buildSnapshot, getUserTableNames, type QueryExecutor } from "./utils.ts";
 
 // Cloudflare Workers types (provided by @cloudflare/workers-types)
 import type { DurableObjectNamespace, SqlStorage, DurableObjectState } from "@cloudflare/workers-types";
@@ -15,35 +16,24 @@ export interface DurableObjectEnv {
 }
 
 /**
- * Legacy class - kept for migration compatibility
- */
-export class SqlSession extends DurableObject {}
-
-/**
  * Durable Object for per-conversation SQLite storage on Cloudflare Workers
  */
 export class SqlSessionV2 extends DurableObject implements DatabaseAdapter {
   private sql: SqlStorage;
+  private executor: QueryExecutor;
 
   constructor(ctx: DurableObjectState, env: DurableObjectEnv) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
+    this.executor = {
+      query: <T>(sql: string) => this.sql.exec(sql).toArray() as T[],
+      exec: (sql: string) => this.sql.exec(sql),
+    };
   }
 
   async getSnapshot(): Promise<DbSnapshot> {
-    const tables = this.sql
-      .exec("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%'")
-      .toArray() as { name: string }[];
-
-    const snapshot: DbSnapshot = {};
-
-    for (const { name } of tables) {
-      const schema = this.sql.exec(`PRAGMA table_info('${name}')`).toArray();
-      const rows = this.sql.exec(`SELECT * FROM '${name}' LIMIT 1000`).toArray();
-      snapshot[name] = { schema, rows };
-    }
-
-    return snapshot;
+    const tableNames = getUserTableNames(this.executor);
+    return buildSnapshot(tableNames, this.executor);
   }
 
   async executeSQL(sql: string): Promise<SqlExecutionResult> {
@@ -67,14 +57,10 @@ export class SqlSessionV2 extends DurableObject implements DatabaseAdapter {
   }
 
   async reset(): Promise<DbSnapshot> {
-    const tables = this.sql
-      .exec("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%'")
-      .toArray() as { name: string }[];
-
-    for (const { name } of tables) {
+    const tableNames = getUserTableNames(this.executor);
+    for (const name of tableNames) {
       this.sql.exec(`DROP TABLE IF EXISTS '${name}'`);
     }
-
     return this.getSnapshot();
   }
 }

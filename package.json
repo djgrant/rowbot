@@ -12,11 +12,8 @@
   },
   "dependencies": {
     "@ai-sdk/gateway": "^3.0.29",
-    "@ai-sdk/react": "^3.0.66",
     "ai": "^6.0.64",
-    "hono": "^4.11.7",
-    "react": "^19.2.4",
-    "react-dom": "^19.2.4"
+    "hono": "^4.11.7"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20260131.0",
@@ -24,8 +21,6 @@
     "@pokit/prompter-clack": "^0.0.31",
     "@pokit/reporter-clack": "^0.0.31",
     "@types/bun": "latest",
-    "@types/react": "^19.2.10",
-    "@types/react-dom": "^19.2.3",
     "typescript": "^5.9.3",
     "wrangler": "latest"
   }

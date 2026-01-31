@@ -16,9 +16,9 @@ import type {
 const MAX_RETRIES = 5;
 
 /**
- * Generate a hash for a database snapshot
+ * Generate a hash for a database snapshot using SHA-256
  */
-export function hashSnapshot(snapshot: DbSnapshot): string {
+export async function hashSnapshot(snapshot: DbSnapshot): Promise<string> {
   const sorted = Object.keys(snapshot)
     .sort()
     .map((name) => {
@@ -30,13 +30,11 @@ export function hashSnapshot(snapshot: DbSnapshot): string {
     })
     .join("|");
 
-  let hash = 0;
-  for (let i = 0; i < sorted.length; i++) {
-    hash = (hash << 5) - hash + sorted.charCodeAt(i);
-    hash |= 0;
-  }
-
-  return (hash >>> 0).toString(16).padStart(8, "0");
+  const encoder = new TextEncoder();
+  const data = encoder.encode(sorted);
+  const hashBuffer = await crypto.subtle.digest("SHA-256", data);
+  const hashArray = Array.from(new Uint8Array(hashBuffer));
+  return hashArray.map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 16);
 }
 
 /**
@@ -152,7 +150,7 @@ export async function handleChatStream(
 
         const newSnapshot = await db.getSnapshot();
         const snapshotId = crypto.randomUUID();
-        const snapshotHash = hashSnapshot(newSnapshot);
+        const snapshotHash = await hashSnapshot(newSnapshot);
         const tableNames = Object.keys(newSnapshot);
 
         sendEvent("result", {

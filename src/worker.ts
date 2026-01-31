@@ -1,10 +1,10 @@
 import { Hono } from "hono";
-import { SqlSession, SqlSessionV2, type DurableObjectEnv } from "./db/cloudflare-do.ts";
+import { SqlSessionV2, type DurableObjectEnv } from "./db/cloudflare-do.ts";
 import { handleChat, handleReset, handleRestore } from "./routes/handlers.ts";
 import type { ChatRequest, ResetRequest, RestoreRequest, DatabaseAdapter } from "./types/index.ts";
 
 // Re-export Durable Objects for Cloudflare Workers
-export { SqlSession, SqlSessionV2 };
+export { SqlSessionV2 };
 
 interface Env extends DurableObjectEnv {}
 

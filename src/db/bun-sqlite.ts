@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite";
 import type { DatabaseAdapter, DbSnapshot, SqlExecutionResult } from "../types/index.ts";
 import { splitSqlStatements } from "../utils/sql.ts";
+import { buildSnapshot, getUserTableNames, type QueryExecutor } from "./utils.ts";
 
 /**
  * In-memory database storage - maps conversation IDs to SQLite databases
@@ -31,27 +32,19 @@ export function deleteDb(conversationId: string): void {
  */
 export class BunSqliteAdapter implements DatabaseAdapter {
   private db: Database;
+  private executor: QueryExecutor;
 
   constructor(conversationId: string) {
     this.db = getOrCreateDb(conversationId);
+    this.executor = {
+      query: <T>(sql: string) => this.db.query(sql).all() as T[],
+      exec: (sql: string) => this.db.run(sql),
+    };
   }
 
   getSnapshot(): DbSnapshot {
-    const tables = this.db
-      .query(
-        "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'",
-      )
-      .all() as { name: string }[];
-
-    const snapshot: DbSnapshot = {};
-
-    for (const { name } of tables) {
-      const schema = this.db.query(`PRAGMA table_info('${name}')`).all();
-      const rows = this.db.query(`SELECT * FROM '${name}' LIMIT 1000`).all();
-      snapshot[name] = { schema, rows };
-    }
-
-    return snapshot;
+    const tableNames = getUserTableNames(this.executor);
+    return buildSnapshot(tableNames, this.executor);
   }
 
   executeSQL(sql: string): SqlExecutionResult {
@@ -75,16 +68,10 @@ export class BunSqliteAdapter implements DatabaseAdapter {
   }
 
   reset(): DbSnapshot {
-    const tables = this.db
-      .query(
-        "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'",
-      )
-      .all() as { name: string }[];
-
-    for (const { name } of tables) {
+    const tableNames = getUserTableNames(this.executor);
+    for (const name of tableNames) {
       this.db.run(`DROP TABLE IF EXISTS '${name}'`);
     }
-
     return this.getSnapshot();
   }
 }
