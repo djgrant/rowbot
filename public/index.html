@@ -2,7 +2,10 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
     <title>RowBot</title>
     <script
       src="https://challenges.cloudflare.com/turnstile/v0/api.js"
@@ -26,6 +29,20 @@
         --accent: #4ade80;
         --accent-dim: rgba(74, 222, 128, 0.15);
         --accent-highlight: rgba(74, 222, 128, 0.3);
+      }
+
+      @supports (padding-top: constant(safe-area-inset-top)) {
+        :root {
+          --safe-area-inset-top: constant(safe-area-inset-top, 14px);
+          --safe-area-inset-bottom: constant(safe-area-inset-bottom, 0px);
+        }
+      }
+
+      @supports (padding-top: env(safe-area-inset-top)) {
+        :root {
+          --safe-area-inset-top: env(safe-area-inset-top);
+          --safe-area-inset-bottom: env(safe-area-inset-bottom);
+        }
       }
 
       body {
@@ -1111,8 +1128,8 @@
           position: fixed;
           top: 0;
           left: 0;
-          width: 80%;
-          max-width: 300px;
+          width: min(74%, 280px);
+          max-width: 280px;
           height: 100vh;
           z-index: 100;
           transform: translateX(-100%);
@@ -1205,9 +1222,10 @@
 
         /* Mobile table viewer adjustments */
         #table-viewer {
-          padding: 14px;
-          padding-top: calc(52px + env(safe-area-inset-top, 14px));
-          padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px));
+          padding-left: 14px;
+          padding-right: 14px;
+          padding-top: calc(72px + var(--safe-area-inset-top));
+          padding-bottom: calc(92px + var(--safe-area-inset-bottom));
         }
 
         /* Reduce gap between tables on mobile */
@@ -1248,12 +1266,12 @@
         }
 
         #input-area.bottom {
-          bottom: env(safe-area-inset-bottom, 14px);
+          bottom: calc(14px + var(--safe-area-inset-bottom));
         }
 
         #input-area.centered {
           top: auto;
-          bottom: env(safe-area-inset-bottom, 14px);
+          bottom: calc(14px + var(--safe-area-inset-bottom));
           transform: translateX(-50%);
         }
 
@@ -1317,35 +1335,6 @@
 
         .no-tables-message {
           display: block;
-        }
-      }
-
-      /* Small mobile devices */
-      @media (max-width: 375px) {
-        #table-viewer {
-          padding: 8px;
-          padding-top: 56px;
-          padding-bottom: 120px;
-        }
-
-        #input-area {
-          padding: 0 12px;
-        }
-
-        #input-quote {
-          font-size: 12px;
-          margin-bottom: 24px;
-        }
-
-        .chart-container {
-          min-width: 100%;
-        }
-
-        .data-table th,
-        .data-table td {
-          padding: 6px 8px;
-          font-size: 10px;
-          min-width: 50px;
         }
       }
     </style>
