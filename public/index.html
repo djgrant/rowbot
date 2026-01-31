@@ -127,8 +127,8 @@
 
       .blank-slate-btn:hover {
         background: var(--surface2);
-        border-color: var(--text-dim);
-        color: var(--text);
+        border-color: #ef4444;
+        color: #ef4444;
       }
 
       #table-list {
@@ -346,6 +346,8 @@
         align-items: center;
         justify-content: center;
         flex-shrink: 0;
+        position: relative;
+        top: 1px;
       }
 
       .table-action-btn.pin-btn-placeholder {
@@ -439,7 +441,7 @@
 
       .data-table th {
         text-align: left;
-        padding: 10px 16px;
+        padding: 10px 15px;
         background: var(--surface2);
         border-bottom: 1px solid var(--border);
         font-size: 12px;
@@ -449,7 +451,9 @@
         min-width: 60px;
         cursor: pointer;
         user-select: none;
-        position: relative;
+        position: sticky;
+        top: 0;
+        z-index: 1;
       }
 
       .data-table th:hover {
@@ -484,7 +488,7 @@
       }
 
       .data-table td {
-        padding: 6px 16px;
+        padding: 10px 15px;
         border-bottom: 1px solid var(--border);
         max-width: 400px;
         overflow-wrap: break-word;
@@ -721,6 +725,11 @@
         color: #4ade80;
       }
 
+      .table-badge.updated-table {
+        background: rgba(251, 146, 60, 0.2);
+        color: #fb923c;
+      }
+
       .table-badge.existing-table {
         background: rgba(136, 136, 136, 0.2);
         color: #888;
@@ -735,14 +744,13 @@
         font-size: 11px;
         color: var(--text-dim);
         white-space: pre-wrap;
-        max-height: 60px;
+        max-height: 0;
         overflow: hidden;
-        display: -webkit-box;
-        -webkit-line-clamp: 3;
-        -webkit-box-orient: vertical;
+        display: none;
       }
 
       .snapshot-sql.expanded {
+        display: block;
         max-height: none;
         max-width: 600px;
         word-break: break-word;
@@ -752,13 +760,17 @@
         background: none;
         border: none;
         color: var(--text-dim);
-        font-size: 12px;
+        font-size: 11px;
         cursor: pointer;
         padding: 2px;
         opacity: 0.6;
         transition: opacity 0.2s;
         display: inline-flex;
         align-items: center;
+        gap: 4px;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        font-weight: 500;
       }
 
       .expand-btn:hover {
@@ -779,6 +791,48 @@
         border-radius: 6px;
         font-size: 12px;
         margin-top: 8px;
+      }
+
+      .retry-indicator {
+        color: #fbbf24;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        padding: 12px;
+        border-radius: 8px;
+        font-size: 13px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .retry-indicator .retry-spinner {
+        width: 12px;
+        height: 12px;
+        border: 2px solid transparent;
+        border-top-color: #fbbf24;
+        border-radius: 50%;
+        animation: spin 0.8s linear infinite;
+      }
+
+      .generating-indicator {
+        color: var(--text-dim);
+        background: var(--surface);
+        border: 1px solid var(--border);
+        padding: 12px;
+        border-radius: 8px;
+        font-size: 13px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .generating-indicator .generating-spinner {
+        width: 12px;
+        height: 12px;
+        border: 2px solid transparent;
+        border-top-color: var(--text-dim);
+        border-radius: 50%;
+        animation: spin 0.8s linear infinite;
       }
     </style>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
@@ -1118,11 +1172,30 @@
                   }
                 </div>`;
               } else {
+                // Handle pending/retry state
+                if (msg.pending) {
+                  if (msg.retry) {
+                    return `
+                      <div class="retry-indicator">
+                        <span class="retry-spinner"></span>
+                        <span>Retrying (attempt ${msg.retry.attempt}/${msg.retry.maxRetries})</span>
+                      </div>
+                    `;
+                  } else {
+                    return `
+                      <div class="generating-indicator">
+                        <span class="generating-spinner"></span>
+                        <span>Generating...</span>
+                      </div>
+                    `;
+                  }
+                }
+
                 const snapshot = snapshots.get(msg.snapshotId);
                 const isActive = idx === activeIndex;
                 const tableNames = snapshot ? Object.keys(snapshot.tables) : [];
 
-                // Determine table states (new, existing, removed)
+                // Determine table states (new, updated, existing, removed)
                 let prevSnapshot = null;
                 for (let i = idx - 1; i >= 0; i--) {
                   if (
@@ -1139,10 +1212,26 @@
                   : new Set();
                 const currentTables = new Set(tableNames);
 
-                const newTables = tableNames.filter((t) => !prevTables.has(t));
-                const existingTables = tableNames.filter((t) =>
-                  prevTables.has(t),
-                );
+                const newTables = [];
+                const updatedTables = [];
+                const existingTables = [];
+
+                for (const tableName of tableNames) {
+                  if (!prevTables.has(tableName)) {
+                    // Brand new table
+                    newTables.push(tableName);
+                  } else {
+                    // Table existed before - check if data changed
+                    const prevHash = hashTableData(prevSnapshot.tables[tableName].rows);
+                    const currentHash = hashTableData(snapshot.tables[tableName].rows);
+                    if (prevHash !== currentHash) {
+                      updatedTables.push(tableName);
+                    } else {
+                      existingTables.push(tableName);
+                    }
+                  }
+                }
+
                 const removedTables = [...prevTables].filter(
                   (t) => !currentTables.has(t),
                 );
@@ -1150,7 +1239,6 @@
                 const summaryText = msg.content;
                 const rawSql = getMessageSql(msg);
                 const filteredSql = filterDropStatements(rawSql);
-                const needsExpand = filteredSql.length > 150;
                 const errorHtml = msg.error
                   ? `<div class="error">${escapeHtml(msg.error)}</div>`
                   : snapshot?.execution?.error
@@ -1161,11 +1249,13 @@
               <div class="snapshot-card">
                 ${
                   newTables.length > 0 ||
+                  updatedTables.length > 0 ||
                   existingTables.length > 0 ||
                   removedTables.length > 0
                     ? `
                 <div class="snapshot-tables">
                   ${newTables.map((t) => `<span class="table-badge new-table">${t}</span>`).join("")}
+                  ${updatedTables.map((t) => `<span class="table-badge updated-table">${t}</span>`).join("")}
                   ${existingTables.map((t) => `<span class="table-badge existing-table">${t}</span>`).join("")}
                   ${removedTables.map((t) => `<span class="table-badge removed-table">${t}</span>`).join("")}
                 </div>`
@@ -1174,16 +1264,13 @@
                 ${
                   filteredSql
                     ? `
-                <div class="snapshot-sql" data-msg-idx="${idx}">${escapeHtml(filteredSql.slice(0, 150))}${needsExpand ? "..." : ""}</div>
-                ${
-                  needsExpand
-                    ? `<button class="expand-btn expand-sql" data-msg-idx="${idx}" title="Expand SQL">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <polyline points="6 9 12 15 18 9"></polyline>
-                    </svg>
-                  </button>`
-                    : ""
-                }
+                <button class="expand-btn expand-sql" data-msg-idx="${idx}" title="Show SQL">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="6 9 12 15 18 9"></polyline>
+                  </svg>
+                  <span>SQL</span>
+                </button>
+                <div class="snapshot-sql" data-msg-idx="${idx}">${escapeHtml(filteredSql)}</div>
                 `
                     : ""
                 }
@@ -1211,18 +1298,16 @@
             const sqlEl = messagesEl.querySelector(
               `.snapshot-sql[data-msg-idx="${idx}"]`,
             );
-            const msg = messages[idx];
-            const filteredSql = filterDropStatements(getMessageSql(msg));
             const isExpanded = sqlEl.classList.contains("expanded");
 
             if (isExpanded) {
               sqlEl.classList.remove("expanded");
-              sqlEl.textContent = filteredSql.slice(0, 150) + "...";
-              btn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>`;
+              btn.title = "Show SQL";
+              btn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg><span>SQL</span>`;
             } else {
               sqlEl.classList.add("expanded");
-              sqlEl.textContent = filteredSql;
-              btn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"></polyline></svg>`;
+              btn.title = "Hide SQL";
+              btn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"></polyline></svg><span>SQL</span>`;
             }
           });
         });
@@ -1816,6 +1901,16 @@
         selectedMessageIndex = -1;
 
         messages.push({ role: "user", content });
+
+        // Add a placeholder message for status updates
+        const placeholderIndex = messages.length;
+        messages.push({
+          role: "assistant",
+          content: "",
+          snapshotId: "pending-" + Date.now(),
+          pending: true,
+        });
+
         renderMessages();
         moveInputToBottom();
         setLoading(true);
@@ -1841,7 +1936,55 @@
             throw new Error(`Server error: ${res.status} ${res.statusText}`);
           }
 
-          const data = await res.json();
+          const reader = res.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = "";
+          let data = null;
+
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+
+            buffer += decoder.decode(value, { stream: true });
+            const lines = buffer.split("\n");
+            buffer = lines.pop() || "";
+
+            for (const line of lines) {
+              if (line.startsWith("event: ")) {
+                const eventType = line.slice(7);
+                continue;
+              }
+              if (line.startsWith("data: ")) {
+                const eventData = JSON.parse(line.slice(6));
+
+                if (eventData.attempt !== undefined) {
+                  // Retry event - update placeholder message
+                  messages[placeholderIndex] = {
+                    role: "assistant",
+                    content: "",
+                    snapshotId: "retry-" + Date.now(),
+                    pending: true,
+                    retry: {
+                      attempt: eventData.attempt,
+                      maxRetries: eventData.maxRetries,
+                      error: eventData.error,
+                    },
+                  };
+                  renderMessages();
+                } else if (eventData.snapshotId) {
+                  // Final result
+                  data = eventData;
+                } else if (eventData.error) {
+                  // Error event
+                  throw new Error(eventData.error);
+                }
+              }
+            }
+          }
+
+          if (!data) {
+            throw new Error("No result received from server");
+          }
 
           const previousSnapshot = snapshots.get(currentSnapshotId);
 
@@ -1851,12 +1994,13 @@
             execution: data.execution,
           });
 
-          messages.push({
+          // Replace placeholder with final message
+          messages[placeholderIndex] = {
             role: "assistant",
             content: formatSnapshotSummary(data),
             snapshotId: data.snapshotId,
             error: data.execution?.error,
-          });
+          };
 
           previousSnapshotId = currentSnapshotId;
           currentSnapshotId = data.snapshotId;
@@ -1882,24 +2026,24 @@
           renderTableList();
         } catch (err) {
           if (err.name === "AbortError") {
-            messages.push({
+            messages[placeholderIndex] = {
               role: "assistant",
               content: "",
               snapshotId: "aborted-" + Date.now(),
               error: "Request cancelled",
-            });
+            };
           } else {
             const errorMsg = err.message.includes("timeout")
               ? "Request timed out"
               : err.message.includes("fetch")
                 ? "Network error - check connection"
                 : err.message;
-            messages.push({
+            messages[placeholderIndex] = {
               role: "assistant",
               content: "",
               snapshotId: "error-" + Date.now(),
               error: errorMsg,
-            });
+            };
           }
           renderMessages();
         } finally {

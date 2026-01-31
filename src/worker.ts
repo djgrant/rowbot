@@ -199,52 +199,88 @@ app.post("/api/chat", async (c) => {
       messages: payload,
     });
 
-  const { text: sql } = await assistantCall(assistantPayload);
+  const MAX_RETRIES = 5;
+  const encoder = new TextEncoder();
 
-  // Execute the SQL
-  let execResult = await session.executeSQL(sql);
-  let finalSql = sql;
-  let debugInfo:
-    | {
-        attemptedFix: true;
-        originalSql: string;
-        originalError?: string;
+  const stream = new ReadableStream({
+    async start(controller) {
+      const sendEvent = (event: string, data: any) => {
+        controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
+      };
+
+      try {
+        sendEvent("status", { status: "generating" });
+
+        const { text: sql } = await assistantCall(assistantPayload);
+
+        let execResult = await session.executeSQL(sql);
+        let finalSql = sql;
+        let attempt = 0;
+        let debugInfo:
+          | {
+              attemptedFix: true;
+              originalSql: string;
+              originalError?: string;
+              attempts: number;
+            }
+          | undefined;
+
+        while (!execResult.success && attempt < MAX_RETRIES) {
+          attempt++;
+          
+          if (attempt === 1) {
+            debugInfo = {
+              attemptedFix: true,
+              originalSql: sql,
+              originalError: execResult.error,
+              attempts: 0,
+            };
+          }
+
+          sendEvent("retry", { attempt, maxRetries: MAX_RETRIES, error: execResult.error });
+
+          const debugPrompt = `sql + error: ${finalSql} → ${execResult.error ?? "unknown error"}; please fix only the failing statement and return the corrected SQL.`;
+          const { text: fixedSql } = await assistantCall([
+            { role: "user", content: debugPrompt },
+          ]);
+
+          finalSql = fixedSql;
+          execResult = await session.executeSQL(fixedSql);
+          
+          if (debugInfo) {
+            debugInfo.attempts = attempt;
+          }
+        }
+
+        const newSnapshot = await session.getSnapshot();
+        const snapshotId = crypto.randomUUID();
+        const snapshotHash = hashSnapshot(newSnapshot);
+        const tableNames = Object.keys(newSnapshot);
+
+        sendEvent("result", {
+          snapshotId,
+          snapshotHash,
+          tableNames,
+          sql: finalSql,
+          execution: debugInfo
+            ? { ...execResult, debug: debugInfo }
+            : execResult,
+          tables: newSnapshot,
+        });
+      } catch (err: any) {
+        sendEvent("error", { error: err.message });
+      } finally {
+        controller.close();
       }
-    | undefined;
+    },
+  });
 
-  if (!execResult.success) {
-    debugInfo = {
-      attemptedFix: true,
-      originalSql: sql,
-      originalError: execResult.error,
-    };
-
-    const debugPrompt = `sql + error: ${sql} → ${execResult.error ?? "unknown error"}; please fix only the failing statement and return the corrected SQL.`;
-    const { text: fixedSql } = await assistantCall([
-      { role: "user", content: debugPrompt },
-    ]);
-
-    finalSql = fixedSql;
-    execResult = await session.executeSQL(fixedSql);
-  }
-
-  // Get updated snapshot
-  const newSnapshot = await session.getSnapshot();
-
-  const snapshotId = crypto.randomUUID();
-
-  const snapshotHash = hashSnapshot(newSnapshot);
-  const tableNames = Object.keys(newSnapshot);
-
-  return c.json({
-    snapshotId,
-    snapshotHash,
-    tableNames,
-    sql: finalSql,
-    execution: debugInfo
-      ? { ...execResult, debug: debugInfo }
-      : execResult,
-    tables: newSnapshot,
+  return new Response(stream, {
+    headers: {
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "no-cache",
+      Connection: "keep-alive",
+    },
   });
 });
 

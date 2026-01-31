@@ -188,56 +188,94 @@ app.post("/api/chat", async (c) => {
     })),
   });
 
-  // Execute the SQL with auto-correction retry
-  let execResult = executeSQL(db, sql);
-  let finalSql = sql;
+  const MAX_RETRIES = 5;
+  const encoder = new TextEncoder();
 
-  // If execution failed, try to auto-correct and retry once
-  if (!execResult.success && execResult.error) {
-    console.log("SQL execution failed, attempting auto-correction:", execResult.error);
+  const stream = new ReadableStream({
+    async start(controller) {
+      const sendEvent = (event: string, data: any) => {
+        controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
+      };
 
-    const correctionPrompt = `The following SQL failed with this error:
+      try {
+        sendEvent("status", { status: "generating" });
+
+        let execResult = executeSQL(db, sql);
+        let finalSql = sql;
+        let attempt = 0;
+        let debugInfo:
+          | {
+              attemptedFix: true;
+              originalSql: string;
+              originalError?: string;
+              attempts: number;
+            }
+          | undefined;
+
+        while (!execResult.success && attempt < MAX_RETRIES) {
+          attempt++;
+          
+          if (attempt === 1) {
+            debugInfo = {
+              attemptedFix: true,
+              originalSql: sql,
+              originalError: execResult.error,
+              attempts: 0,
+            };
+          }
+
+          sendEvent("retry", { attempt, maxRetries: MAX_RETRIES, error: execResult.error });
+
+          const correctionPrompt = `The following SQL failed with this error:
 Error: ${execResult.error}
 
 Original SQL:
-${sql}
+${finalSql}
 
 Current database schema:
 ${tableInfo || "(none)"}
 
 Please provide ONLY the corrected SQL that will execute successfully. Do not include explanations or markdown - just the raw SQL statements.`;
 
-    const { text: correctedSql } = await generateText({
-      model,
-      system: systemPrompt,
-      messages: [
-        {
-          role: "user",
-          content: correctionPrompt,
-        },
-      ],
-    });
+          const { text: correctedSql } = await generateText({
+            model,
+            system: systemPrompt,
+            messages: [{ role: "user", content: correctionPrompt }],
+          });
 
-    finalSql = correctedSql;
-    execResult = executeSQL(db, correctedSql);
+          finalSql = correctedSql;
+          execResult = executeSQL(db, finalSql);
+          
+          if (debugInfo) {
+            debugInfo.attempts = attempt;
+          }
+        }
 
-    if (execResult.success) {
-      console.log("Auto-correction succeeded!");
-    } else {
-      console.log("Auto-correction failed:", execResult.error);
-    }
-  }
+        const newSnapshot = getDbSnapshot(db);
+        const snapshotId = crypto.randomUUID();
 
-  // Get updated snapshot
-  const newSnapshot = getDbSnapshot(db);
+        sendEvent("result", {
+          snapshotId,
+          sql: finalSql,
+          execution: debugInfo
+            ? { ...execResult, debug: debugInfo }
+            : execResult,
+          tables: newSnapshot,
+        });
+      } catch (err: any) {
+        sendEvent("error", { error: err.message });
+      } finally {
+        controller.close();
+      }
+    },
+  });
 
-  const snapshotId = crypto.randomUUID();
-
-  return c.json({
-    snapshotId,
-    sql: finalSql,
-    execution: execResult,
-    tables: newSnapshot,
+  return new Response(stream, {
+    headers: {
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "no-cache",
+      Connection: "keep-alive",
+    },
   });
 });
 
