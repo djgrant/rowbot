@@ -110,13 +110,13 @@
         display: flex;
         align-items: center;
         justify-content: space-between;
-        padding: 8px 12px;
+        padding: 12px 12px;
         background: var(--surface);
         border: 1px solid var(--border);
         border-radius: 6px;
         color: var(--text-dim);
         font-family: inherit;
-        font-size: 12px;
+        font-size: 11px;
         cursor: pointer;
         transition:
           background 0.2s,
@@ -651,7 +651,7 @@
         padding-top: 31px;
         display: flex;
         flex-direction: column;
-        gap: 12px;
+        gap: 16px;
       }
 
       .message {
@@ -1222,8 +1222,12 @@
                     newTables.push(tableName);
                   } else {
                     // Table existed before - check if data changed
-                    const prevHash = hashTableData(prevSnapshot.tables[tableName].rows);
-                    const currentHash = hashTableData(snapshot.tables[tableName].rows);
+                    const prevHash = hashTableData(
+                      prevSnapshot.tables[tableName].rows,
+                    );
+                    const currentHash = hashTableData(
+                      snapshot.tables[tableName].rows,
+                    );
                     if (prevHash !== currentHash) {
                       updatedTables.push(tableName);
                     } else {

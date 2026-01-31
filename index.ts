@@ -66,10 +66,7 @@ function executeSQL(
   sql: string,
 ): { success: boolean; error?: string; results?: any[] } {
   try {
-    const statements = sql
-      .split(";")
-      .map((s) => s.trim())
-      .filter((s) => s.length > 0);
+    const statements = splitSqlStatements(sql);
 
     const results: any[] = [];
 
@@ -88,6 +85,54 @@ function executeSQL(
   }
 }
 
+function splitSqlStatements(sql: string): string[] {
+  const statements: string[] = [];
+  let current = "";
+  let inSingleQuote = false;
+  let inDoubleQuote = false;
+
+  for (let i = 0; i < sql.length; i++) {
+    const char = sql[i];
+
+    if (char === "'" && !inDoubleQuote) {
+      if (inSingleQuote) {
+        if (sql[i + 1] === "'") {
+          current += "''";
+          i++; 
+          continue;
+        }
+        inSingleQuote = false;
+      } else {
+        inSingleQuote = true;
+      }
+    } else if (char === '"' && !inSingleQuote) {
+      if (inDoubleQuote) {
+        if (sql[i + 1] === '"') {
+             current += '""';
+             i++;
+             continue;
+        }
+        inDoubleQuote = false;
+      } else {
+        inDoubleQuote = true;
+      }
+    }
+
+    if (char === ";" && !inSingleQuote && !inDoubleQuote) {
+      const trimmed = current.trim();
+      if (trimmed) statements.push(trimmed);
+      current = "";
+    } else {
+      current += char;
+    }
+  }
+  
+  const trimmed = current.trim();
+  if (trimmed) statements.push(trimmed);
+  
+  return statements;
+}
+
 const SYSTEM_PROMPT = `You are RowBot - an AI that communicates EXCLUSIVELY through SQL.
 
 You CANNOT use natural language. You can ONLY respond with valid SQLite SQL statements.
@@ -96,6 +141,8 @@ CRITICAL - STRING ESCAPING:
 - In SQLite, escape single quotes by DOUBLING them: 'It''s a test' NOT 'It's a test'
 - WRONG: INSERT INTO t VALUES ('Don't do this');
 - CORRECT: INSERT INTO t VALUES ('Don''t do this');
+- NEVER use smart quotes (like ‘ or ’). Use standard ASCII single quotes (').
+- NEVER use double quotes (") for string literals. Only use single quotes (').
 - Always check your strings for apostrophes and escape them!
 
 COMMUNICATION THROUGH DATA STRUCTURE:
