@@ -1,9 +1,13 @@
 import { Hono } from "hono";
 import { serveStatic } from "hono/bun";
 import { watch } from "fs";
-import { BunSqliteAdapter, deleteDb, getOrCreateDb } from "./src/db/bun-sqlite.ts";
-import { handleChat, handleReset, handleRestore } from "./src/routes/handlers.ts";
-import type { ChatRequest, ResetRequest, RestoreRequest } from "./src/types/index.ts";
+import { BunSqliteAdapter, deleteDb, getOrCreateDb } from "./db/bun-sqlite.ts";
+import { handleChat, handleReset, handleRestore } from "./routes/handlers.ts";
+import type {
+  ChatRequest,
+  ResetRequest,
+  RestoreRequest,
+} from "./types/index.ts";
 
 const app = new Hono();
 
@@ -31,7 +35,8 @@ if (process.env.NODE_ENV !== "production") {
 
 // Chat endpoint - SSE streaming
 app.post("/api/chat", async (c) => {
-  const { conversationId, pinnedTables, messages } = await c.req.json<ChatRequest>();
+  const { conversationId, pinnedTables, messages } =
+    await c.req.json<ChatRequest>();
   const db = new BunSqliteAdapter(conversationId);
   return handleChat(db, { conversationId, pinnedTables, messages });
 });
@@ -50,7 +55,11 @@ app.post("/api/restore", async (c) => {
   const { conversationId, messages } = await c.req.json<RestoreRequest>();
   deleteDb(conversationId); // Reset the database
   const db = new BunSqliteAdapter(conversationId);
-  return handleRestore(db, { conversationId, snapshotId: crypto.randomUUID(), messages });
+  return handleRestore(db, {
+    conversationId,
+    snapshotId: crypto.randomUUID(),
+    messages,
+  });
 });
 
 // Serve static files
