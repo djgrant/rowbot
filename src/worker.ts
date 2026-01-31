@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { SqlSession, SqlSessionV2, type DurableObjectEnv } from "./db/cloudflare-do.ts";
 import { handleChat, handleReset, handleRestore } from "./routes/handlers.ts";
-import type { ChatRequest, ResetRequest, RestoreRequest } from "./types/index.ts";
+import type { ChatRequest, ResetRequest, RestoreRequest, DatabaseAdapter } from "./types/index.ts";
 
 // Re-export Durable Objects for Cloudflare Workers
 export { SqlSession, SqlSessionV2 };
@@ -23,16 +23,18 @@ async function verifyTurnstile(token: string, secretKey: string): Promise<boolea
     body: formData,
   });
 
-  const outcome = await result.json<{ success: boolean }>();
+  const outcome = (await result.json()) as { success: boolean };
   return outcome.success;
 }
 
 /**
  * Get Durable Object stub for a conversation
+ * Note: Returns DurableObjectStub which proxies to SqlSessionV2 at runtime
  */
-function getSession(env: Env, conversationId: string): SqlSessionV2 {
+function getSession(env: Env, conversationId: string): DatabaseAdapter {
   const id = env.SQL_SESSION.idFromName(conversationId);
-  return env.SQL_SESSION.get(id);
+  // Cast to DatabaseAdapter since the stub proxies these methods at runtime
+  return env.SQL_SESSION.get(id) as unknown as DatabaseAdapter;
 }
 
 // Chat endpoint with SSE streaming

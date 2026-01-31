@@ -2,6 +2,9 @@ import { DurableObject } from "cloudflare:workers";
 import type { DatabaseAdapter, DbSnapshot, SqlExecutionResult } from "../types/index.ts";
 import { splitSqlStatements } from "../utils/sql.ts";
 
+// Cloudflare Workers types (provided by @cloudflare/workers-types)
+import type { DurableObjectNamespace, SqlStorage, DurableObjectState } from "@cloudflare/workers-types";
+
 /**
  * Durable Object environment interface
  */

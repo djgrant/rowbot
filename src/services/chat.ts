@@ -22,7 +22,7 @@ export function hashSnapshot(snapshot: DbSnapshot): string {
   const sorted = Object.keys(snapshot)
     .sort()
     .map((name) => {
-      const table = snapshot[name];
+      const table = snapshot[name]!;
       return `${name}:${JSON.stringify({
         schema: table.schema,
         rows: table.rows,
