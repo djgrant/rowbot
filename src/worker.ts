@@ -1,0 +1,226 @@
+import { Hono } from "hono";
+import { gateway } from "@ai-sdk/gateway";
+import { generateText } from "ai";
+import { DurableObject } from "cloudflare:workers";
+
+interface Env {
+  SQL_SESSION: DurableObjectNamespace<SqlSession>;
+  AI_GATEWAY_API_KEY: string;
+}
+
+// Durable Object for per-conversation SQLite
+export class SqlSession extends DurableObject {
+  private sql: SqlStorage;
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    this.sql = ctx.storage.sql;
+  }
+
+  async getSnapshot(): Promise<Record<string, { schema: any[]; rows: any[] }>> {
+    const tables = this.sql
+      .exec("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%'")
+      .toArray() as { name: string }[];
+
+    const snapshot: Record<string, { schema: any[]; rows: any[] }> = {};
+
+    for (const { name } of tables) {
+      const schema = this.sql.exec(`PRAGMA table_info('${name}')`).toArray();
+      const rows = this.sql.exec(`SELECT * FROM '${name}' LIMIT 1000`).toArray();
+      snapshot[name] = { schema, rows };
+    }
+
+    return snapshot;
+  }
+
+  async executeSQL(sql: string): Promise<{ success: boolean; error?: string; results?: any[] }> {
+    try {
+      const statements = sql
+        .split(";")
+        .map((s) => s.trim())
+        .filter((s) => s.length > 0);
+
+      const results: any[] = [];
+
+      for (const stmt of statements) {
+        if (stmt.toLowerCase().startsWith("select")) {
+          results.push(this.sql.exec(stmt).toArray());
+        } else {
+          this.sql.exec(stmt);
+          results.push({ affected: true });
+        }
+      }
+
+      return { success: true, results };
+    } catch (e: any) {
+      return { success: false, error: e.message };
+    }
+  }
+
+  async reset(): Promise<Record<string, { schema: any[]; rows: any[] }>> {
+    const tables = this.sql
+      .exec("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%'")
+      .toArray() as { name: string }[];
+
+    for (const { name } of tables) {
+      this.sql.exec(`DROP TABLE IF EXISTS '${name}'`);
+    }
+
+    return this.getSnapshot();
+  }
+}
+
+const SYSTEM_PROMPT = `You are RowBot - an AI that communicates EXCLUSIVELY through SQL.
+
+You CANNOT use natural language. You can ONLY respond with valid SQLite SQL statements.
+
+CRITICAL - STRING ESCAPING:
+- In SQLite, escape single quotes by DOUBLING them: 'It''s a test' NOT 'It's a test'
+- WRONG: INSERT INTO t VALUES ('Don't do this');
+- CORRECT: INSERT INTO t VALUES ('Don''t do this');
+- Always check your strings for apostrophes and escape them!
+
+COMMUNICATION THROUGH DATA STRUCTURE:
+Instead of writing prose, express yourself through meaningful database schemas and data:
+- Create tables that model the concepts you're explaining
+- Use columns, relationships, and data types to convey structure
+- Insert example data that illustrates your points
+- The table names, column names, and data ARE your response
+
+FLAT DATA VIEWS:
+- ALWAYS create denormalized, flat tables that are easy to read
+- DO NOT use foreign keys or separate lookup tables
+- Embed all related data directly in the table as columns
+- Example: Instead of a "category_id" column referencing a categories table, use a "category_name" column with the actual value
+- Each table should be self-contained and readable without needing to join other tables
+
+EXAMPLES:
+- Asked about programming languages? Create a "languages" table with columns like name, paradigm, year_created, use_cases
+- Asked to explain something? Create tables that model the concept with real example data
+- Asked to help with a task? Create tables representing the solution, steps, or outputs
+
+CHARTS - To render data as a graph, include a _chart_type column:
+- Add column "_chart_type" with value: 'bar', 'line', 'pie', or 'doughnut'
+- First non-underscore column = labels (x-axis)
+- Remaining columns = data series (y-axis values)
+- Example: CREATE TABLE sales_chart (_chart_type TEXT, month TEXT, revenue INTEGER, costs INTEGER);
+         INSERT INTO sales_chart VALUES ('bar', 'Jan', 1000, 800), ('bar', 'Feb', 1200, 850);
+- Use charts when visualizing trends, comparisons, or distributions
+
+DATA HYGIENE:
+- DROP tables that are no longer relevant to the conversation
+- DELETE rows that are outdated
+- Keep the database focused on the current topic
+- Reset aggressively - a clean database is better than a cluttered one
+- NEVER DROP or DELETE from PINNED tables - the user has explicitly marked these to keep
+
+RULES:
+1. ONLY output valid SQL statements - no explanations, no markdown, no comments
+2. ESCAPE single quotes by doubling them: '' instead of '
+3. Express ideas through table structure and data, not just text in rows
+4. Table names and column names should be descriptive and meaningful
+5. Clean up old/irrelevant tables with DROP TABLE (except pinned tables)
+6. Separate multiple statements with semicolons
+
+Current database tables:
+{{TABLES}}
+
+Pinned tables (DO NOT DROP):
+{{PINNED}}
+
+Respond ONLY with SQL. Begin.`;
+
+const app = new Hono<{ Bindings: Env }>();
+
+app.post("/api/chat", async (c) => {
+  const { conversationId, pinnedTables, messages } = await c.req.json<{
+    conversationId: string;
+    pinnedTables?: string[];
+    messages: { role: "user" | "assistant"; content: string }[];
+  }>();
+
+  const id = c.env.SQL_SESSION.idFromName(conversationId);
+  const session = c.env.SQL_SESSION.get(id);
+
+  // Get current table schemas for context
+  const snapshot = await session.getSnapshot();
+  const tableInfo = Object.entries(snapshot)
+    .map(([name, { schema }]) => {
+      const cols = (schema as any[])
+        .map((col) => `${col.name} ${col.type}`)
+        .join(", ");
+      return `- ${name}(${cols})`;
+    })
+    .join("\n");
+
+  const pinnedInfo = pinnedTables?.length
+    ? pinnedTables.map((t) => `- ${t}`).join("\n")
+    : "(none)";
+
+  const systemPrompt = SYSTEM_PROMPT.replace(
+    "{{TABLES}}",
+    tableInfo || "(none)",
+  ).replace("{{PINNED}}", pinnedInfo);
+
+  const model = gateway.languageModel("openai/gpt-oss-120b");
+
+  const { text: sql } = await generateText({
+    model,
+    system: systemPrompt,
+    messages: messages.map((m) => ({
+      role: m.role,
+      content: m.content,
+    })),
+  });
+
+  // Execute the SQL
+  const execResult = await session.executeSQL(sql);
+
+  // Get updated snapshot
+  const newSnapshot = await session.getSnapshot();
+
+  const snapshotId = crypto.randomUUID();
+
+  return c.json({
+    snapshotId,
+    sql,
+    execution: execResult,
+    tables: newSnapshot,
+  });
+});
+
+app.post("/api/reset", async (c) => {
+  const { conversationId } = await c.req.json<{ conversationId: string }>();
+  
+  const id = c.env.SQL_SESSION.idFromName(conversationId);
+  const session = c.env.SQL_SESSION.get(id);
+  const tables = await session.reset();
+  
+  return c.json({ success: true, tables });
+});
+
+app.post("/api/restore", async (c) => {
+  const { conversationId, messages } = await c.req.json<{
+    conversationId: string;
+    snapshotId: string;
+    messages: { role: "user" | "assistant"; content: string }[];
+  }>();
+
+  const id = c.env.SQL_SESSION.idFromName(conversationId);
+  const session = c.env.SQL_SESSION.get(id);
+
+  // Reset the database
+  await session.reset();
+
+  // Replay all assistant SQL messages to rebuild state
+  for (const msg of messages) {
+    if (msg.role === "assistant" && msg.content) {
+      await session.executeSQL(msg.content);
+    }
+  }
+
+  const tables = await session.getSnapshot();
+  return c.json({ success: true, tables });
+});
+
+export default app;

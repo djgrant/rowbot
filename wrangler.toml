@@ -1,0 +1,16 @@
+name = "rowbot"
+main = "src/worker.ts"
+compatibility_date = "2024-01-01"
+compatibility_flags = ["nodejs_compat"]
+
+[assets]
+directory = "./public"
+
+# Durable Objects for per-conversation SQLite
+[[durable_objects.bindings]]
+name = "SQL_SESSION"
+class_name = "SqlSession"
+
+[[migrations]]
+tag = "v1"
+new_classes = ["SqlSession"]
