@@ -4,13 +4,16 @@ import { generateText } from "ai";
 import { DurableObject } from "cloudflare:workers";
 
 interface Env {
-  SQL_SESSION: DurableObjectNamespace<SqlSession>;
+  SQL_SESSION: DurableObjectNamespace<SqlSessionV2>;
   TURNSTILE_SECRET_KEY: string;
   AI_GATEWAY_API_KEY: string;
 }
 
+// Legacy class - kept for migration compatibility
+export class SqlSession extends DurableObject {}
+
 // Durable Object for per-conversation SQLite
-export class SqlSession extends DurableObject {
+export class SqlSessionV2 extends DurableObject {
   private sql: SqlStorage;
 
   constructor(ctx: DurableObjectState, env: Env) {

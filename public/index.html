@@ -776,7 +776,7 @@
       <div id="input-area" class="centered">
         <div id="input-quote">the language you speak determines how you think</div>
         <form id="input-form" action="javascript:void(0)">
-          <div class="cf-turnstile" data-sitekey="0x4AAAAAACV4u6dlmgHfqiIQ" data-callback="onTurnstileSuccess" data-theme="dark" data-size="compact"></div>
+          <div id="turnstile-widget" class="cf-turnstile" data-sitekey="0x4AAAAAACV4u6dlmgHfqiIQ" data-callback="onTurnstileSuccess" data-theme="dark" data-size="compact"></div>
           <textarea
             id="user-input"
             placeholder="Ask anything..."
@@ -1728,6 +1728,11 @@
           abortController = null;
           setLoading(false);
           userInput.focus();
+          // Reset Turnstile for next request (tokens are single-use)
+          if (window.turnstile) {
+            turnstileToken = null;
+            turnstile.reset('#turnstile-widget');
+          }
         }
       }
 
