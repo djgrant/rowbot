@@ -226,6 +226,16 @@
         color: #7f1d1d;
       }
 
+      .table-item .trash-btn.cmd-highlight {
+        display: flex;
+        color: #ef4444;
+      }
+
+      .table-item .trash-btn.cmd-deemphasized {
+        display: flex;
+        color: var(--text-dim);
+      }
+
       .row-count {
         font-size: 11px;
         color: var(--text-dim);
@@ -386,6 +396,35 @@
         border-color: var(--accent);
       }
 
+      .table-action-btn.eye-btn:hover {
+        color: #f59e0b;
+        border-color: #f59e0b;
+      }
+
+      .table-action-btn.cmd-highlight {
+        color: #ef4444;
+        border-color: #ef4444;
+        background: rgba(239, 68, 68, 0.15);
+        opacity: 1;
+      }
+
+      .table-action-btn.cmd-vis-highlight {
+        color: #f59e0b;
+        border-color: #f59e0b;
+        background: rgba(245, 158, 11, 0.15);
+        opacity: 1;
+      }
+
+      .table-action-btn.cmd-deemphasized,
+      .table-action-btn.cmd-vis-deemphasized,
+      .table-action-btn.cmd-deemphasized:hover,
+      .table-action-btn.cmd-vis-deemphasized:hover {
+        color: var(--text-dim);
+        border-color: var(--border);
+        background: transparent;
+        opacity: 1;
+      }
+
       .table-action-btn.pinned {
         opacity: 1;
         color: var(--accent);
@@ -393,7 +432,7 @@
         background: var(--accent-dim);
       }
 
-      .table-action-btn.trash-action:hover {
+      .table-action-btn.trash-action:hover:not(.cmd-deemphasized) {
         color: #ef4444;
         border-color: #ef4444;
       }
@@ -703,6 +742,7 @@
       .snapshot-card {
         display: flex;
         flex-direction: column;
+        align-items: flex-start;
         gap: 8px;
       }
 
@@ -757,18 +797,16 @@
       }
 
       .expand-btn {
-        background: var(--surface2);
-        border: 1px solid var(--border);
+        background: transparent;
+        border: none;
         border-radius: 4px;
         color: var(--text-dim);
         font-size: 11px;
         cursor: pointer;
-        padding: 4px 8px;
+        padding: 4px 8px 4px 0;
         opacity: 0.6;
         transition: all 0.2s;
-        display: flex;
-        width: 100%;
-        justify-content: center;
+        display: inline-flex;
         align-items: center;
         gap: 4px;
         text-transform: uppercase;
@@ -802,7 +840,7 @@
         border: 1px solid var(--border);
         padding: 12px;
         border-radius: 8px;
-        font-size: 13px;
+        font-size: 11px;
         display: flex;
         align-items: center;
         gap: 8px;
@@ -823,7 +861,7 @@
         border: 1px solid var(--border);
         padding: 12px;
         border-radius: 8px;
-        font-size: 13px;
+        font-size: 11px;
         display: flex;
         align-items: center;
         gap: 8px;
@@ -864,13 +902,10 @@
         <div id="table-list"></div>
         <div class="table-hint">
           <span class="hint-group" data-hint="click"
-            ><kbd>click</kbd><span class="hint-action">spotlight</span></span
+            ><kbd>click</kbd><span class="hint-action">toggle</span></span
           >
           <span class="hint-group" data-hint="cmd"
-            ><kbd>⌘ click</kbd><span class="hint-action">toggle</span></span
-          >
-          <span class="hint-group" data-hint="alt"
-            ><kbd>⌥ click</kbd><span class="hint-action">hide</span></span
+            ><kbd>⌘ click</kbd><span class="hint-action">spotlight</span></span
           >
         </div>
       </div>
@@ -973,6 +1008,16 @@
 
       const chartInstances = new Map();
       const tableHint = document.querySelector(".table-hint");
+      let cmdActive = false;
+      let hoveredWrapper = null;
+      let hoveredActionType = null; // 'hide' or 'delete'
+      const hideIconSvg = `
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+          <circle cx="12" cy="12" r="3"></circle>
+          <line x1="3" y1="21" x2="21" y2="3"></line>
+        </svg>
+      `;
 
       const hintState = { hover: false, cmd: false, alt: false };
 
@@ -981,7 +1026,6 @@
           "visible",
           "show-click",
           "show-cmd",
-          "show-alt",
         );
 
         // Only show hints when hovering over a table item
@@ -995,22 +1039,26 @@
           if (hintState.cmd) {
             tableHint.classList.add("show-cmd");
           }
-          // Show alt hint only when alt is pressed while hovering
-          if (hintState.alt) {
-            tableHint.classList.add("show-alt");
-          }
         }
       }
 
       document.addEventListener("keydown", (e) => {
-        if (e.altKey) hintState.alt = true;
         if (e.metaKey || e.ctrlKey) hintState.cmd = true;
+        if ((e.metaKey || e.ctrlKey) && !cmdActive) {
+          cmdActive = true;
+          refreshCmdActionHighlights();
+        }
         updateHintVisibility();
       });
 
       document.addEventListener("keyup", (e) => {
-        if (!e.altKey) hintState.alt = false;
-        if (!e.metaKey && !e.ctrlKey) hintState.cmd = false;
+        if (!e.metaKey && !e.ctrlKey) {
+          hintState.cmd = false;
+          if (cmdActive) {
+            cmdActive = false;
+            refreshCmdActionHighlights();
+          }
+        }
         updateHintVisibility();
       });
 
@@ -1422,8 +1470,11 @@
             const tableName = el.dataset.table;
 
             if (e.altKey) {
-              visibleTables.delete(tableName);
+              // no effect
+              return;
             } else if (e.metaKey || e.ctrlKey) {
+              visibleTables = new Set([tableName]);
+            } else {
               if (visibleTables.has(tableName)) {
                 if (visibleTables.size > 1) {
                   visibleTables.delete(tableName);
@@ -1431,8 +1482,6 @@
               } else {
                 visibleTables.add(tableName);
               }
-            } else {
-              visibleTables = new Set([tableName]);
             }
 
             renderTableList();
@@ -1443,21 +1492,104 @@
           btn.addEventListener("click", (e) => {
             e.stopPropagation();
             const tableName = btn.dataset.table;
-            dropTable(tableName);
+            const isCmdClick = e.metaKey || e.ctrlKey;
+            if (isCmdClick) {
+              const snapshot = snapshots.get(currentSnapshotId);
+              if (!snapshot) return;
+              const others = Object.keys(snapshot.tables).filter(
+                (name) => name !== tableName,
+              );
+              const nextVisible = new Set([tableName]);
+              for (const pinned of pinnedTables) {
+                if (pinned !== tableName) nextVisible.add(pinned);
+              }
+              visibleTables = nextVisible;
+              if (others.length === 0) return;
+              dropTables(others, { protectedTables: [tableName] });
+            } else {
+              dropTable(tableName);
+            }
           });
         });
 
         renderTableData();
       }
 
-      async function dropTable(tableName) {
-        visibleTables.delete(tableName);
+      function refreshCmdActionHighlights() {
+        const wrappers = tableViewerEl.querySelectorAll(".table-wrapper, .chart-wrapper");
+        const hoveredTableName = hoveredWrapper?.querySelector(".trash-action")?.dataset.table;
 
-        const dropSql = `DROP TABLE IF EXISTS "${tableName}"`;
+        wrappers.forEach((wrapper) => {
+          const visBtn = wrapper.querySelector(".eye-btn");
+          const trashBtn = wrapper.querySelector(".trash-action");
+          if (!visBtn || !trashBtn) return;
+
+          visBtn.classList.remove("cmd-vis-highlight", "cmd-vis-deemphasized");
+          trashBtn.classList.remove("cmd-highlight", "cmd-deemphasized");
+
+          // Reset titles
+          const isChart = wrapper.classList.contains("chart-wrapper");
+          visBtn.title = isChart ? "Hide chart" : "Hide table";
+          trashBtn.title = isChart ? "Drop chart" : "Drop table";
+
+          if (cmdActive && hoveredWrapper && hoveredActionType) {
+            if (wrapper === hoveredWrapper) {
+              // Hovered button gets deemphasized (gray)
+              if (hoveredActionType === 'hide') {
+                visBtn.classList.add("cmd-vis-deemphasized");
+                visBtn.title = "Hide other tables";
+              } else if (hoveredActionType === 'delete') {
+                trashBtn.classList.add("cmd-deemphasized");
+                trashBtn.title = "Delete other tables";
+              }
+            } else {
+              // Other wrappers: only highlight buttons of the same type
+              if (hoveredActionType === 'hide') {
+                visBtn.classList.add("cmd-vis-highlight");
+                visBtn.title = "Hide other tables";
+              } else if (hoveredActionType === 'delete') {
+                trashBtn.classList.add("cmd-highlight");
+                trashBtn.title = "Delete other tables";
+              }
+            }
+          }
+        });
+
+        // Also highlight sidebar trash buttons
+        tableListEl.querySelectorAll(".trash-btn").forEach((btn) => {
+          btn.classList.remove("cmd-highlight", "cmd-deemphasized");
+          if (cmdActive && hoveredWrapper && hoveredActionType === 'delete') {
+            const tableName = btn.dataset.table;
+            if (tableName === hoveredTableName) {
+              btn.classList.add("cmd-deemphasized");
+            } else {
+              btn.classList.add("cmd-highlight");
+            }
+          }
+        });
+      }
+
+      async function dropTables(tableNames, options = {}) {
+        const { protectedTables = [] } = options;
+        const keepSet = new Set(protectedTables);
+        for (const pinned of pinnedTables) {
+          keepSet.add(pinned);
+        }
+
+        const uniqueNames = [...new Set(tableNames)];
+        const toDrop = uniqueNames.filter(
+          (name) => name && !keepSet.has(name),
+        );
+        if (toDrop.length === 0) return;
+
+        toDrop.forEach((name) => visibleTables.delete(name));
+
+        const dropSql = toDrop.map((name) => `DROP TABLE IF EXISTS "${name}"`).join(";\n");
+        const snapshotId = "drop-" + Date.now();
         messages.push({
           role: "assistant",
           content: dropSql,
-          snapshotId: "drop-" + Date.now(),
+          snapshotId,
         });
 
         const res = await fetch("/api/restore", {
@@ -1487,6 +1619,10 @@
         saveToLocalStorage();
         renderMessages();
         renderTableList();
+      }
+
+      async function dropTable(tableName) {
+        return dropTables([tableName]);
       }
 
       function isChartTable(schema, rows) {
@@ -1549,10 +1685,7 @@
               </div>
               <div class="table-actions">
                 <button class="table-action-btn eye-btn" data-table="${tableName}" title="Hide chart">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-                    <circle cx="12" cy="12" r="3"></circle>
-                  </svg>
+                  ${hideIconSvg}
                 </button>
                 <button class="table-action-btn trash-action trash-table-btn" data-table="${tableName}" title="Drop chart">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -1667,10 +1800,7 @@
                 </div>
                 <div class="table-actions">
                   <button class="table-action-btn eye-btn" data-table="${tableName}" title="Hide table">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-                      <circle cx="12" cy="12" r="3"></circle>
-                    </svg>
+                    ${hideIconSvg}
                   </button>
                   <button class="table-action-btn trash-action trash-table-btn" data-table="${tableName}" title="Drop table">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -1719,6 +1849,7 @@
 
         html += "</div></div>";
         tableViewerEl.innerHTML = html;
+        hoveredWrapper = null;
 
         for (const chartData of chartsToCreate) {
           const canvas = document.getElementById(chartData.canvasId);
@@ -1837,30 +1968,93 @@
           .querySelectorAll(".table-wrapper, .chart-wrapper")
           .forEach((wrapper) => {
             const btn = wrapper.querySelector(".pin-btn-placeholder");
-            if (btn) {
-              wrapper.addEventListener("mouseenter", () => {
+            wrapper.addEventListener("mouseenter", () => {
+              hoveredWrapper = wrapper;
+              refreshCmdActionHighlights();
+              if (btn) {
                 btn.innerHTML = pinIconSVG;
-              });
-              wrapper.addEventListener("mouseleave", () => {
+              }
+            });
+            wrapper.addEventListener("mouseleave", () => {
+              if (hoveredWrapper === wrapper) {
+                hoveredWrapper = null;
+              }
+              refreshCmdActionHighlights();
+              if (btn) {
                 btn.innerHTML = placeholderIconSVG;
-              });
-            }
+              }
+            });
           });
 
         tableViewerEl.querySelectorAll(".eye-btn").forEach((btn) => {
           const tableName = btn.dataset.table;
-          btn.addEventListener("click", () => {
-            visibleTables.delete(tableName);
+          btn.addEventListener("click", (event) => {
+            if (event.altKey) return;
+            const isCmdClick = event.metaKey || event.ctrlKey;
+            if (isCmdClick) {
+              const snapshot = snapshots.get(currentSnapshotId);
+              if (!snapshot || !snapshot.tables[tableName]) return;
+              const nextVisible = new Set([tableName]);
+              for (const pinned of pinnedTables) {
+                if (pinned !== tableName && snapshot.tables[pinned]) {
+                  nextVisible.add(pinned);
+                }
+              }
+              visibleTables = nextVisible;
+            } else {
+              visibleTables.delete(tableName);
+            }
             renderTableList();
+          });
+          btn.addEventListener("mouseenter", () => {
+            hoveredActionType = 'hide';
+            hoveredWrapper = btn.closest(".table-wrapper, .chart-wrapper");
+            refreshCmdActionHighlights();
+          });
+          btn.addEventListener("mouseleave", () => {
+            hoveredActionType = null;
+            refreshCmdActionHighlights();
           });
         });
 
         tableViewerEl.querySelectorAll(".trash-table-btn").forEach((btn) => {
           const tableName = btn.dataset.table;
-          btn.addEventListener("click", () => {
-            dropTable(tableName);
+          btn.addEventListener("click", (event) => {
+            event.stopPropagation();
+            event.preventDefault();
+            const snapshot = snapshots.get(currentSnapshotId);
+            const isCmdClick = event.metaKey || event.ctrlKey;
+            if (isCmdClick) {
+              if (!snapshot) return;
+              const others = Object.keys(snapshot.tables).filter(
+                (name) => name !== tableName,
+              );
+              console.log('CMD DELETE - keeping:', tableName, 'dropping:', others);
+              if (others.length === 0) return;
+              const nextVisible = new Set([tableName]);
+              for (const pinned of pinnedTables) {
+                if (pinned !== tableName) nextVisible.add(pinned);
+              }
+              visibleTables = nextVisible;
+              dropTables(others, { protectedTables: [tableName] }).then(() => {
+                visibleTables.add(tableName);
+              });
+            } else {
+              dropTable(tableName);
+            }
+          });
+          btn.addEventListener("mouseenter", () => {
+            hoveredActionType = 'delete';
+            hoveredWrapper = btn.closest(".table-wrapper, .chart-wrapper");
+            refreshCmdActionHighlights();
+          });
+          btn.addEventListener("mouseleave", () => {
+            hoveredActionType = null;
+            refreshCmdActionHighlights();
           });
         });
+
+        refreshCmdActionHighlights();
       }
 
       function escapeHtml(text) {
