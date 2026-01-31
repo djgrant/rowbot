@@ -1679,6 +1679,8 @@
           inputArea.classList.add(rememberedInputState);
           rememberedInputState = null;
         }
+        // Reset textarea height
+        userInput.style.height = "auto";
       }
 
       tablesNavBtn.addEventListener("click", toggleTablesPanel);
@@ -2989,6 +2991,17 @@
       userInput.addEventListener("focus", () => {
         if (window.innerWidth <= 768) {
           openMobileInputModal();
+        }
+      });
+
+      userInput.addEventListener("blur", () => {
+        if (window.innerWidth <= 768) {
+          // Small delay to allow button clicks to register
+          setTimeout(() => {
+            if (!inputArea.contains(document.activeElement)) {
+              closeMobileInputModal();
+            }
+          }, 100);
         }
       });
 
