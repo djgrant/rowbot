@@ -1,16 +1,9 @@
 import { Database } from "bun:sqlite";
 import type { DatabaseAdapter, DbSnapshot, SqlExecutionResult } from "../types/index.ts";
-import { splitSqlStatements } from "../utils/sql.ts";
-import { buildSnapshot, getUserTableNames, type QueryExecutor } from "./utils.ts";
+import { buildSnapshot, getUserTableNames, executeSqlStatements, type QueryExecutor } from "./utils.ts";
 
-/**
- * In-memory database storage - maps conversation IDs to SQLite databases
- */
 const databases = new Map<string, Database>();
 
-/**
- * Get or create a database for a conversation
- */
 export function getOrCreateDb(conversationId: string): Database {
   let db = databases.get(conversationId);
   if (!db) {
@@ -20,16 +13,10 @@ export function getOrCreateDb(conversationId: string): Database {
   return db;
 }
 
-/**
- * Delete a database for a conversation
- */
 export function deleteDb(conversationId: string): void {
   databases.delete(conversationId);
 }
 
-/**
- * Bun SQLite database adapter
- */
 export class BunSqliteAdapter implements DatabaseAdapter {
   private db: Database;
   private executor: QueryExecutor;
@@ -39,6 +26,7 @@ export class BunSqliteAdapter implements DatabaseAdapter {
     this.executor = {
       query: <T>(sql: string) => this.db.query(sql).all() as T[],
       exec: (sql: string) => this.db.run(sql),
+      changes: () => this.db.query("SELECT changes() as count").get() as number,
     };
   }
 
@@ -48,23 +36,7 @@ export class BunSqliteAdapter implements DatabaseAdapter {
   }
 
   executeSQL(sql: string): SqlExecutionResult {
-    try {
-      const statements = splitSqlStatements(sql);
-      const results: any[] = [];
-
-      for (const stmt of statements) {
-        if (stmt.toLowerCase().startsWith("select")) {
-          results.push(this.db.query(stmt).all());
-        } else {
-          this.db.run(stmt);
-          results.push({ affected: this.db.query("SELECT changes() as count").get() });
-        }
-      }
-
-      return { success: true, results };
-    } catch (e: any) {
-      return { success: false, error: e.message };
-    }
+    return executeSqlStatements(sql, this.executor);
   }
 
   reset(): DbSnapshot {

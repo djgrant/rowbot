@@ -1,37 +1,50 @@
-import type { DbSnapshot } from "../types/index.ts";
+import type { DbSnapshot, SqlExecutionResult } from "../types/index.ts";
+import { splitSqlStatements } from "../utils/sql.ts";
 
-/**
- * Query executor interface - abstracts over Bun SQLite and Cloudflare SQL
- */
 export interface QueryExecutor {
   query<T = any>(sql: string): T[];
   exec(sql: string): void;
+  changes?(): number;
 }
 
-/**
- * Build a database snapshot from table names and query executor
- */
-export function buildSnapshot(
-  tableNames: string[],
-  executor: QueryExecutor
-): DbSnapshot {
-  const snapshot: DbSnapshot = {};
-
-  for (const name of tableNames) {
-    const schema = executor.query(`PRAGMA table_info('${name}')`);
-    const rows = executor.query(`SELECT * FROM '${name}' LIMIT 1000`);
-    snapshot[name] = { schema, rows };
-  }
-
-  return snapshot;
+export function buildSnapshot(tableNames: string[], executor: QueryExecutor): DbSnapshot {
+  return Object.fromEntries(
+    tableNames.map((name) => [
+      name,
+      {
+        schema: executor.query(`PRAGMA table_info('${name}')`),
+        rows: executor.query(`SELECT * FROM '${name}' LIMIT 1000`),
+      },
+    ])
+  );
 }
 
-/**
- * Get list of user tables (excluding sqlite_ and _cf_ internal tables)
- */
 export function getUserTableNames(executor: QueryExecutor): string[] {
   const tables = executor.query<{ name: string }>(
     "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%'"
   );
   return tables.map((t) => t.name);
+}
+
+export function executeSqlStatements(
+  sql: string,
+  executor: QueryExecutor
+): SqlExecutionResult {
+  try {
+    const statements = splitSqlStatements(sql);
+    const results: any[] = [];
+
+    for (const stmt of statements) {
+      if (stmt.toLowerCase().startsWith("select")) {
+        results.push(executor.query(stmt));
+      } else {
+        executor.exec(stmt);
+        results.push({ affected: executor.changes?.() ?? true });
+      }
+    }
+
+    return { success: true, results };
+  } catch (e: any) {
+    return { success: false, error: e.message };
+  }
 }
