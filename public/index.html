@@ -985,10 +985,33 @@
         }
       }
 
-      /* Constrain content width when right sidebar is hidden */
+      /* Mid viewport constraints for chat input */
       @media (min-width: 769px) and (max-width: 1199px) {
-        #input-area {
-          /* No max-width constraint */
+        /* On first load: centered with max-width 620px */
+        #input-area.centered {
+          max-width: 620px;
+          padding: 0 24px;
+        }
+
+        #input-area.centered #input-form {
+          max-width: 620px;
+          margin: 0 auto;
+        }
+
+        /* After first message: centered within content area with equal spacing */
+        #input-area.bottom {
+          left: 328px; /* 280px (table panel) + 48px (gap) */
+          right: 48px; /* 48px gap from right edge */
+          bottom: 48px;
+          width: auto;
+          max-width: none;
+          transform: none;
+          padding: 0;
+        }
+
+        #input-area.bottom #input-form {
+          max-width: none;
+          margin: 0;
         }
       }
 
