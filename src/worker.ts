@@ -5,6 +5,7 @@ import { DurableObject } from "cloudflare:workers";
 
 interface Env {
   SQL_SESSION: DurableObjectNamespace<SqlSession>;
+  TURNSTILE_SECRET_KEY: string;
   AI_GATEWAY_API_KEY: string;
 }
 
@@ -133,11 +134,29 @@ Respond ONLY with SQL. Begin.`;
 const app = new Hono<{ Bindings: Env }>();
 
 app.post("/api/chat", async (c) => {
-  const { conversationId, pinnedTables, messages } = await c.req.json<{
+  const { conversationId, pinnedTables, turnstileToken, messages } = await c.req.json<{
     conversationId: string;
     pinnedTables?: string[];
+    turnstileToken?: string;
     messages: { role: "user" | "assistant"; content: string }[];
   }>();
+
+  // Validate Turnstile token
+  if (turnstileToken) {
+    const formData = new FormData();
+    formData.append("secret", c.env.TURNSTILE_SECRET_KEY);
+    formData.append("response", turnstileToken);
+
+    const result = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+      method: "POST",
+      body: formData,
+    });
+
+    const outcome = await result.json<{ success: boolean }>();
+    if (!outcome.success) {
+      return c.json({ error: "Turnstile verification failed" }, 403);
+    }
+  }
 
   const id = c.env.SQL_SESSION.idFromName(conversationId);
   const session = c.env.SQL_SESSION.get(id);
@@ -165,12 +184,10 @@ app.post("/api/chat", async (c) => {
   const model = gateway.languageModel("openai/gpt-oss-120b");
 
   const userHistory = messages.filter((m) => m.role === "user");
-  const lastFiveUserMessages = userHistory.slice(-5);
-  const fallbackContent = messages.at(-1)?.content ?? "";
-  const userPayload =
-    lastFiveUserMessages.length > 0
-      ? lastFiveUserMessages.map((m) => ({ role: "user", content: m.content }))
-      : [{ role: "user", content: fallbackContent }];
+  const assistantPayload =
+    userHistory.length > 0
+      ? userHistory.map((m) => ({ role: "user", content: m.content }))
+      : [{ role: "user", content: messages.at(-1)?.content ?? "" }];
 
   const assistantCall = (payload: { role: "user"; content: string }[]) =>
     generateText({
@@ -179,7 +196,7 @@ app.post("/api/chat", async (c) => {
       messages: payload,
     });
 
-  const { text: sql } = await assistantCall(userPayload);
+  const { text: sql } = await assistantCall(assistantPayload);
 
   // Execute the SQL
   let execResult = await session.executeSQL(sql);
@@ -213,8 +230,13 @@ app.post("/api/chat", async (c) => {
 
   const snapshotId = crypto.randomUUID();
 
+  const snapshotHash = hashSnapshot(newSnapshot);
+  const tableNames = Object.keys(newSnapshot);
+
   return c.json({
     snapshotId,
+    snapshotHash,
+    tableNames,
     sql: finalSql,
     execution: debugInfo
       ? { ...execResult, debug: debugInfo }
@@ -222,6 +244,29 @@ app.post("/api/chat", async (c) => {
     tables: newSnapshot,
   });
 });
+
+function hashSnapshot(
+  snapshot: Record<string, { schema: any[]; rows: any[] }>,
+): string {
+  const sorted = Object.keys(snapshot)
+    .sort()
+    .map((name) => {
+      const table = snapshot[name];
+      return `${name}:${JSON.stringify({
+        schema: table.schema,
+        rows: table.rows,
+      })}`;
+    })
+    .join("|");
+
+  let hash = 0;
+  for (let i = 0; i < sorted.length; i++) {
+    hash = (hash << 5) - hash + sorted.charCodeAt(i);
+    hash |= 0;
+  }
+
+  return (hash >>> 0).toString(16).padStart(8, "0");
+}
 
 app.post("/api/reset", async (c) => {
   const { conversationId } = await c.req.json<{ conversationId: string }>();

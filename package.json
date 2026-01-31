@@ -19,9 +19,12 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20241230.0",
+    "@pokit/core": "^0.0.31",
+    "@pokit/prompter-clack": "^0.0.31",
+    "@pokit/reporter-clack": "^0.0.31",
+    "@types/bun": "latest",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "@types/bun": "latest",
     "wrangler": "^3.99.0"
   }
 }

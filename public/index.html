@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>RowBot</title>
+    <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
     <style>
       * {
         box-sizing: border-box;
@@ -212,7 +213,6 @@
 
       .table-item .trash-btn:hover {
         color: #ef4444;
-        cursor: not-allowed;
       }
 
       .table-item.visible .trash-btn {
@@ -221,7 +221,6 @@
 
       .table-item.visible .trash-btn:hover {
         color: #7f1d1d;
-        cursor: not-allowed;
       }
 
       .row-count {
@@ -330,13 +329,13 @@
         min-width: 0;
       }
 
-      .pin-btn {
+      .table-action-btn {
         background: var(--surface2);
         border: 1px solid var(--border);
         border-radius: 4px;
         padding: 4px;
         cursor: pointer;
-        opacity: 0.85;
+        opacity: 0;
         transition: opacity 0.2s;
         color: var(--text-dim);
         display: flex;
@@ -345,21 +344,37 @@
         flex-shrink: 0;
       }
 
-      .table-wrapper:hover .pin-btn,
-      .chart-wrapper:hover .pin-btn {
+      .table-wrapper:hover .table-action-btn,
+      .chart-wrapper:hover .table-action-btn {
+        opacity: 0.85;
+      }
+
+      .table-wrapper:hover .table-action-btn:hover,
+      .chart-wrapper:hover .table-action-btn:hover {
         opacity: 1;
       }
 
-      .pin-btn:hover {
+      .table-action-btn:hover {
         color: var(--accent);
         border-color: var(--accent);
       }
 
-      .pin-btn.pinned {
+      .table-action-btn.pinned {
         opacity: 1;
         color: var(--accent);
         border-color: var(--accent);
         background: var(--accent-dim);
+      }
+
+      .table-action-btn.trash-action:hover {
+        color: #ef4444;
+        border-color: #ef4444;
+      }
+
+      .table-actions {
+        display: flex;
+        gap: 6px;
+        align-items: center;
       }
 
       .table-header {
@@ -367,6 +382,12 @@
         align-items: center;
         justify-content: space-between;
         padding: 0 6px 4px 6px;
+      }
+
+      .table-title-group {
+        display: flex;
+        align-items: center;
+        gap: 8px;
       }
 
       .table-label {
@@ -441,10 +462,12 @@
         padding: 6px 16px;
         border-bottom: 1px solid var(--border);
         max-width: 400px;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
+        overflow-wrap: break-word;
+        word-wrap: break-word;
+        word-break: break-word;
+        white-space: normal;
         min-width: 60px;
+        vertical-align: top;
       }
 
       .data-table tbody tr:last-child td {
@@ -753,6 +776,7 @@
       <div id="input-area" class="centered">
         <div id="input-quote">the language you speak determines how you think</div>
         <form id="input-form" action="javascript:void(0)">
+          <div class="cf-turnstile" data-sitekey="0x4AAAAAACV4u6dlmgHfqiIQ" data-callback="onTurnstileSuccess" data-theme="dark" data-size="compact"></div>
           <textarea
             id="user-input"
             placeholder="Ask anything..."
@@ -779,10 +803,27 @@
     </div>
 
     <script>
+      // Live reload in development
+      if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
+        const ws = new WebSocket(`ws://${location.host}`);
+        ws.onmessage = (event) => {
+          if (event.data === 'reload') {
+            console.log('Reloading due to file change...');
+            location.reload();
+          }
+        };
+        ws.onerror = () => console.log('Live reload disconnected');
+      }
+
       let conversationId = crypto.randomUUID();
       let messages = [];
       const snapshots = new Map();
       const tableHashes = new Map();
+      let turnstileToken = null;
+
+      function onTurnstileSuccess(token) {
+        turnstileToken = token;
+      }
       let currentSnapshotId = null;
       let previousSnapshotId = null;
       let visibleTables = new Set();
@@ -792,8 +833,6 @@
       let isLoading = false;
       let selectedMessageIndex = -1;
       let hasShownPanels = false;
-      let retryCount = 0;
-      const MAX_RETRIES = 5;
 
       const messagesEl = document.getElementById("messages");
       const inputForm = document.getElementById("input-form");
@@ -939,6 +978,20 @@
         return JSON.stringify(rows);
       }
 
+      function getMessageSql(msg) {
+        if (!msg.snapshotId) return msg.content;
+        const snapshot = snapshots.get(msg.snapshotId);
+        return snapshot?.sql ?? msg.content;
+      }
+
+      function formatSnapshotSummary(data) {
+        const tableList = data.tableNames?.length
+          ? data.tableNames.join(", ")
+          : "no tables";
+        const hash = data.snapshotHash ? ` (${data.snapshotHash})` : "";
+        return `Snapshot ${data.snapshotId}${hash} — Tables: ${tableList}`;
+      }
+
       function renderMessages() {
         let activeIndex = selectedMessageIndex;
         if (activeIndex === -1) {
@@ -980,7 +1033,9 @@
                 const snapshot = snapshots.get(msg.snapshotId);
                 const isActive = idx === activeIndex;
                 const tableNames = snapshot ? Object.keys(snapshot.tables) : [];
-                const filteredSql = filterDropStatements(msg.content);
+                const summaryText = msg.content;
+                const rawSql = getMessageSql(msg);
+                const filteredSql = filterDropStatements(rawSql);
                 const needsExpand = filteredSql.length > 150;
                 const errorHtml = msg.error
                   ? `<div class="error">${escapeHtml(msg.error)}</div>`
@@ -988,7 +1043,7 @@
                     ? `<div class="error">${escapeHtml(snapshot.execution.error)}</div>`
                     : "";
                 return `
-            <div class="message assistant ${isActive ? "active" : ""} ${greyClass}" data-snapshot-id="${msg.snapshotId}" data-msg-index="${idx}">
+              <div class="message assistant ${isActive ? "active" : ""} ${greyClass}" data-snapshot-id="${msg.snapshotId}" data-msg-index="${idx}">
               <div class="snapshot-card">
                 ${
                   tableNames.length > 0
@@ -998,6 +1053,7 @@
                 </div>`
                     : ""
                 }
+                <div class="snapshot-summary">${escapeHtml(summaryText)}</div>
                 ${
                   filteredSql
                     ? `
@@ -1035,7 +1091,7 @@
               `.snapshot-sql[data-msg-idx="${idx}"]`,
             );
             const msg = messages[idx];
-            const filteredSql = filterDropStatements(msg.content);
+            const filteredSql = filterDropStatements(getMessageSql(msg));
             const isExpanded = sqlEl.classList.contains("expanded");
 
             if (isExpanded) {
@@ -1253,13 +1309,29 @@
         const html = `
           <div class="chart-wrapper">
             <div class="table-header">
-              <div class="table-label">${escapeHtml(tableName)}</div>
-              <button class="pin-btn" data-table="${tableName}" title="Pin chart">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M12 17v5"></path>
-                  <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6a1 1 0 0 1 1-1h.5a.5.5 0 0 0 .5-.5v-2a.5.5 0 0 0-.5-.5h-9a.5.5 0 0 0-.5.5v2a.5.5 0 0 0 .5.5H8a1 1 0 0 1 1 1z"></path>
-                </svg>
-              </button>
+              <div class="table-title-group">
+                <button class="table-action-btn pin-btn" data-table="${tableName}" title="Pin chart">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 17v5"></path>
+                    <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6a1 1 0 0 1 1-1h.5a.5.5 0 0 0 .5-.5v-2a.5.5 0 0 0-.5-.5h-9a.5.5 0 0 0-.5.5v2a.5.5 0 0 0 .5.5H8a1 1 0 0 1 1 1z"></path>
+                  </svg>
+                </button>
+                <div class="table-label">${escapeHtml(tableName)}</div>
+              </div>
+              <div class="table-actions">
+                <button class="table-action-btn eye-btn" data-table="${tableName}" title="Hide chart">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                    <circle cx="12" cy="12" r="3"></circle>
+                  </svg>
+                </button>
+                <button class="table-action-btn trash-action trash-table-btn" data-table="${tableName}" title="Drop chart">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="3 6 5 6 21 6"></polyline>
+                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                  </svg>
+                </button>
+              </div>
             </div>
             <div class="chart-container" id="${containerId}">
               <canvas id="${canvasId}"></canvas>
@@ -1339,13 +1411,29 @@
           html += `
             <div class="table-wrapper">
               <div class="table-header">
-                <div class="table-label">${escapeHtml(tableName)}</div>
-                <button class="pin-btn" data-table="${tableName}" title="Pin table">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M12 17v5"></path>
-                    <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6a1 1 0 0 1 1-1h.5a.5.5 0 0 0 .5-.5v-2a.5.5 0 0 0-.5-.5h-9a.5.5 0 0 0-.5.5v2a.5.5 0 0 0 .5.5H8a1 1 0 0 1 1 1z"></path>
-                  </svg>
-                </button>
+                <div class="table-title-group">
+                  <button class="table-action-btn pin-btn" data-table="${tableName}" title="Pin table">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M12 17v5"></path>
+                      <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6a1 1 0 0 1 1-1h.5a.5.5 0 0 0 .5-.5v-2a.5.5 0 0 0-.5-.5h-9a.5.5 0 0 0-.5.5v2a.5.5 0 0 0 .5.5H8a1 1 0 0 1 1 1z"></path>
+                    </svg>
+                  </button>
+                  <div class="table-label">${escapeHtml(tableName)}</div>
+                </div>
+                <div class="table-actions">
+                  <button class="table-action-btn eye-btn" data-table="${tableName}" title="Hide table">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                      <circle cx="12" cy="12" r="3"></circle>
+                    </svg>
+                  </button>
+                  <button class="table-action-btn trash-action trash-table-btn" data-table="${tableName}" title="Drop table">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <polyline points="3 6 5 6 21 6"></polyline>
+                      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                    </svg>
+                  </button>
+                </div>
               </div>
               <div class="table-box">
                 <table class="data-table" data-table="${tableName}">
@@ -1489,6 +1577,21 @@
             }
           });
         });
+
+        tableViewerEl.querySelectorAll(".eye-btn").forEach((btn) => {
+          const tableName = btn.dataset.table;
+          btn.addEventListener("click", () => {
+            visibleTables.delete(tableName);
+            renderTableList();
+          });
+        });
+
+        tableViewerEl.querySelectorAll(".trash-table-btn").forEach((btn) => {
+          const tableName = btn.dataset.table;
+          btn.addEventListener("click", () => {
+            dropTable(tableName);
+          });
+        });
       }
 
       function escapeHtml(text) {
@@ -1524,7 +1627,7 @@
         return changed;
       }
 
-      async function sendMessage(content, isRetry = false) {
+      async function sendMessage(content) {
         showSidePanels();
 
         if (
@@ -1535,9 +1638,7 @@
         }
         selectedMessageIndex = -1;
 
-        if (!isRetry) {
-          messages.push({ role: "user", content });
-        }
+        messages.push({ role: "user", content });
         renderMessages();
         moveInputToBottom();
         setLoading(true);
@@ -1551,9 +1652,10 @@
             body: JSON.stringify({
               conversationId,
               pinnedTables: [...pinnedTables],
-              messages: isRetry 
-                ? messages.slice(-3).map((m) => ({ role: m.role, content: m.content }))
-                : [{ role: "user", content: messages[messages.length - 1].content }],
+              turnstileToken,
+              messages: messages
+                .filter((m) => m.role === "user")
+                .map((m) => ({ role: m.role, content: m.content })),
             }),
             signal: abortController.signal,
           });
@@ -1563,40 +1665,6 @@
           }
 
           const data = await res.json();
-
-          if (data.execution && data.execution.error) {
-            retryCount++;
-            if (retryCount > MAX_RETRIES) {
-              messages.push({
-                role: "assistant",
-                content: data.sql,
-                snapshotId: data.snapshotId,
-                error: `Max retries (${MAX_RETRIES}) exceeded. Last error: ${data.execution.error}`,
-              });
-              snapshots.set(data.snapshotId, {
-                sql: data.sql,
-                tables: data.tables,
-                execution: data.execution,
-              });
-              retryCount = 0;
-              setLoading(false);
-              renderMessages();
-              return;
-            }
-            messages.push({
-              role: "assistant",
-              content: data.sql,
-            });
-            messages.push({
-              role: "user",
-              content: `SQL Error: ${data.execution.error}\n\nPlease fix the SQL and try again.`,
-            });
-            renderMessages();
-            await sendMessage("", true);
-            return;
-          }
-
-          retryCount = 0;
 
           const previousSnapshot = snapshots.get(currentSnapshotId);
 
@@ -1608,8 +1676,9 @@
 
           messages.push({
             role: "assistant",
-            content: data.sql,
+            content: formatSnapshotSummary(data),
             snapshotId: data.snapshotId,
+            error: data.execution?.error,
           });
 
           previousSnapshotId = currentSnapshotId;

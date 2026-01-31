@@ -3,8 +3,31 @@ import { serveStatic } from "hono/bun";
 import { Database } from "bun:sqlite";
 import { gateway } from "@ai-sdk/gateway";
 import { generateText } from "ai";
+import { watch } from "fs";
 
 const app = new Hono();
+
+// Live reload WebSocket clients
+const liveReloadClients = new Set<any>();
+
+// Watch for file changes in development
+if (process.env.NODE_ENV !== "production") {
+  const watcher = watch(
+    "./public",
+    { recursive: true },
+    (eventType, filename) => {
+      console.log(`File changed: ${filename}`);
+      // Notify all connected clients to reload
+      liveReloadClients.forEach((ws) => {
+        try {
+          ws.send("reload");
+        } catch (e) {
+          liveReloadClients.delete(ws);
+        }
+      });
+    }
+  );
+}
 
 // In-memory databases per conversation
 const databases = new Map<string, Database>();
@@ -216,6 +239,19 @@ app.use("/*", serveStatic({ root: "./public" }));
 export default {
   port: 3000,
   fetch: app.fetch,
+  websocket: {
+    open(ws: any) {
+      liveReloadClients.add(ws);
+      console.log("Live reload client connected");
+    },
+    message(ws: any, message: string) {
+      // No need to handle messages from client
+    },
+    close(ws: any) {
+      liveReloadClients.delete(ws);
+      console.log("Live reload client disconnected");
+    },
+  },
 };
 
 console.log("RowBot running at http://localhost:3000");
