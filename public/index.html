@@ -344,6 +344,27 @@
         flex-shrink: 0;
       }
 
+      .table-action-btn.pin-btn-placeholder {
+        opacity: 1;
+        background: transparent;
+        border: 1px solid var(--border);
+        cursor: pointer;
+        color: var(--text-dim);
+      }
+
+      .table-wrapper:hover .table-action-btn.pin-btn-placeholder,
+      .chart-wrapper:hover .table-action-btn.pin-btn-placeholder {
+        opacity: 0.85;
+        background: var(--surface2);
+      }
+
+      .table-wrapper:hover .table-action-btn.pin-btn-placeholder:hover,
+      .chart-wrapper:hover .table-action-btn.pin-btn-placeholder:hover {
+        opacity: 1;
+        color: var(--accent);
+        border-color: var(--accent);
+      }
+
       .table-wrapper:hover .table-action-btn,
       .chart-wrapper:hover .table-action-btn {
         opacity: 0.85;
@@ -1306,15 +1327,27 @@
           chartInstances.get(tableName).destroy();
         }
 
+        const isPinned = pinnedTables.has(tableName);
+        const pinBtnClass = isPinned ? "table-action-btn pin-btn pinned" : "table-action-btn pin-btn-placeholder";
+        const pinIcon = isPinned ? `
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 17v5"></path>
+            <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6a1 1 0 0 1 1-1h.5a.5.5 0 0 0 .5-.5v-2a.5.5 0 0 0-.5-.5h-9a.5.5 0 0 0-.5.5v2a.5.5 0 0 0 .5.5H8a1 1 0 0 1 1 1z"></path>
+          </svg>
+        ` : `
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+            <line x1="3" y1="9" x2="21" y2="9"></line>
+            <line x1="3" y1="15" x2="21" y2="15"></line>
+          </svg>
+        `;
+
         const html = `
           <div class="chart-wrapper">
             <div class="table-header">
               <div class="table-title-group">
-                <button class="table-action-btn pin-btn" data-table="${tableName}" title="Pin chart">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M12 17v5"></path>
-                    <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6a1 1 0 0 1 1-1h.5a.5.5 0 0 0 .5-.5v-2a.5.5 0 0 0-.5-.5h-9a.5.5 0 0 0-.5.5v2a.5.5 0 0 0 .5.5H8a1 1 0 0 1 1 1z"></path>
-                  </svg>
+                <button class="${pinBtnClass}" data-table="${tableName}" title="Pin chart">
+                  ${pinIcon}
                 </button>
                 <div class="table-label">${escapeHtml(tableName)}</div>
               </div>
@@ -1408,15 +1441,27 @@
             });
           }
 
+          const isPinned = pinnedTables.has(tableName);
+          const pinBtnClass = isPinned ? "table-action-btn pin-btn pinned" : "table-action-btn pin-btn-placeholder";
+          const pinIcon = isPinned ? `
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 17v5"></path>
+              <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6a1 1 0 0 1 1-1h.5a.5.5 0 0 0 .5-.5v-2a.5.5 0 0 0-.5-.5h-9a.5.5 0 0 0-.5.5v2a.5.5 0 0 0 .5.5H8a1 1 0 0 1 1 1z"></path>
+            </svg>
+          ` : `
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+              <line x1="3" y1="9" x2="21" y2="9"></line>
+              <line x1="3" y1="15" x2="21" y2="15"></line>
+            </svg>
+          `;
+
           html += `
             <div class="table-wrapper">
               <div class="table-header">
                 <div class="table-title-group">
-                  <button class="table-action-btn pin-btn" data-table="${tableName}" title="Pin table">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M12 17v5"></path>
-                      <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6a1 1 0 0 1 1-1h.5a.5.5 0 0 0 .5-.5v-2a.5.5 0 0 0-.5-.5h-9a.5.5 0 0 0-.5.5v2a.5.5 0 0 0 .5.5H8a1 1 0 0 1 1 1z"></path>
-                    </svg>
+                  <button class="${pinBtnClass}" data-table="${tableName}" title="Pin table">
+                    ${pinIcon}
                   </button>
                   <div class="table-label">${escapeHtml(tableName)}</div>
                 </div>
@@ -1562,20 +1607,40 @@
           });
         });
 
-        tableViewerEl.querySelectorAll(".pin-btn").forEach((btn) => {
+        tableViewerEl.querySelectorAll(".pin-btn, .pin-btn-placeholder").forEach((btn) => {
           const tableName = btn.dataset.table;
-          if (pinnedTables.has(tableName)) {
-            btn.classList.add("pinned");
-          }
           btn.addEventListener("click", () => {
             if (pinnedTables.has(tableName)) {
               pinnedTables.delete(tableName);
-              btn.classList.remove("pinned");
             } else {
               pinnedTables.add(tableName);
-              btn.classList.add("pinned");
             }
+            renderTableData();
           });
+        });
+
+        // Add hover handlers to swap icons
+        const pinIconSVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 17v5"></path>
+          <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6a1 1 0 0 1 1-1h.5a.5.5 0 0 0 .5-.5v-2a.5.5 0 0 0-.5-.5h-9a.5.5 0 0 0-.5.5v2a.5.5 0 0 0 .5.5H8a1 1 0 0 1 1 1z"></path>
+        </svg>`;
+
+        const placeholderIconSVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+          <line x1="3" y1="9" x2="21" y2="9"></line>
+          <line x1="3" y1="15" x2="21" y2="15"></line>
+        </svg>`;
+
+        tableViewerEl.querySelectorAll(".table-wrapper, .chart-wrapper").forEach((wrapper) => {
+          const btn = wrapper.querySelector(".pin-btn-placeholder");
+          if (btn) {
+            wrapper.addEventListener("mouseenter", () => {
+              btn.innerHTML = pinIconSVG;
+            });
+            wrapper.addEventListener("mouseleave", () => {
+              btn.innerHTML = placeholderIconSVG;
+            });
+          }
         });
 
         tableViewerEl.querySelectorAll(".eye-btn").forEach((btn) => {
