@@ -13,49 +13,13 @@
       defer
     ></script>
     <style>
-      * {
+      *, *::before, *::after {
         box-sizing: border-box;
+      }
+
+      * {
         margin: 0;
         padding: 0;
-      }
-
-      :root {
-        --bg: #0a0a0a;
-        --surface: #141414;
-        --surface2: #1e1e1e;
-        --border: #2a2a2a;
-        --text: #e0e0e0;
-        --text-dim: #888;
-        --accent: #4ade80;
-        --accent-dim: rgba(74, 222, 128, 0.15);
-        --accent-highlight: rgba(74, 222, 128, 0.3);
-      }
-
-      @supports (padding-top: constant(safe-area-inset-top)) {
-        :root {
-          --safe-area-inset-top: constant(safe-area-inset-top, 14px);
-          --safe-area-inset-bottom: constant(safe-area-inset-bottom, 0px);
-        }
-      }
-
-      @supports (padding-top: env(safe-area-inset-top)) {
-        :root {
-          --safe-area-inset-top: env(safe-area-inset-top);
-          --safe-area-inset-bottom: env(safe-area-inset-bottom);
-        }
-      }
-
-      body {
-        font-family: ui-monospace, "SF Mono", Menlo, monospace;
-        background: var(--bg);
-        color: var(--text);
-        height: 100vh;
-        display: flex;
-        overflow: hidden;
-      }
-
-      /* Dark mode scrollbars */
-      * {
         scrollbar-width: thin;
         scrollbar-color: var(--border) var(--bg);
       }
@@ -77,6 +41,29 @@
 
       *::-webkit-scrollbar-thumb:hover {
         background: var(--text-dim);
+      }
+
+      :root {
+        --bg: #0a0a0a;
+        --surface: #141414;
+        --surface2: #1e1e1e;
+        --border: #2a2a2a;
+        --text: #e0e0e0;
+        --text-dim: #888;
+        --accent: #4ade80;
+        --accent-dim: rgba(74, 222, 128, 0.15);
+        --accent-highlight: rgba(74, 222, 128, 0.3);
+        --safe-area-inset-top: env(safe-area-inset-top, 14px);
+        --safe-area-inset-bottom: env(safe-area-inset-bottom, 0px);
+      }
+
+      body {
+        font-family: ui-monospace, "SF Mono", Menlo, monospace;
+        background: var(--bg);
+        color: var(--text);
+        height: 100vh;
+        display: flex;
+        overflow: hidden;
       }
 
       .panel {
@@ -338,13 +325,16 @@
         color: #7f1d1d;
       }
 
-      .table-item .trash-btn.cmd-highlight {
+      .table-item .trash-btn.cmd-highlight,
+      .table-item .trash-btn.cmd-deemphasized {
         display: flex;
+      }
+
+      .table-item .trash-btn.cmd-highlight {
         color: #ef4444;
       }
 
       .table-item .trash-btn.cmd-deemphasized {
-        display: flex;
         color: var(--text-dim);
       }
 
@@ -1069,11 +1059,8 @@
         #chat-panel.mobile-open {
           transform: translateX(0);
         }
-      }
 
-      /* Mid viewport constraints for chat input */
-      @media (min-width: 769px) and (max-width: 1199px) {
-        /* On first load: centered with max-width 620px */
+        /* Input area constraints for mid viewport */
         #input-area.centered {
           max-width: 620px;
           padding: 0 24px;
@@ -1084,7 +1071,6 @@
           margin: 0 auto;
         }
 
-        /* After first message: centered within content area with equal spacing */
         #input-area.bottom {
           left: 24px;
           right: 24px;
@@ -1721,14 +1707,17 @@
       let cmdActive = false;
       let hoveredWrapper = null;
       let hoveredActionType = null; // 'hide' or 'delete'
-      const hideIconSvg = `
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-          <circle cx="12" cy="12" r="3"></circle>
-          <line x1="3" y1="21" x2="21" y2="3"></line>
-        </svg>
-      `;
+      const SVG_ICONS = {
+        hide: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/><line x1="3" y1="21" x2="21" y2="3"/></svg>`,
+        trash: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>`,
+        pin: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6a1 1 0 0 1 1-1h.5a.5.5 0 0 0 .5-.5v-2a.5.5 0 0 0-.5-.5h-9a.5.5 0 0 0-.5.5v2a.5.5 0 0 0 .5.5H8a1 1 0 0 1 1 1z"/></svg>`,
+        table: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/></svg>`,
+        send: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>`,
+        expand: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>`,
+        collapse: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>`,
+      };
 
+      const hideIconSvg = SVG_ICONS.hide;
       const hintState = { hover: false, cmd: false, alt: false };
 
       function updateHintVisibility() {
@@ -1857,8 +1846,7 @@
           userInput.disabled = true;
         } else {
           userInput.placeholder = "Ask anything";
-          sendBtn.innerHTML =
-            '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"></line><polyline points="5 12 12 5 19 12"></polyline></svg>';
+          sendBtn.innerHTML = SVG_ICONS.send;
           sendBtn.classList.remove("loading");
           userInput.disabled = false;
         }
@@ -1933,15 +1921,7 @@
                 const needsExpandUser = lineCount > 5 || charCount > 300;
                 return `<div class="message user ${greyClass}">
                   <div class="user-text" data-msg-idx="${idx}">${escapeHtml(msg.content)}</div>
-                  ${
-                    needsExpandUser
-                      ? `<button class="expand-btn expand-user" data-msg-idx="${idx}" title="Expand">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <polyline points="6 9 12 15 18 9"></polyline>
-                    </svg>
-                  </button>`
-                      : ""
-                  }
+                  ${needsExpandUser ? `<button class="expand-btn expand-user" data-msg-idx="${idx}" title="Expand">${SVG_ICONS.expand}</button>` : ""}
                 </div>`;
               } else {
                 // Handle pending/retry state
@@ -2037,19 +2017,7 @@
                 </div>`
                     : ""
                 }
-                ${
-                  filteredSql
-                    ? `
-                <button class="expand-btn expand-sql" data-msg-idx="${idx}" title="Show SQL">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="6 9 12 15 18 9"></polyline>
-                  </svg>
-                  <span>SQL</span>
-                </button>
-                <div class="snapshot-sql" data-msg-idx="${idx}">${escapeHtml(filteredSql)}</div>
-                `
-                    : ""
-                }
+                ${filteredSql ? `<button class="expand-btn expand-sql" data-msg-idx="${idx}" title="Show SQL">${SVG_ICONS.expand}<span>SQL</span></button><div class="snapshot-sql" data-msg-idx="${idx}">${escapeHtml(filteredSql)}</div>` : ""}
                 ${errorHtml}
               </div>
             </div>
@@ -2079,11 +2047,11 @@
             if (isExpanded) {
               sqlEl.classList.remove("expanded");
               btn.title = "Show SQL";
-              btn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg><span>SQL</span>`;
+              btn.innerHTML = `${SVG_ICONS.expand}<span>SQL</span>`;
             } else {
               sqlEl.classList.add("expanded");
               btn.title = "Hide SQL";
-              btn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"></polyline></svg><span>SQL</span>`;
+              btn.innerHTML = `${SVG_ICONS.collapse}<span>SQL</span>`;
             }
           });
         });
@@ -2099,10 +2067,10 @@
 
             if (isExpanded) {
               textEl.classList.remove("expanded");
-              btn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>`;
+              btn.innerHTML = SVG_ICONS.expand;
             } else {
               textEl.classList.add("expanded");
-              btn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"></polyline></svg>`;
+              btn.innerHTML = SVG_ICONS.collapse;
             }
           });
         });
@@ -2175,12 +2143,7 @@
           <div class="table-item ${isVisible ? "visible" : "hidden-table"}" data-table="${name}">
             <span class="table-name" title="${name}">${name}</span>
             <span class="row-count">${rows.length}</span>
-            <button class="trash-btn" data-table="${name}" title="Drop table">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="3 6 5 6 21 6"></polyline>
-                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
-              </svg>
-            </button>
+            <button class="trash-btn" data-table="${name}" title="Drop table">${SVG_ICONS.trash}</button>
           </div>
         `;
           })
@@ -2390,20 +2353,7 @@
         const pinBtnClass = isPinned
           ? "table-action-btn pin-btn pinned"
           : "table-action-btn pin-btn-placeholder";
-        const pinIcon = isPinned
-          ? `
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 17v5"></path>
-            <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6a1 1 0 0 1 1-1h.5a.5.5 0 0 0 .5-.5v-2a.5.5 0 0 0-.5-.5h-9a.5.5 0 0 0-.5.5v2a.5.5 0 0 0 .5.5H8a1 1 0 0 1 1 1z"></path>
-          </svg>
-        `
-          : `
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="3" y="3" width="18" height="18" rx="2"></rect>
-            <line x1="3" y1="9" x2="21" y2="9"></line>
-            <line x1="3" y1="15" x2="21" y2="15"></line>
-          </svg>
-        `;
+        const pinIcon = isPinned ? SVG_ICONS.pin : SVG_ICONS.table;
 
         const html = `
           <div class="chart-wrapper">
@@ -2416,13 +2366,10 @@
               </div>
               <div class="table-actions">
                 <button class="table-action-btn eye-btn" data-table="${tableName}" title="Hide chart">
-                  ${hideIconSvg}
+                  ${SVG_ICONS.hide}
                 </button>
                 <button class="table-action-btn trash-action trash-table-btn" data-table="${tableName}" title="Drop chart">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="3 6 5 6 21 6"></polyline>
-                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
-                  </svg>
+                  ${SVG_ICONS.trash}
                 </button>
               </div>
             </div>
@@ -2505,40 +2452,18 @@
           const pinBtnClass = isPinned
             ? "table-action-btn pin-btn pinned"
             : "table-action-btn pin-btn-placeholder";
-          const pinIcon = isPinned
-            ? `
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12 17v5"></path>
-              <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6a1 1 0 0 1 1-1h.5a.5.5 0 0 0 .5-.5v-2a.5.5 0 0 0-.5-.5h-9a.5.5 0 0 0-.5.5v2a.5.5 0 0 0 .5.5H8a1 1 0 0 1 1 1z"></path>
-            </svg>
-          `
-            : `
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <rect x="3" y="3" width="18" height="18" rx="2"></rect>
-              <line x1="3" y1="9" x2="21" y2="9"></line>
-              <line x1="3" y1="15" x2="21" y2="15"></line>
-            </svg>
-          `;
+          const pinIcon = isPinned ? SVG_ICONS.pin : SVG_ICONS.table;
 
           html += `
             <div class="table-wrapper">
               <div class="table-header">
                 <div class="table-title-group">
-                  <button class="${pinBtnClass}" data-table="${tableName}" title="Pin table">
-                    ${pinIcon}
-                  </button>
+                  <button class="${pinBtnClass}" data-table="${tableName}" title="Pin table">${pinIcon}</button>
                   <div class="table-label">${escapeHtml(tableName)}</div>
                 </div>
                 <div class="table-actions">
-                  <button class="table-action-btn eye-btn" data-table="${tableName}" title="Hide table">
-                    ${hideIconSvg}
-                  </button>
-                  <button class="table-action-btn trash-action trash-table-btn" data-table="${tableName}" title="Drop table">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <polyline points="3 6 5 6 21 6"></polyline>
-                      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
-                    </svg>
-                  </button>
+                  <button class="table-action-btn eye-btn" data-table="${tableName}" title="Hide table">${SVG_ICONS.hide}</button>
+                  <button class="table-action-btn trash-action trash-table-btn" data-table="${tableName}" title="Drop table">${SVG_ICONS.trash}</button>
                 </div>
               </div>
               <div class="table-box">
@@ -2684,17 +2609,6 @@
           });
 
         // Add hover handlers to swap icons
-        const pinIconSVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M12 17v5"></path>
-          <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6a1 1 0 0 1 1-1h.5a.5.5 0 0 0 .5-.5v-2a.5.5 0 0 0-.5-.5h-9a.5.5 0 0 0-.5.5v2a.5.5 0 0 0 .5.5H8a1 1 0 0 1 1 1z"></path>
-        </svg>`;
-
-        const placeholderIconSVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <rect x="3" y="3" width="18" height="18" rx="2"></rect>
-          <line x1="3" y1="9" x2="21" y2="9"></line>
-          <line x1="3" y1="15" x2="21" y2="15"></line>
-        </svg>`;
-
         tableViewerEl
           .querySelectorAll(".table-wrapper, .chart-wrapper")
           .forEach((wrapper) => {
@@ -2702,18 +2616,12 @@
             wrapper.addEventListener("mouseenter", () => {
               hoveredWrapper = wrapper;
               refreshCmdActionHighlights();
-              if (btn) {
-                btn.innerHTML = pinIconSVG;
-              }
+              if (btn) btn.innerHTML = SVG_ICONS.pin;
             });
             wrapper.addEventListener("mouseleave", () => {
-              if (hoveredWrapper === wrapper) {
-                hoveredWrapper = null;
-              }
+              if (hoveredWrapper === wrapper) hoveredWrapper = null;
               refreshCmdActionHighlights();
-              if (btn) {
-                btn.innerHTML = placeholderIconSVG;
-              }
+              if (btn) btn.innerHTML = SVG_ICONS.table;
             });
           });
 
