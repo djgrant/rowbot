@@ -993,6 +993,11 @@
           display: flex;
         }
 
+        /* Hide nav buttons on initial loading state (when input is centered) */
+        body:has(#input-area.centered) .mobile-nav-buttons {
+          display: none;
+        }
+
         /* Hide tables button on mid viewport (left sidebar is visible) */
         #tables-nav-btn {
           display: none;
@@ -1094,6 +1099,11 @@
         /* Show mobile nav buttons */
         .mobile-nav-buttons {
           display: flex;
+        }
+
+        /* Hide nav buttons on initial loading state (when input is centered) */
+        body:has(#input-area.centered) .mobile-nav-buttons {
+          display: none;
         }
 
         /* Mobile table panel - slide in from left */
