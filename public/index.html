@@ -1619,6 +1619,21 @@
         const mobileOverlay = document.getElementById("mobile-overlay");
         const mobileInputBackdrop = document.getElementById("mobile-input-backdrop");
 
+      function adjustTableViewerPadding() {
+        if (window.innerWidth > 768) {
+          const viewportHeight = window.innerHeight;
+          const inputRect = inputArea.getBoundingClientRect();
+          const contentHeight = tableViewerEl.scrollHeight;
+          const availableSpace = inputRect.top - 14; // viewport top to chat input top minus 14px
+
+          if (contentHeight > availableSpace) {
+            tableViewerEl.style.paddingBottom = '170px';
+          } else {
+            tableViewerEl.style.paddingBottom = '24px';
+          }
+        }
+      }
+
       function closeMobilePanels() {
         tablePanel.classList.remove("mobile-open");
         chatPanel.classList.remove("mobile-open");
@@ -2769,6 +2784,8 @@
 
         refreshCmdActionHighlights();
 
+        // Adjust padding based on content height
+        requestAnimationFrame(() => adjustTableViewerPadding());
       }
 
       function escapeHtml(text) {
@@ -3055,6 +3072,7 @@
         if (window.innerWidth > 768) {
           closeMobileInputModal();
         }
+        adjustTableViewerPadding();
       });
 
       // Eye tracking
