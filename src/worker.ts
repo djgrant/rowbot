@@ -164,17 +164,49 @@ app.post("/api/chat", async (c) => {
 
   const model = gateway.languageModel("openai/gpt-oss-120b");
 
-  const { text: sql } = await generateText({
-    model,
-    system: systemPrompt,
-    messages: messages.map((m) => ({
-      role: m.role,
-      content: m.content,
-    })),
-  });
+  const userHistory = messages.filter((m) => m.role === "user");
+  const lastFiveUserMessages = userHistory.slice(-5);
+  const fallbackContent = messages.at(-1)?.content ?? "";
+  const userPayload =
+    lastFiveUserMessages.length > 0
+      ? lastFiveUserMessages.map((m) => ({ role: "user", content: m.content }))
+      : [{ role: "user", content: fallbackContent }];
+
+  const assistantCall = (payload: { role: "user"; content: string }[]) =>
+    generateText({
+      model,
+      system: systemPrompt,
+      messages: payload,
+    });
+
+  const { text: sql } = await assistantCall(userPayload);
 
   // Execute the SQL
-  const execResult = await session.executeSQL(sql);
+  let execResult = await session.executeSQL(sql);
+  let finalSql = sql;
+  let debugInfo:
+    | {
+        attemptedFix: true;
+        originalSql: string;
+        originalError?: string;
+      }
+    | undefined;
+
+  if (!execResult.success) {
+    debugInfo = {
+      attemptedFix: true,
+      originalSql: sql,
+      originalError: execResult.error,
+    };
+
+    const debugPrompt = `sql + error: ${sql} → ${execResult.error ?? "unknown error"}; please fix only the failing statement and return the corrected SQL.`;
+    const { text: fixedSql } = await assistantCall([
+      { role: "user", content: debugPrompt },
+    ]);
+
+    finalSql = fixedSql;
+    execResult = await session.executeSQL(fixedSql);
+  }
 
   // Get updated snapshot
   const newSnapshot = await session.getSnapshot();
@@ -183,8 +215,10 @@ app.post("/api/chat", async (c) => {
 
   return c.json({
     snapshotId,
-    sql,
-    execution: execResult,
+    sql: finalSql,
+    execution: debugInfo
+      ? { ...execResult, debug: debugInfo }
+      : execResult,
     tables: newSnapshot,
   });
 });
