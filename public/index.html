@@ -69,7 +69,8 @@
         overflow: hidden;
         transition:
           transform 0.4s ease,
-          opacity 0.4s ease;
+          opacity 0.4s ease,
+          margin 0.4s ease;
         background: var(--bg);
       }
 
@@ -84,10 +85,12 @@
 
       #table-panel.hidden-initially {
         transform: translateX(-100%);
+        margin-left: -280px;
       }
 
       #chat-panel.hidden-initially {
         transform: translateX(100%);
+        margin-right: -320px;
       }
 
       .panel-content {
@@ -107,7 +110,7 @@
 
       .logo {
         position: fixed;
-        top: 19px;
+        top: 20px;
         left: 20px;
         padding: 0;
         font-size: 16px;
@@ -131,16 +134,13 @@
         font-stretch: 110%;
       }
 
-      /* Hamburger Menu */
+      /* Hamburger Menu - Modern & Tight */
       .hamburger-menu {
         position: fixed;
-        top: 19px;
-        right: 20px;
-        width: 40px;
-        height: 28px;
-        background: var(--surface2);
-        border: 1px solid var(--border);
-        border-radius: 8px;
+        top: 23px;
+        right: 23px;
+        width: 20px;
+        height: 20px;
         cursor: pointer;
         display: none;
         flex-direction: column;
@@ -148,37 +148,44 @@
         justify-content: center;
         gap: 4px;
         z-index: 101;
-        transition: all 0.3s ease;
+        padding: 0;
+        background: transparent;
+        border: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      .hamburger-menu.show-hamburger {
+        display: flex;
       }
 
       .hamburger-menu:hover {
-        background: var(--border);
-        border-color: var(--accent);
+        opacity: 0.8;
       }
 
-      .hamburger-menu.active {
-        background: var(--accent);
-        border-color: var(--accent);
+      .hamburger-menu:active {
+        transform: scale(0.95);
       }
 
       .hamburger-menu span {
-        width: 20px;
+        width: 18px;
         height: 2px;
         background: var(--text);
-        border-radius: 2px;
-        transition: all 0.3s ease;
+        border-radius: 1px;
+        transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+        transform-origin: center;
       }
 
       .hamburger-menu.active span:nth-child(1) {
-        transform: rotate(45deg) translate(5px, 5px);
+        transform: translateY(6px) rotate(45deg);
       }
 
       .hamburger-menu.active span:nth-child(2) {
         opacity: 0;
+        transform: scaleX(0);
       }
 
       .hamburger-menu.active span:nth-child(3) {
-        transform: rotate(-45deg) translate(6px, -6px);
+        transform: translateY(-6px) rotate(-45deg);
       }
 
       .blank-slate-btn {
@@ -644,7 +651,7 @@
       }
 
       #input-area {
-        position: fixed;
+        position: absolute;
         left: 50%;
         transform: translateX(-50%);
         width: 100%;
@@ -655,7 +662,7 @@
       }
 
       #input-area.centered {
-        top: 50%;
+        top: calc(50% - 50px);
         transform: translate(-50%, -50%);
       }
 
@@ -968,13 +975,8 @@
 
       /* Constrain content width when right sidebar is hidden */
       @media (min-width: 769px) and (max-width: 1199px) {
-        #table-viewer {
-          max-width: 630px;
-          margin: 0 auto;
-        }
-
         #input-area {
-          max-width: 630px;
+          /* No max-width constraint */
         }
       }
 
@@ -1001,6 +1003,8 @@
           transform: translateX(-100%);
           box-shadow: 2px 0 10px rgba(0, 0, 0, 0.3);
           display: flex;
+          /* Reset margin for mobile since it uses fixed pos */
+          margin-left: 0 !important;
         }
 
         #table-panel.mobile-open {
@@ -1033,10 +1037,10 @@
           display: block;
         }
 
-        /* Adjust logo for mobile */
+        /* Adjust logo and hamburger for mobile */
         .logo {
-          top: 12px;
-          left: 12px;
+          top: 14px;
+          left: 14px;
           font-size: 14px;
         }
 
@@ -1046,10 +1050,22 @@
           height: 24px;
         }
 
+        .hamburger-menu {
+          top: 14px;
+          right: 14px;
+          width: 20px;
+          height: 20px;
+          gap: 4px;
+        }
+
+        .hamburger-menu span {
+          width: 18px;
+        }
+
         /* Mobile table viewer adjustments */
         #table-viewer {
-          padding: 20px;
-          padding-top: 60px;
+          padding: 14px;
+          padding-top: 54px;
           padding-bottom: 140px;
         }
 
@@ -1086,20 +1102,32 @@
 
         /* Input area adjustments for mobile */
         #input-area {
-          padding: 0 16px;
+          padding: 0 14px;
         }
 
         #input-area.bottom {
-          bottom: 24px;
+          bottom: 14px;
         }
 
         #input-area.centered {
-          top: 40%;
+          top: auto;
+          bottom: 14px;
+          transform: translateX(-50%);
+        }
+
+        #input-area.centered #input-quote {
+          position: fixed;
+          top: 50%;
+          left: 50%;
+          transform: translate(-50%, -50%);
+          width: 100%;
+          padding: 0 20px;
         }
 
         #input-quote {
-          font-size: 14px;
+          font-size: 24px;
           margin-bottom: 32px;
+          line-height: 1.4;
         }
 
         #input-form {
@@ -1321,10 +1349,16 @@
         hamburgerMenu.classList.toggle("active");
         tablePanel.classList.toggle("mobile-open");
         mobileOverlay.classList.toggle("active");
+
+        if (window.innerWidth > 768) {
+          showSidePanels();
+        }
       }
 
       hamburgerMenu.addEventListener("click", toggleMobileMenu);
       mobileOverlay.addEventListener("click", toggleMobileMenu);
+
+      // Initial state: ensure hamburger hidden if no tables (default CSS is hidden, JS handled in startNewConversation/renderTableList)
 
       const chartInstances = new Map();
       const tableHint = document.querySelector(".table-hint");
@@ -1416,6 +1450,8 @@
 
         tablePanel.classList.add("hidden-initially");
         chatPanel.classList.add("hidden-initially");
+        hamburgerMenu.classList.remove("show-hamburger");
+        hamburgerMenu.classList.remove("active");
         inputArea.classList.remove("bottom");
         inputArea.classList.add("centered");
 
@@ -1427,6 +1463,7 @@
           hasShownPanels = true;
           tablePanel.classList.remove("hidden-initially");
           chatPanel.classList.remove("hidden-initially");
+          // Hamburger handling is done in renderTableList or based on table presence
         }
       }
 
@@ -1758,6 +1795,14 @@
 
       function renderTableList() {
         const snapshot = snapshots.get(currentSnapshotId);
+        
+        // Handle hamburger visibility on desktop
+        if (snapshot && Object.keys(snapshot.tables).length > 0) {
+          hamburgerMenu.classList.add("show-hamburger");
+        } else {
+          hamburgerMenu.classList.remove("show-hamburger");
+        }
+
         if (!snapshot || Object.keys(snapshot.tables).length === 0) {
           tableListEl.innerHTML = "";
           tableViewerEl.innerHTML = "";
