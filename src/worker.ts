@@ -1,5 +1,6 @@
 import { Hono } from "hono";
-import { SqlSessionV2, type DurableObjectEnv } from "./db/cloudflare-do.ts";
+import { SqlSessionV2 } from "./db/cloudflare-do.ts";
+import type { DurableObjectEnv } from "./db/cloudflare-do.ts";
 import { handleChat, handleReset, handleRestore } from "./routes/handlers.ts";
 import type { ChatRequest, ResetRequest, RestoreRequest, DatabaseAdapter } from "./types/index.ts";
 

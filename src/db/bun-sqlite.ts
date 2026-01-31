@@ -30,16 +30,16 @@ export class BunSqliteAdapter implements DatabaseAdapter {
     };
   }
 
-  getSnapshot(): DbSnapshot {
+  async getSnapshot(): Promise<DbSnapshot> {
     const tableNames = getUserTableNames(this.executor);
     return buildSnapshot(tableNames, this.executor);
   }
 
-  executeSQL(sql: string): SqlExecutionResult {
+  async executeSQL(sql: string): Promise<SqlExecutionResult> {
     return executeSqlStatements(sql, this.executor);
   }
 
-  reset(): DbSnapshot {
+  async reset(): Promise<DbSnapshot> {
     const tableNames = getUserTableNames(this.executor);
     for (const name of tableNames) {
       this.db.run(`DROP TABLE IF EXISTS '${name}'`);

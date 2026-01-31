@@ -29,9 +29,8 @@ app.post("/api/chat", async (c) => {
 
 app.post("/api/reset", async (c) => {
   const { conversationId } = await c.req.json<ResetRequest>();
-  const db = new BunSqliteAdapter(conversationId);
   deleteDb(conversationId);
-  getOrCreateDb(conversationId);
+  const db = new BunSqliteAdapter(conversationId);
   return handleReset(db);
 });
 

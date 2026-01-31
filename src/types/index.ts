@@ -10,9 +10,9 @@ export interface SqlExecutionResult {
 }
 
 export interface DatabaseAdapter {
-  getSnapshot(): Promise<DbSnapshot> | DbSnapshot;
-  executeSQL(sql: string): Promise<SqlExecutionResult> | SqlExecutionResult;
-  reset(): Promise<DbSnapshot> | DbSnapshot;
+  getSnapshot(): Promise<DbSnapshot>;
+  executeSQL(sql: string): Promise<SqlExecutionResult>;
+  reset(): Promise<DbSnapshot>;
 }
 
 export interface ChatMessage {
@@ -43,8 +43,6 @@ export interface RetryDebugInfo {
   originalError?: string;
   attempts: number;
 }
-
-export type SseEventType = "status" | "retry" | "result" | "error";
 
 export interface StatusEvent {
   status: "generating";

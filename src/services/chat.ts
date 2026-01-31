@@ -26,9 +26,9 @@ async function hashSnapshot(snapshot: DbSnapshot): Promise<string> {
     .map(([name, table]) => `${name}:${JSON.stringify(table)}`)
     .join("|");
 
-  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(sorted));
-  return Array.from(new Uint8Array(hash))
-    .map((b) => b.toString(16).padStart(2, "0"))
+  const hashBuffer = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(sorted));
+  return Array.from(new Uint8Array(hashBuffer))
+    .map(b => b.toString(16).padStart(2, "0"))
     .join("")
     .slice(0, 16);
 }
@@ -48,12 +48,14 @@ export function formatPinnedInfo(pinnedTables?: string[]): string {
 }
 
 function getUserMessages(messages: ChatMessage[]): { role: "user"; content: string }[] {
-  const userMessages = messages.filter((m) => m.role === "user");
-  if (userMessages.length > 0) {
-    return userMessages.map((m) => ({ role: "user" as const, content: m.content }));
+  const userMessages = messages.filter(m => m.role === "user");
+  if (userMessages.length === 0) {
+    // Fallback: use last message if no user messages found
+    const last = messages.at(-1);
+    if (last) return [{ role: "user", content: last.content }];
+    return [];
   }
-  const lastMessage = messages.at(-1)?.content ?? "";
-  return [{ role: "user" as const, content: lastMessage }];
+  return userMessages.map(m => ({ role: "user", content: m.content }));
 }
 
 export async function handleChatStream(
@@ -80,19 +82,11 @@ export async function handleChatStream(
 
         let result = await db.executeSQL(sql);
         let finalSql = sql;
-        let attempt = 0;
         let debugInfo: RetryDebugInfo | undefined;
 
-        while (!result.success && attempt < MAX_RETRIES) {
-          attempt++;
-
+        for (let attempt = 1; !result.success && attempt <= MAX_RETRIES; attempt++) {
           if (attempt === 1) {
-            debugInfo = {
-              attemptedFix: true,
-              originalSql: sql,
-              originalError: result.error,
-              attempts: 0,
-            };
+            debugInfo = { attemptedFix: true, originalSql: sql, originalError: result.error, attempts: 0 };
           }
 
           send("retry", { attempt, maxRetries: MAX_RETRIES, error: result.error } as RetryEvent);
@@ -106,7 +100,6 @@ export async function handleChatStream(
 
           finalSql = fixedSql;
           result = await db.executeSQL(fixedSql);
-
           if (debugInfo) debugInfo.attempts = attempt;
         }
 

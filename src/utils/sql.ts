@@ -1,46 +1,30 @@
-/**
- * Splits SQL string into individual statements, respecting quotes
- */
+type QuoteState = "none" | "single" | "double";
+
 export function splitSqlStatements(sql: string): string[] {
   const statements: string[] = [];
   let current = "";
-  let inSingleQuote = false;
-  let inDoubleQuote = false;
+  let quote: QuoteState = "none";
 
   for (let i = 0; i < sql.length; i++) {
     const char = sql[i];
+    const nextChar = sql[i + 1];
 
-    if (char === "'" && !inDoubleQuote) {
-      if (inSingleQuote) {
-        if (sql[i + 1] === "'") {
-          current += "''";
-          i++;
-          continue;
-        }
-        inSingleQuote = false;
-      } else {
-        inSingleQuote = true;
+    if (quote === "none") {
+      if (char === "'") quote = "single";
+      else if (char === '"') quote = "double";
+      else if (char === ";") {
+        const trimmed = current.trim();
+        if (trimmed) statements.push(trimmed);
+        current = "";
+        continue;
       }
-    } else if (char === '"' && !inSingleQuote) {
-      if (inDoubleQuote) {
-        if (sql[i + 1] === '"') {
-          current += '""';
-          i++;
-          continue;
-        }
-        inDoubleQuote = false;
-      } else {
-        inDoubleQuote = true;
-      }
+    } else if (quote === "single" && char === "'") {
+      quote = nextChar === "'" ? (i++, "single") : "none";
+    } else if (quote === "double" && char === '"') {
+      quote = nextChar === '"' ? (i++, "double") : "none";
     }
 
-    if (char === ";" && !inSingleQuote && !inDoubleQuote) {
-      const trimmed = current.trim();
-      if (trimmed) statements.push(trimmed);
-      current = "";
-    } else {
-      current += char;
-    }
+    current += char;
   }
 
   const trimmed = current.trim();
