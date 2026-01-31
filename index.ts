@@ -107,23 +107,28 @@ DATA HYGIENE:
 - DELETE rows that are outdated
 - Keep the database focused on the current topic
 - Reset aggressively - a clean database is better than a cluttered one
+- NEVER DROP or DELETE from PINNED tables - the user has explicitly marked these to keep
 
 RULES:
 1. ONLY output valid SQL statements - no explanations, no markdown, no comments
 2. ESCAPE single quotes by doubling them: '' instead of '
 3. Express ideas through table structure and data, not just text in rows
 4. Table names and column names should be descriptive and meaningful
-5. Clean up old/irrelevant tables with DROP TABLE
+5. Clean up old/irrelevant tables with DROP TABLE (except pinned tables)
 6. Separate multiple statements with semicolons
 
 Current database tables:
 {{TABLES}}
 
+Pinned tables (DO NOT DROP):
+{{PINNED}}
+
 Respond ONLY with SQL. Begin.`;
 
 app.post("/api/chat", async (c) => {
-  const { conversationId, messages } = await c.req.json<{
+  const { conversationId, pinnedTables, messages } = await c.req.json<{
     conversationId: string;
+    pinnedTables?: string[];
     messages: { role: "user" | "assistant"; content: string }[];
   }>();
 
@@ -140,10 +145,14 @@ app.post("/api/chat", async (c) => {
     })
     .join("\n");
 
+  const pinnedInfo = pinnedTables?.length
+    ? pinnedTables.map((t) => `- ${t}`).join("\n")
+    : "(none)";
+
   const systemPrompt = SYSTEM_PROMPT.replace(
     "{{TABLES}}",
     tableInfo || "(none)",
-  );
+  ).replace("{{PINNED}}", pinnedInfo);
 
   const model = gateway.languageModel("openai/gpt-oss-120b");
 

@@ -182,15 +182,23 @@
         color: var(--text-dim);
       }
 
+      .table-item .row-count,
+      .table-item .trash-btn {
+        flex-shrink: 0;
+        min-width: 14px;
+        text-align: center;
+      }
+
       .table-item .trash-btn {
         display: none;
         background: none;
         border: none;
-        color: rgba(255, 255, 255, 0.5);
+        color: var(--text-dim);
         cursor: pointer;
         padding: 0;
         line-height: 1;
-        flex-shrink: 0;
+        align-items: center;
+        justify-content: center;
       }
 
       .table-item:hover .trash-btn {
@@ -202,7 +210,8 @@
       }
 
       .table-item .trash-btn:hover {
-        color: #f87171;
+        color: #ef4444;
+        cursor: not-allowed;
       }
 
       .table-item.visible .trash-btn {
@@ -210,7 +219,8 @@
       }
 
       .table-item.visible .trash-btn:hover {
-        color: #dc2626;
+        color: #7f1d1d;
+        cursor: not-allowed;
       }
 
       .row-count {
@@ -263,7 +273,6 @@
       }
 
       .table-hint .hint-group {
-        display: flex;
         align-items: center;
         gap: 4px;
       }
@@ -307,12 +316,51 @@
         width: 100%;
       }
 
+      .table-wrapper,
+      .chart-wrapper {
+        position: relative;
+      }
+
       .table-wrapper {
         display: flex;
         flex-direction: column;
         gap: 6px;
         max-width: 100%;
         min-width: 0;
+      }
+
+      .pin-btn {
+        position: absolute;
+        top: 0;
+        right: 0;
+        background: var(--surface2);
+        border: 1px solid var(--border);
+        border-radius: 4px;
+        padding: 4px;
+        cursor: pointer;
+        opacity: 0;
+        transition: opacity 0.2s;
+        color: var(--text-dim);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .table-wrapper:hover .pin-btn,
+      .chart-wrapper:hover .pin-btn {
+        opacity: 1;
+      }
+
+      .pin-btn:hover {
+        color: var(--accent);
+        border-color: var(--accent);
+      }
+
+      .pin-btn.pinned {
+        opacity: 1;
+        color: var(--accent);
+        border-color: var(--accent);
+        background: var(--accent-dim);
       }
 
       .table-label {
@@ -347,13 +395,30 @@
         font-weight: 600;
         color: var(--accent);
         white-space: nowrap;
-        min-width: 100px;
+        min-width: 60px;
         cursor: pointer;
         user-select: none;
+        position: relative;
       }
 
       .data-table th:hover {
         background: var(--border);
+      }
+
+      .col-resizer {
+        position: absolute;
+        right: 0;
+        top: 0;
+        bottom: 0;
+        width: 6px;
+        cursor: col-resize;
+        background: transparent;
+        z-index: 1;
+      }
+
+      .col-resizer:hover,
+      .col-resizer.resizing {
+        background: var(--accent);
       }
 
       .data-table th .sort-icon {
@@ -370,11 +435,11 @@
       .data-table td {
         padding: 6px 16px;
         border-bottom: 1px solid var(--border);
-        max-width: 250px;
+        max-width: 400px;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
-        min-width: 100px;
+        min-width: 60px;
       }
 
       .data-table tbody tr:last-child td {
@@ -617,11 +682,11 @@
     <div class="logo">
       <svg id="logo-svg" viewBox="0 0 100 80" xmlns="http://www.w3.org/2000/svg">
         <!-- Left eye -->
-        <circle cx="13" cy="46" r="12" fill="white"/>
-        <circle id="left-pupil" cx="15" cy="46" r="11" fill="black"/>
+        <circle cx="27" cy="46" r="14" fill="white"/>
+        <circle id="left-pupil" cx="29" cy="46" r="12" fill="var(--bg)"/>
         <!-- Right eye -->
-        <circle cx="59" cy="46" r="12" fill="white"/>
-        <circle id="right-pupil" cx="61" cy="46" r="11" fill="black"/>
+        <circle cx="73" cy="46" r="14" fill="white"/>
+        <circle id="right-pupil" cx="75" cy="46" r="12" fill="var(--bg)"/>
         <!-- Mouth -->
         <rect x="0" y="74.6" width="100" height="5.24" fill="white"/>
       </svg>
@@ -678,6 +743,7 @@
       let currentSnapshotId = null;
       let previousSnapshotId = null;
       let visibleTables = new Set();
+      let pinnedTables = new Set();
       let sortState = {};
       let abortController = null;
       let isLoading = false;
@@ -697,40 +763,37 @@
 
       const chartInstances = new Map();
       const tableHint = document.querySelector(".table-hint");
+      
+      const hintState = { hover: false, cmd: false, alt: false };
 
-      function updateHintVisibility(mode) {
-        tableHint.classList.remove(
-          "visible",
-          "show-click",
-          "show-cmd",
-          "show-alt",
-        );
-        if (mode === "hover") {
-          tableHint.classList.add("visible", "show-click");
-        } else if (mode === "cmd") {
-          tableHint.classList.add("visible", "show-cmd");
-        } else if (mode === "alt") {
-          tableHint.classList.add("visible", "show-alt");
+      function updateHintVisibility() {
+        tableHint.classList.remove("visible", "show-click", "show-cmd", "show-alt");
+        
+        const anyActive = hintState.hover || hintState.cmd || hintState.alt;
+        if (anyActive) {
+          tableHint.classList.add("visible");
+          if (hintState.hover) tableHint.classList.add("show-click");
+          if (hintState.cmd) tableHint.classList.add("show-cmd");
+          if (hintState.alt) tableHint.classList.add("show-alt");
         }
       }
 
       document.addEventListener("keydown", (e) => {
-        if (e.altKey) {
-          updateHintVisibility("alt");
-        } else if (e.metaKey || e.ctrlKey) {
-          updateHintVisibility("cmd");
-        }
+        if (e.altKey) hintState.alt = true;
+        if (e.metaKey || e.ctrlKey) hintState.cmd = true;
+        updateHintVisibility();
       });
 
       document.addEventListener("keyup", (e) => {
-        if (!e.altKey && !e.metaKey && !e.ctrlKey) {
-          updateHintVisibility(null);
-        }
+        if (!e.altKey) hintState.alt = false;
+        if (!e.metaKey && !e.ctrlKey) hintState.cmd = false;
+        updateHintVisibility();
       });
 
       tableListEl.addEventListener("mouseover", (e) => {
         if (e.target.closest(".table-item")) {
-          updateHintVisibility("hover");
+          hintState.hover = true;
+          updateHintVisibility();
         }
       });
       tableListEl.addEventListener("mouseout", (e) => {
@@ -738,7 +801,8 @@
           e.target.closest(".table-item") &&
           !e.relatedTarget?.closest(".table-item")
         ) {
-          updateHintVisibility(null);
+          hintState.hover = false;
+          updateHintVisibility();
         }
       });
 
@@ -1110,6 +1174,12 @@
 
         const html = `
           <div class="chart-wrapper">
+            <button class="pin-btn" data-table="${tableName}" title="Pin chart">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 17v5"></path>
+                <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6a1 1 0 0 1 1-1h.5a.5.5 0 0 0 .5-.5v-2a.5.5 0 0 0-.5-.5h-9a.5.5 0 0 0-.5.5v2a.5.5 0 0 0 .5.5H8a1 1 0 0 1 1 1z"></path>
+              </svg>
+            </button>
             <div class="table-label">${escapeHtml(tableName)}</div>
             <div class="chart-container" id="${containerId}">
               <canvas id="${canvasId}"></canvas>
@@ -1188,6 +1258,12 @@
 
           html += `
             <div class="table-wrapper">
+              <button class="pin-btn" data-table="${tableName}" title="Pin table">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 17v5"></path>
+                  <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6a1 1 0 0 1 1-1h.5a.5.5 0 0 0 .5-.5v-2a.5.5 0 0 0-.5-.5h-9a.5.5 0 0 0-.5.5v2a.5.5 0 0 0 .5.5H8a1 1 0 0 1 1 1z"></path>
+                </svg>
+              </button>
               <div class="table-label">${escapeHtml(tableName)}</div>
               <div class="table-box">
                 <table class="data-table" data-table="${tableName}">
@@ -1206,7 +1282,7 @@
                               ? "▲"
                               : "▼"
                             : "▲";
-                          return `<th class="${sortClass}" data-column="${c}" data-table="${tableName}">${escapeHtml(c)}<span class="sort-icon">${arrow}</span></th>`;
+                          return `<th class="${sortClass}" data-column="${c}" data-table="${tableName}">${escapeHtml(c)}<span class="sort-icon">${arrow}</span><div class="col-resizer"></div></th>`;
                         })
                         .join("")}
                     </tr>
@@ -1263,7 +1339,8 @@
         }
 
         tableViewerEl.querySelectorAll(".data-table th").forEach((el) => {
-          el.addEventListener("click", () => {
+          el.addEventListener("click", (e) => {
+            if (e.target.classList.contains("col-resizer")) return;
             const col = el.dataset.column;
             const table = el.dataset.table;
             const current = sortState[table] || {
@@ -1280,6 +1357,54 @@
               sortState[table] = { column: col, direction: "asc" };
             }
             renderTableData();
+          });
+        });
+
+        tableViewerEl.querySelectorAll(".col-resizer").forEach((resizer) => {
+          resizer.addEventListener("mousedown", (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const th = resizer.parentElement;
+            const table = th.closest("table");
+            const colIndex = Array.from(th.parentElement.children).indexOf(th);
+            const startX = e.pageX;
+            const startWidth = th.offsetWidth;
+
+            resizer.classList.add("resizing");
+
+            function onMouseMove(e) {
+              const newWidth = Math.max(60, startWidth + e.pageX - startX);
+              th.style.width = newWidth + "px";
+              table.querySelectorAll(`tbody tr`).forEach((row) => {
+                const td = row.children[colIndex];
+                if (td) td.style.width = newWidth + "px";
+              });
+            }
+
+            function onMouseUp() {
+              resizer.classList.remove("resizing");
+              document.removeEventListener("mousemove", onMouseMove);
+              document.removeEventListener("mouseup", onMouseUp);
+            }
+
+            document.addEventListener("mousemove", onMouseMove);
+            document.addEventListener("mouseup", onMouseUp);
+          });
+        });
+
+        tableViewerEl.querySelectorAll(".pin-btn").forEach((btn) => {
+          const tableName = btn.dataset.table;
+          if (pinnedTables.has(tableName)) {
+            btn.classList.add("pinned");
+          }
+          btn.addEventListener("click", () => {
+            if (pinnedTables.has(tableName)) {
+              pinnedTables.delete(tableName);
+              btn.classList.remove("pinned");
+            } else {
+              pinnedTables.add(tableName);
+              btn.classList.add("pinned");
+            }
           });
         });
       }
@@ -1343,6 +1468,7 @@
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               conversationId,
+              pinnedTables: [...pinnedTables],
               messages: messages.map((m) => ({
                 role: m.role,
                 content: m.content,
@@ -1388,14 +1514,18 @@
           previousSnapshotId = currentSnapshotId;
           currentSnapshotId = data.snapshotId;
 
-          // Only show changed tables
+          // Only show changed tables + pinned tables
           const changedTables = computeChangedTables(previousSnapshot, {
             tables: data.tables,
           });
-          visibleTables =
-            changedTables.size > 0
-              ? changedTables
-              : new Set(Object.keys(data.tables));
+          const baseTables = changedTables.size > 0
+            ? changedTables
+            : new Set(Object.keys(data.tables));
+          // Always include pinned tables that still exist
+          visibleTables = new Set([
+            ...baseTables,
+            ...[...pinnedTables].filter(t => t in data.tables)
+          ]);
 
           sortState = {};
 
@@ -1484,9 +1614,19 @@
       const leftPupil = document.getElementById('left-pupil');
       const rightPupil = document.getElementById('right-pupil');
       
-      // Center between both eyes in SVG coordinates
-      const eyesCenterX = 36;
-      const eyesCenterY = 46;
+      // Eye centers in SVG coordinates (computed from transforms)
+      // Left eye: -1 + (-5) + 18 = 12, 21 + 11.2522 + 14 = 46.25
+      // Right eye: 45.8934 + (-5) + 18 = 58.89, same y
+      const leftEyeX = 13;
+      const rightEyeX = 58.89;
+      const eyeY = 46.25;
+      const eyeRadius = 12;
+      const irisRadius = 9.27; // 7 * 1.32789
+      const maxOffset = eyeRadius - irisRadius; // ~2.73 - how far iris can move
+      
+      // Center between both eyes for direction calculation
+      const eyesCenterX = (leftEyeX + rightEyeX) / 2;
+      const eyesCenterY = eyeY;
       
       document.addEventListener('mousemove', (e) => {
         const rect = logoSvg.getBoundingClientRect();
@@ -1497,22 +1637,25 @@
         const mouseX = (e.clientX - rect.left) * scaleX;
         const mouseY = (e.clientY - rect.top) * scaleY;
         
-        // Calculate angle from eyes center to cursor
+        // Calculate direction from eyes center to cursor
         const dx = mouseX - eyesCenterX;
         const dy = mouseY - eyesCenterY;
+        const dist = Math.sqrt(dx * dx + dy * dy);
         
-        // Get angle in degrees (0 = right, 90 = down in SVG)
-        let angle = Math.atan2(dy, dx) * (180 / Math.PI);
+        // Normalize and scale by max offset
+        let offsetX = 0, offsetY = 0;
+        if (dist > 0) {
+          offsetX = (dx / dist) * maxOffset;
+          offsetY = (dy / dist) * maxOffset;
+        }
         
-        // Clamp to 0-90 range (direct right to direct down)
-        const rotation = Math.max(0, Math.min(90, angle));
+        // Clamp: only allow right (positive X) and down (positive Y)
+        offsetX = Math.max(0, offsetX);
+        offsetY = Math.max(0, offsetY);
         
-        // Calculate transform once, apply to both
-        // Pivot from left edge of pupil (cx - r = 15 - 11 = 4, offset from eye center = 4 - 13 = -9)
-        const pivotOffset = -9; // left edge of pupil relative to eye center
-        const transform = `rotate(${rotation}, ${pivotOffset}, 0)`;
-        leftPupil.setAttribute('transform', `translate(13, 46) ${transform} translate(-13, -46)`);
-        rightPupil.setAttribute('transform', `translate(59, 46) ${transform} translate(-59, -46)`);
+        // Apply same offset to both pupils
+        leftPupil.setAttribute('transform', `translate(${offsetX}, ${offsetY})`);
+        rightPupil.setAttribute('transform', `translate(${offsetX}, ${offsetY})`);
       });
     </script>
   </body>
