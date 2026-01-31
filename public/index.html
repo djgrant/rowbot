@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>RowBot</title>
     <script
       src="https://challenges.cloudflare.com/turnstile/v0/api.js"
@@ -1206,8 +1206,8 @@
         /* Mobile table viewer adjustments */
         #table-viewer {
           padding: 14px;
-          padding-top: 66px;
-          padding-bottom: 92px;
+          padding-top: calc(52px + env(safe-area-inset-top, 14px));
+          padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px));
         }
 
         /* Reduce gap between tables on mobile */
@@ -1243,16 +1243,17 @@
 
         /* Input area adjustments for mobile */
         #input-area {
+          position: fixed;
           padding: 0 14px;
         }
 
         #input-area.bottom {
-          bottom: 14px;
+          bottom: env(safe-area-inset-bottom, 14px);
         }
 
         #input-area.centered {
           top: auto;
-          bottom: 14px;
+          bottom: env(safe-area-inset-bottom, 14px);
           transform: translateX(-50%);
         }
 
