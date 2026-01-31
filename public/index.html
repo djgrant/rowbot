@@ -1099,6 +1099,9 @@
       @media (max-width: 768px) {
         body {
           flex-direction: column;
+          min-height: 100vh;
+          height: auto;
+          overflow-y: auto;
         }
 
         .mobile-header-bg {
@@ -1165,6 +1168,7 @@
         /* Make viewer panel full width */
         #viewer-panel {
           width: 100%;
+          overflow: visible;
         }
 
         /* Mobile overlay for menu */
@@ -1226,6 +1230,8 @@
           padding-right: 14px;
           padding-top: calc(72px + var(--safe-area-inset-top));
           padding-bottom: calc(92px + var(--safe-area-inset-bottom));
+          overflow-y: visible;
+          overscroll-behavior: auto;
         }
 
         /* Reduce gap between tables on mobile */
@@ -1524,6 +1530,7 @@
       let isLoading = false;
       let selectedMessageIndex = -1;
       let hasShownPanels = false;
+      let initialTablesRendered = false;
 
       const messagesEl = document.getElementById("messages");
       const inputForm = document.getElementById("input-form");
@@ -1658,6 +1665,7 @@
         sortState = {};
         selectedMessageIndex = -1;
         hasShownPanels = false;
+        initialTablesRendered = false;
 
         messagesEl.innerHTML = "";
         tableListEl.innerHTML = "";
@@ -2313,6 +2321,11 @@
           return;
         }
 
+        const shouldScrollToTop =
+          !initialTablesRendered &&
+          tablesToRender.length > 0 &&
+          window.innerWidth <= 768;
+
         const chartsToCreate = [];
         let html = '<div class="tables-container"><div class="masonry-row">';
 
@@ -2646,6 +2659,14 @@
         });
 
         refreshCmdActionHighlights();
+
+        if (tablesToRender.length > 0) {
+          initialTablesRendered = true;
+        }
+
+        if (shouldScrollToTop) {
+          window.scrollTo({ top: 0 });
+        }
       }
 
       function escapeHtml(text) {
