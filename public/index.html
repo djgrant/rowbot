@@ -1187,6 +1187,69 @@
           display: block;
         }
 
+        .mobile-input-overlay {
+          position: fixed;
+          inset: 0;
+          background: rgba(0, 0, 0, 0.7);
+          z-index: 199;
+          display: none;
+        }
+
+        .mobile-input-overlay.active {
+          display: block;
+        }
+
+        body.mobile-input-open {
+          overflow: hidden;
+        }
+
+        #input-area.mobile-input-modal {
+          position: fixed;
+          inset: calc(var(--safe-area-inset-top) + 6px) 0
+            calc(var(--safe-area-inset-bottom) + 6px);
+          margin: 0 auto;
+          width: 100%;
+          max-width: 100%;
+          padding: 0;
+          background: transparent;
+          border-radius: 0;
+          box-shadow: none;
+          z-index: 200;
+          display: flex;
+          flex-direction: column;
+          left: 0 !important;
+          right: 0 !important;
+          transform: none !important;
+          transition: none !important;
+        }
+
+        #input-area.mobile-input-modal #input-form {
+          width: 100%;
+          margin: 0;
+          gap: 8px;
+          flex-direction: column;
+          background: rgba(20, 20, 20, 0.98);
+          border-radius: 12px;
+          padding: 12px;
+          box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+        }
+
+        #input-area.mobile-input-modal #input-form button {
+          width: 100%;
+          border-radius: 14px;
+          padding: 14px 0;
+        }
+
+        #input-area.mobile-input-modal textarea {
+          min-height: 140px;
+          font-size: 16px;
+          border-radius: 10px;
+        }
+
+        #input-area.mobile-input-modal #input-quote {
+          display: none;
+        }
+
         /* Adjust logo for mobile */
         .logo {
           top: 14px;
@@ -1400,6 +1463,7 @@
     </div>
 
     <div class="mobile-overlay" id="mobile-overlay"></div>
+    <div class="mobile-input-overlay" id="mobile-input-backdrop"></div>
 
     <div id="table-panel" class="panel side-panel hidden-initially">
       <div class="mobile-panel-heading">
@@ -1530,7 +1594,7 @@
       let isLoading = false;
       let selectedMessageIndex = -1;
       let hasShownPanels = false;
-      let initialTablesRendered = false;
+      let rememberedInputState = null;
 
       const messagesEl = document.getElementById("messages");
       const inputForm = document.getElementById("input-form");
@@ -1545,8 +1609,9 @@
 
       // Mobile nav buttons
       const tablesNavBtn = document.getElementById("tables-nav-btn");
-      const logsNavBtn = document.getElementById("logs-nav-btn");
-      const mobileOverlay = document.getElementById("mobile-overlay");
+        const logsNavBtn = document.getElementById("logs-nav-btn");
+        const mobileOverlay = document.getElementById("mobile-overlay");
+        const mobileInputBackdrop = document.getElementById("mobile-input-backdrop");
 
       function closeMobilePanels() {
         tablePanel.classList.remove("mobile-open");
@@ -1554,6 +1619,7 @@
         tablesNavBtn.classList.remove("active");
         logsNavBtn.classList.remove("active");
         mobileOverlay.classList.remove("active");
+        closeMobileInputModal();
       }
 
       function toggleTablesPanel() {
@@ -1576,15 +1642,46 @@
           chatPanel.classList.add("mobile-open");
           logsNavBtn.classList.add("active");
           mobileOverlay.classList.add("active");
+          requestAnimationFrame(scrollMessagesToBottom);
         }
         if (window.innerWidth > 768) {
           showSidePanels();
         }
       }
 
+      function openMobileInputModal() {
+        if (window.innerWidth > 768) return;
+        if (document.body.classList.contains("mobile-input-open")) return;
+        if (inputArea.classList.contains("bottom")) {
+          rememberedInputState = "bottom";
+        } else if (inputArea.classList.contains("centered")) {
+          rememberedInputState = "centered";
+        } else {
+          rememberedInputState = null;
+        }
+        inputArea.classList.remove("bottom", "centered");
+        document.body.classList.add("mobile-input-open");
+        inputArea.classList.add("mobile-input-modal");
+        mobileInputBackdrop?.classList.add("active");
+      }
+
+      function closeMobileInputModal() {
+        document.body.classList.remove("mobile-input-open");
+        inputArea.classList.remove("mobile-input-modal");
+        mobileInputBackdrop?.classList.remove("active");
+        if (rememberedInputState) {
+          inputArea.classList.add(rememberedInputState);
+          rememberedInputState = null;
+        }
+      }
+
       tablesNavBtn.addEventListener("click", toggleTablesPanel);
       logsNavBtn.addEventListener("click", toggleLogsPanel);
       mobileOverlay.addEventListener("click", closeMobilePanels);
+        mobileInputBackdrop?.addEventListener("click", () => {
+          closeMobileInputModal();
+          userInput.blur();
+        });
 
       const chartInstances = new Map();
       const tableHint = document.querySelector(".table-hint");
@@ -1665,7 +1762,6 @@
         sortState = {};
         selectedMessageIndex = -1;
         hasShownPanels = false;
-        initialTablesRendered = false;
 
         messagesEl.innerHTML = "";
         tableListEl.innerHTML = "";
@@ -1691,6 +1787,17 @@
       function moveInputToBottom() {
         inputArea.classList.remove("centered");
         inputArea.classList.add("bottom");
+      }
+
+      function isChatPanelVisible() {
+        return window.innerWidth >= 1200 || chatPanel.classList.contains("mobile-open");
+      }
+
+      function scrollMessagesToBottom() {
+        if (!isChatPanelVisible()) return;
+        const panelContent = messagesEl?.parentElement;
+        if (!panelContent) return;
+        panelContent.scrollTo({ top: panelContent.scrollHeight });
       }
 
       function setLoading(loading) {
@@ -1970,8 +2077,7 @@
         }
 
         // Scroll to bottom
-        const panelContent = messagesEl.parentElement;
-        panelContent.scrollTop = panelContent.scrollHeight;
+        scrollMessagesToBottom();
       }
 
       async function selectSnapshot(snapshotId, msgIndex) {
@@ -2321,11 +2427,6 @@
           return;
         }
 
-        const shouldScrollToTop =
-          !initialTablesRendered &&
-          tablesToRender.length > 0 &&
-          window.innerWidth <= 768;
-
         const chartsToCreate = [];
         let html = '<div class="tables-container"><div class="masonry-row">';
 
@@ -2660,13 +2761,6 @@
 
         refreshCmdActionHighlights();
 
-        if (tablesToRender.length > 0) {
-          initialTablesRendered = true;
-        }
-
-        if (shouldScrollToTop) {
-          window.scrollTo({ top: 0 });
-        }
       }
 
       function escapeHtml(text) {
@@ -2862,7 +2956,9 @@
         } finally {
           abortController = null;
           setLoading(false);
-          userInput.focus();
+          if (window.innerWidth > 768) {
+            userInput.focus();
+          }
           // Reset Turnstile for next request (tokens are single-use)
           if (window.turnstile) {
             turnstileToken = null;
@@ -2884,6 +2980,12 @@
 
       userInput.addEventListener("input", autoResize);
 
+      userInput.addEventListener("focus", () => {
+        if (window.innerWidth <= 768) {
+          openMobileInputModal();
+        }
+      });
+
       sendBtn.addEventListener("click", (e) => {
         e.preventDefault();
         if (isLoading) {
@@ -2895,6 +2997,7 @@
         userInput.value = "";
         autoResize();
         sendMessage(content);
+        closeMobileInputModal();
       });
 
       inputForm.addEventListener("submit", (e) => {
@@ -2908,6 +3011,7 @@
         userInput.value = "";
         autoResize();
         sendMessage(content);
+        closeMobileInputModal();
       });
 
       userInput.addEventListener("keydown", (e) => {
@@ -2917,11 +3021,22 @@
         }
       });
 
-      userInput.focus();
+      if (window.innerWidth > 768) {
+        userInput.focus();
+      }
 
       // Logo click handler
       const logo = document.getElementById("logo");
       logo.addEventListener("click", startNewConversation);
+
+      window.addEventListener("resize", () => {
+        if (isChatPanelVisible()) {
+          scrollMessagesToBottom();
+        }
+        if (window.innerWidth > 768) {
+          closeMobileInputModal();
+        }
+      });
 
       // Eye tracking
       const logoSvg = document.getElementById("logo-svg");
