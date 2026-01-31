@@ -25,7 +25,7 @@ if (process.env.NODE_ENV !== "production") {
           liveReloadClients.delete(ws);
         }
       });
-    }
+    },
   );
 }
 
@@ -98,7 +98,7 @@ function splitSqlStatements(sql: string): string[] {
       if (inSingleQuote) {
         if (sql[i + 1] === "'") {
           current += "''";
-          i++; 
+          i++;
           continue;
         }
         inSingleQuote = false;
@@ -108,9 +108,9 @@ function splitSqlStatements(sql: string): string[] {
     } else if (char === '"' && !inSingleQuote) {
       if (inDoubleQuote) {
         if (sql[i + 1] === '"') {
-             current += '""';
-             i++;
-             continue;
+          current += '""';
+          i++;
+          continue;
         }
         inDoubleQuote = false;
       } else {
@@ -126,10 +126,10 @@ function splitSqlStatements(sql: string): string[] {
       current += char;
     }
   }
-  
+
   const trimmed = current.trim();
   if (trimmed) statements.push(trimmed);
-  
+
   return statements;
 }
 
@@ -241,7 +241,9 @@ app.post("/api/chat", async (c) => {
   const stream = new ReadableStream({
     async start(controller) {
       const sendEvent = (event: string, data: any) => {
-        controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
+        controller.enqueue(
+          encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`),
+        );
       };
 
       try {
@@ -261,7 +263,7 @@ app.post("/api/chat", async (c) => {
 
         while (!execResult.success && attempt < MAX_RETRIES) {
           attempt++;
-          
+
           if (attempt === 1) {
             debugInfo = {
               attemptedFix: true,
@@ -271,7 +273,11 @@ app.post("/api/chat", async (c) => {
             };
           }
 
-          sendEvent("retry", { attempt, maxRetries: MAX_RETRIES, error: execResult.error });
+          sendEvent("retry", {
+            attempt,
+            maxRetries: MAX_RETRIES,
+            error: execResult.error,
+          });
 
           const correctionPrompt = `The following SQL failed with this error:
 Error: ${execResult.error}
@@ -292,7 +298,7 @@ Please provide ONLY the corrected SQL that will execute successfully. Do not inc
 
           finalSql = correctedSql;
           execResult = executeSQL(db, finalSql);
-          
+
           if (debugInfo) {
             debugInfo.attempts = attempt;
           }
