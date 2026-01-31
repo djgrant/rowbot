@@ -188,8 +188,45 @@ app.post("/api/chat", async (c) => {
     })),
   });
 
-  // Execute the SQL
-  const execResult = executeSQL(db, sql);
+  // Execute the SQL with auto-correction retry
+  let execResult = executeSQL(db, sql);
+  let finalSql = sql;
+
+  // If execution failed, try to auto-correct and retry once
+  if (!execResult.success && execResult.error) {
+    console.log("SQL execution failed, attempting auto-correction:", execResult.error);
+
+    const correctionPrompt = `The following SQL failed with this error:
+Error: ${execResult.error}
+
+Original SQL:
+${sql}
+
+Current database schema:
+${tableInfo || "(none)"}
+
+Please provide ONLY the corrected SQL that will execute successfully. Do not include explanations or markdown - just the raw SQL statements.`;
+
+    const { text: correctedSql } = await generateText({
+      model,
+      system: systemPrompt,
+      messages: [
+        {
+          role: "user",
+          content: correctionPrompt,
+        },
+      ],
+    });
+
+    finalSql = correctedSql;
+    execResult = executeSQL(db, correctedSql);
+
+    if (execResult.success) {
+      console.log("Auto-correction succeeded!");
+    } else {
+      console.log("Auto-correction failed:", execResult.error);
+    }
+  }
 
   // Get updated snapshot
   const newSnapshot = getDbSnapshot(db);
@@ -198,7 +235,7 @@ app.post("/api/chat", async (c) => {
 
   return c.json({
     snapshotId,
-    sql,
+    sql: finalSql,
     execution: execResult,
     tables: newSnapshot,
   });

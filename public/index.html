@@ -4,7 +4,11 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>RowBot</title>
-    <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+    <script
+      src="https://challenges.cloudflare.com/turnstile/v0/api.js"
+      async
+      defer
+    ></script>
     <style>
       * {
         box-sizing: border-box;
@@ -112,14 +116,13 @@
         border-radius: 6px;
         color: var(--text-dim);
         font-family: inherit;
-        font-size: 13px;
+        font-size: 12px;
         cursor: pointer;
         transition:
           background 0.2s,
           border-color 0.2s,
           color 0.2s;
-        max-width: 90%;
-        align-self: flex-end;
+        width: 100%;
       }
 
       .blank-slate-btn:hover {
@@ -297,6 +300,7 @@
         overflow-x: hidden;
         overscroll-behavior: contain;
         padding: 24px;
+        padding-top: 30px;
         padding-bottom: 140px;
         position: relative;
       }
@@ -640,6 +644,7 @@
 
       #messages {
         padding: 20px;
+        padding-top: 31px;
         display: flex;
         flex-direction: column;
         gap: 12px;
@@ -711,12 +716,30 @@
         font-size: 11px;
       }
 
+      .table-badge.new-table {
+        background: rgba(74, 222, 128, 0.2);
+        color: #4ade80;
+      }
+
+      .table-badge.existing-table {
+        background: rgba(136, 136, 136, 0.2);
+        color: #888;
+      }
+
+      .table-badge.removed-table {
+        background: rgba(239, 68, 68, 0.2);
+        color: #ef4444;
+      }
+
       .snapshot-sql {
         font-size: 11px;
         color: var(--text-dim);
         white-space: pre-wrap;
         max-height: 60px;
         overflow: hidden;
+        display: -webkit-box;
+        -webkit-line-clamp: 3;
+        -webkit-box-orient: vertical;
       }
 
       .snapshot-sql.expanded {
@@ -761,16 +784,20 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   </head>
   <body>
-    <div class="logo" id="logo" style="cursor: pointer;">
-      <svg id="logo-svg" viewBox="0 0 100 80" xmlns="http://www.w3.org/2000/svg">
+    <div class="logo" id="logo" style="cursor: pointer">
+      <svg
+        id="logo-svg"
+        viewBox="0 0 100 80"
+        xmlns="http://www.w3.org/2000/svg"
+      >
         <!-- Left eye -->
-        <circle cx="27" cy="46" r="14" fill="white"/>
-        <circle id="left-pupil" cx="29" cy="46" r="12" fill="var(--bg)"/>
+        <circle cx="27" cy="46" r="14" fill="white" />
+        <circle id="left-pupil" cx="29" cy="46" r="12" fill="var(--bg)" />
         <!-- Right eye -->
-        <circle cx="73" cy="46" r="14" fill="white"/>
-        <circle id="right-pupil" cx="75" cy="46" r="12" fill="var(--bg)"/>
+        <circle cx="73" cy="46" r="14" fill="white" />
+        <circle id="right-pupil" cx="75" cy="46" r="12" fill="var(--bg)" />
         <!-- Mouth -->
-        <rect x="0" y="74.6" width="100" height="5.24" fill="white"/>
+        <rect x="0" y="74.6" width="100" height="5.24" fill="white" />
       </svg>
       <span>RowBot</span>
     </div>
@@ -783,10 +810,10 @@
             ><kbd>click</kbd><span class="hint-action">spotlight</span></span
           >
           <span class="hint-group" data-hint="cmd"
-            ><kbd>⌘</kbd><span class="hint-action">toggle</span></span
+            ><kbd>⌘ click</kbd><span class="hint-action">toggle</span></span
           >
           <span class="hint-group" data-hint="alt"
-            ><kbd>⌥</kbd><span class="hint-action">hide</span></span
+            ><kbd>⌥ click</kbd><span class="hint-action">hide</span></span
           >
         </div>
       </div>
@@ -795,16 +822,34 @@
     <div id="viewer-panel" class="panel">
       <div id="table-viewer"></div>
       <div id="input-area" class="centered">
-        <div id="input-quote">the language you speak determines how you think</div>
+        <div id="input-quote">
+          the language you speak determines how you think
+        </div>
         <form id="input-form" action="javascript:void(0)">
-          <div id="turnstile-widget" class="cf-turnstile" data-sitekey="0x4AAAAAACV4u6dlmgHfqiIQ" data-callback="onTurnstileSuccess" data-theme="dark" data-size="compact"></div>
+          <div
+            id="turnstile-widget"
+            class="cf-turnstile"
+            data-sitekey="0x4AAAAAACV4u6dlmgHfqiIQ"
+            data-callback="onTurnstileSuccess"
+            data-theme="dark"
+            data-size="compact"
+          ></div>
           <textarea
             id="user-input"
             placeholder="Ask anything..."
             rows="1"
           ></textarea>
           <button type="submit" id="send-btn">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
               <line x1="12" y1="19" x2="12" y2="5"></line>
               <polyline points="5 12 12 5 19 12"></polyline>
             </svg>
@@ -825,15 +870,18 @@
 
     <script>
       // Live reload in development
-      if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
+      if (
+        location.hostname === "localhost" ||
+        location.hostname === "127.0.0.1"
+      ) {
         const ws = new WebSocket(`ws://${location.host}`);
         ws.onmessage = (event) => {
-          if (event.data === 'reload') {
-            console.log('Reloading due to file change...');
+          if (event.data === "reload") {
+            console.log("Reloading due to file change...");
             location.reload();
           }
         };
-        ws.onerror = () => console.log('Live reload disconnected');
+        ws.onerror = () => console.log("Live reload disconnected");
       }
 
       let conversationId = crypto.randomUUID();
@@ -868,18 +916,32 @@
 
       const chartInstances = new Map();
       const tableHint = document.querySelector(".table-hint");
-      
+
       const hintState = { hover: false, cmd: false, alt: false };
 
       function updateHintVisibility() {
-        tableHint.classList.remove("visible", "show-click", "show-cmd", "show-alt");
-        
-        const anyActive = hintState.hover || hintState.cmd || hintState.alt;
-        if (anyActive) {
+        tableHint.classList.remove(
+          "visible",
+          "show-click",
+          "show-cmd",
+          "show-alt",
+        );
+
+        // Only show hints when hovering over a table item
+        if (hintState.hover) {
           tableHint.classList.add("visible");
-          if (hintState.hover) tableHint.classList.add("show-click");
-          if (hintState.cmd) tableHint.classList.add("show-cmd");
-          if (hintState.alt) tableHint.classList.add("show-alt");
+          // Show click hint only if neither cmd nor alt is active
+          if (!hintState.cmd && !hintState.alt) {
+            tableHint.classList.add("show-click");
+          }
+          // Show cmd hint only when cmd is pressed while hovering
+          if (hintState.cmd) {
+            tableHint.classList.add("show-cmd");
+          }
+          // Show alt hint only when alt is pressed while hovering
+          if (hintState.alt) {
+            tableHint.classList.add("show-alt");
+          }
         }
       }
 
@@ -969,7 +1031,8 @@
           userInput.disabled = true;
         } else {
           userInput.placeholder = "Ask anything...";
-          sendBtn.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"></line><polyline points="5 12 12 5 19 12"></polyline></svg>';
+          sendBtn.innerHTML =
+            '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"></line><polyline points="5 12 12 5 19 12"></polyline></svg>';
           sendBtn.classList.remove("loading");
           userInput.disabled = false;
         }
@@ -1039,21 +1102,51 @@
               const greyClass = isGreyedOut ? "greyed-out" : "";
 
               if (msg.role === "user") {
-                const lineCount = msg.content.split('\n').length;
+                const lineCount = msg.content.split("\n").length;
                 const charCount = msg.content.length;
                 const needsExpandUser = lineCount > 5 || charCount > 300;
                 return `<div class="message user ${greyClass}">
                   <div class="user-text" data-msg-idx="${idx}">${escapeHtml(msg.content)}</div>
-                  ${needsExpandUser ? `<button class="expand-btn expand-user" data-msg-idx="${idx}" title="Expand">
+                  ${
+                    needsExpandUser
+                      ? `<button class="expand-btn expand-user" data-msg-idx="${idx}" title="Expand">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                       <polyline points="6 9 12 15 18 9"></polyline>
                     </svg>
-                  </button>` : ''}
+                  </button>`
+                      : ""
+                  }
                 </div>`;
               } else {
                 const snapshot = snapshots.get(msg.snapshotId);
                 const isActive = idx === activeIndex;
                 const tableNames = snapshot ? Object.keys(snapshot.tables) : [];
+
+                // Determine table states (new, existing, removed)
+                let prevSnapshot = null;
+                for (let i = idx - 1; i >= 0; i--) {
+                  if (
+                    messages[i].role === "assistant" &&
+                    messages[i].snapshotId
+                  ) {
+                    prevSnapshot = snapshots.get(messages[i].snapshotId);
+                    break;
+                  }
+                }
+
+                const prevTables = prevSnapshot
+                  ? new Set(Object.keys(prevSnapshot.tables))
+                  : new Set();
+                const currentTables = new Set(tableNames);
+
+                const newTables = tableNames.filter((t) => !prevTables.has(t));
+                const existingTables = tableNames.filter((t) =>
+                  prevTables.has(t),
+                );
+                const removedTables = [...prevTables].filter(
+                  (t) => !currentTables.has(t),
+                );
+
                 const summaryText = msg.content;
                 const rawSql = getMessageSql(msg);
                 const filteredSql = filterDropStatements(rawSql);
@@ -1067,23 +1160,30 @@
               <div class="message assistant ${isActive ? "active" : ""} ${greyClass}" data-snapshot-id="${msg.snapshotId}" data-msg-index="${idx}">
               <div class="snapshot-card">
                 ${
-                  tableNames.length > 0
+                  newTables.length > 0 ||
+                  existingTables.length > 0 ||
+                  removedTables.length > 0
                     ? `
                 <div class="snapshot-tables">
-                  ${tableNames.map((t) => `<span class="table-badge">${t}</span>`).join("")}
+                  ${newTables.map((t) => `<span class="table-badge new-table">${t}</span>`).join("")}
+                  ${existingTables.map((t) => `<span class="table-badge existing-table">${t}</span>`).join("")}
+                  ${removedTables.map((t) => `<span class="table-badge removed-table">${t}</span>`).join("")}
                 </div>`
                     : ""
                 }
-                <div class="snapshot-summary">${escapeHtml(summaryText)}</div>
                 ${
                   filteredSql
                     ? `
                 <div class="snapshot-sql" data-msg-idx="${idx}">${escapeHtml(filteredSql.slice(0, 150))}${needsExpand ? "..." : ""}</div>
-                ${needsExpand ? `<button class="expand-btn expand-sql" data-msg-idx="${idx}" title="Expand SQL">
+                ${
+                  needsExpand
+                    ? `<button class="expand-btn expand-sql" data-msg-idx="${idx}" title="Expand SQL">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                       <polyline points="6 9 12 15 18 9"></polyline>
                     </svg>
-                  </button>` : ""}
+                  </button>`
+                    : ""
+                }
                 `
                     : ""
                 }
@@ -1328,13 +1428,17 @@
         }
 
         const isPinned = pinnedTables.has(tableName);
-        const pinBtnClass = isPinned ? "table-action-btn pin-btn pinned" : "table-action-btn pin-btn-placeholder";
-        const pinIcon = isPinned ? `
+        const pinBtnClass = isPinned
+          ? "table-action-btn pin-btn pinned"
+          : "table-action-btn pin-btn-placeholder";
+        const pinIcon = isPinned
+          ? `
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M12 17v5"></path>
             <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6a1 1 0 0 1 1-1h.5a.5.5 0 0 0 .5-.5v-2a.5.5 0 0 0-.5-.5h-9a.5.5 0 0 0-.5.5v2a.5.5 0 0 0 .5.5H8a1 1 0 0 1 1 1z"></path>
           </svg>
-        ` : `
+        `
+          : `
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <rect x="3" y="3" width="18" height="18" rx="2"></rect>
             <line x1="3" y1="9" x2="21" y2="9"></line>
@@ -1442,13 +1546,17 @@
           }
 
           const isPinned = pinnedTables.has(tableName);
-          const pinBtnClass = isPinned ? "table-action-btn pin-btn pinned" : "table-action-btn pin-btn-placeholder";
-          const pinIcon = isPinned ? `
+          const pinBtnClass = isPinned
+            ? "table-action-btn pin-btn pinned"
+            : "table-action-btn pin-btn-placeholder";
+          const pinIcon = isPinned
+            ? `
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M12 17v5"></path>
               <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6a1 1 0 0 1 1-1h.5a.5.5 0 0 0 .5-.5v-2a.5.5 0 0 0-.5-.5h-9a.5.5 0 0 0-.5.5v2a.5.5 0 0 0 .5.5H8a1 1 0 0 1 1 1z"></path>
             </svg>
-          ` : `
+          `
+            : `
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <rect x="3" y="3" width="18" height="18" rx="2"></rect>
               <line x1="3" y1="9" x2="21" y2="9"></line>
@@ -1607,17 +1715,19 @@
           });
         });
 
-        tableViewerEl.querySelectorAll(".pin-btn, .pin-btn-placeholder").forEach((btn) => {
-          const tableName = btn.dataset.table;
-          btn.addEventListener("click", () => {
-            if (pinnedTables.has(tableName)) {
-              pinnedTables.delete(tableName);
-            } else {
-              pinnedTables.add(tableName);
-            }
-            renderTableData();
+        tableViewerEl
+          .querySelectorAll(".pin-btn, .pin-btn-placeholder")
+          .forEach((btn) => {
+            const tableName = btn.dataset.table;
+            btn.addEventListener("click", () => {
+              if (pinnedTables.has(tableName)) {
+                pinnedTables.delete(tableName);
+              } else {
+                pinnedTables.add(tableName);
+              }
+              renderTableData();
+            });
           });
-        });
 
         // Add hover handlers to swap icons
         const pinIconSVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -1631,17 +1741,19 @@
           <line x1="3" y1="15" x2="21" y2="15"></line>
         </svg>`;
 
-        tableViewerEl.querySelectorAll(".table-wrapper, .chart-wrapper").forEach((wrapper) => {
-          const btn = wrapper.querySelector(".pin-btn-placeholder");
-          if (btn) {
-            wrapper.addEventListener("mouseenter", () => {
-              btn.innerHTML = pinIconSVG;
-            });
-            wrapper.addEventListener("mouseleave", () => {
-              btn.innerHTML = placeholderIconSVG;
-            });
-          }
-        });
+        tableViewerEl
+          .querySelectorAll(".table-wrapper, .chart-wrapper")
+          .forEach((wrapper) => {
+            const btn = wrapper.querySelector(".pin-btn-placeholder");
+            if (btn) {
+              wrapper.addEventListener("mouseenter", () => {
+                btn.innerHTML = pinIconSVG;
+              });
+              wrapper.addEventListener("mouseleave", () => {
+                btn.innerHTML = placeholderIconSVG;
+              });
+            }
+          });
 
         tableViewerEl.querySelectorAll(".eye-btn").forEach((btn) => {
           const tableName = btn.dataset.table;
@@ -1753,13 +1865,14 @@
           const changedTables = computeChangedTables(previousSnapshot, {
             tables: data.tables,
           });
-          const baseTables = changedTables.size > 0
-            ? changedTables
-            : new Set(Object.keys(data.tables));
+          const baseTables =
+            changedTables.size > 0
+              ? changedTables
+              : new Set(Object.keys(data.tables));
           // Always include pinned tables that still exist
           visibleTables = new Set([
             ...baseTables,
-            ...[...pinnedTables].filter(t => t in data.tables)
+            ...[...pinnedTables].filter((t) => t in data.tables),
           ]);
 
           sortState = {};
@@ -1796,7 +1909,7 @@
           // Reset Turnstile for next request (tokens are single-use)
           if (window.turnstile) {
             turnstileToken = null;
-            turnstile.reset('#turnstile-widget');
+            turnstile.reset("#turnstile-widget");
           }
         }
       }
@@ -1850,14 +1963,14 @@
       userInput.focus();
 
       // Logo click handler
-      const logo = document.getElementById('logo');
-      logo.addEventListener('click', startNewConversation);
+      const logo = document.getElementById("logo");
+      logo.addEventListener("click", startNewConversation);
 
       // Eye tracking
-      const logoSvg = document.getElementById('logo-svg');
-      const leftPupil = document.getElementById('left-pupil');
-      const rightPupil = document.getElementById('right-pupil');
-      
+      const logoSvg = document.getElementById("logo-svg");
+      const leftPupil = document.getElementById("left-pupil");
+      const rightPupil = document.getElementById("right-pupil");
+
       // Eye centers in SVG coordinates (computed from transforms)
       // Left eye: -1 + (-5) + 18 = 12, 21 + 11.2522 + 14 = 46.25
       // Right eye: 45.8934 + (-5) + 18 = 58.89, same y
@@ -1867,39 +1980,46 @@
       const eyeRadius = 12;
       const irisRadius = 9.27; // 7 * 1.32789
       const maxOffset = eyeRadius - irisRadius; // ~2.73 - how far iris can move
-      
+
       // Center between both eyes for direction calculation
       const eyesCenterX = (leftEyeX + rightEyeX) / 2;
       const eyesCenterY = eyeY;
-      
-      document.addEventListener('mousemove', (e) => {
+
+      document.addEventListener("mousemove", (e) => {
         const rect = logoSvg.getBoundingClientRect();
         const scaleX = 100 / rect.width;
         const scaleY = 80 / rect.height;
-        
+
         // Convert mouse to SVG coordinates
         const mouseX = (e.clientX - rect.left) * scaleX;
         const mouseY = (e.clientY - rect.top) * scaleY;
-        
+
         // Calculate direction from eyes center to cursor
         const dx = mouseX - eyesCenterX;
         const dy = mouseY - eyesCenterY;
         const dist = Math.sqrt(dx * dx + dy * dy);
-        
+
         // Normalize and scale by max offset
-        let offsetX = 0, offsetY = 0;
+        let offsetX = 0,
+          offsetY = 0;
         if (dist > 0) {
           offsetX = (dx / dist) * maxOffset;
           offsetY = (dy / dist) * maxOffset;
         }
-        
+
         // Clamp: only allow right (positive X) and down (positive Y)
         offsetX = Math.max(0, offsetX);
         offsetY = Math.max(0, offsetY);
-        
+
         // Apply same offset to both pupils
-        leftPupil.setAttribute('transform', `translate(${offsetX}, ${offsetY})`);
-        rightPupil.setAttribute('transform', `translate(${offsetX}, ${offsetY})`);
+        leftPupil.setAttribute(
+          "transform",
+          `translate(${offsetX}, ${offsetY})`,
+        );
+        rightPupil.setAttribute(
+          "transform",
+          `translate(${offsetX}, ${offsetY})`,
+        );
       });
     </script>
   </body>
