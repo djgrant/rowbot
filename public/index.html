@@ -1421,7 +1421,7 @@
             snapshotId,
             messages: messages.slice(0, msgIndex + 1).map((m) => ({
               role: m.role,
-              content: m.content,
+              content: m.role === "assistant" ? getMessageSql(m) : m.content,
             })),
           }),
         });
@@ -1600,7 +1600,7 @@
             snapshotId: "drop-" + Date.now(),
             messages: messages.map((m) => ({
               role: m.role,
-              content: m.content,
+              content: m.role === "assistant" ? getMessageSql(m) : m.content,
             })),
           }),
         });
