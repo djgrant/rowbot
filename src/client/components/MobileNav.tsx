@@ -1,16 +1,35 @@
 import { type Component } from 'solid-js';
-import { setMobileTablePanelOpen, setMobileChatPanelOpen, mobileTablePanelOpen, mobileChatPanelOpen } from '../stores/appStore';
+import { setMobileTablePanelOpen, setMobileChatPanelOpen, mobileTablePanelOpen, mobileChatPanelOpen, showSidePanels } from '../stores/appStore';
 import { SVG_ICONS } from '../utils/icons';
 
 const MobileNav: Component = () => {
+  const scrollChatToBottom = () => {
+    const messagesEl = document.getElementById('messages');
+    const panelContent = messagesEl?.parentElement;
+    if (panelContent) {
+      panelContent.scrollTo({ top: panelContent.scrollHeight });
+    }
+  };
+
   const toggleTablesPanel = () => {
+    const isOpen = mobileTablePanelOpen();
     setMobileChatPanelOpen(false);
-    setMobileTablePanelOpen(!mobileTablePanelOpen());
+    setMobileTablePanelOpen(!isOpen);
+    if (window.innerWidth > 768) {
+      showSidePanels();
+    }
   };
 
   const toggleLogsPanel = () => {
+    const isOpen = mobileChatPanelOpen();
     setMobileTablePanelOpen(false);
-    setMobileChatPanelOpen(!mobileChatPanelOpen());
+    setMobileChatPanelOpen(!isOpen);
+    if (!isOpen) {
+      requestAnimationFrame(scrollChatToBottom);
+    }
+    if (window.innerWidth > 768) {
+      showSidePanels();
+    }
   };
 
   return (

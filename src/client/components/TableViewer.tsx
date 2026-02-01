@@ -15,6 +15,8 @@ import {
   hoveredWrapper,
   hoveredActionType,
   cmdActive,
+  tableViewerPadding,
+  adjustTableViewerPadding,
 } from '../stores/appStore';
 import { dropTable, dropTables } from '../utils/api';
 import { escapeHtml, isChartTable, getChartColor } from '../utils/helpers';
@@ -106,7 +108,7 @@ const TableViewer: Component = () => {
     }
   };
 
-  // Initialize charts after render
+  // Initialize charts after render and adjust padding
   createEffect(() => {
     const tables = tablesToRender();
     // Small delay to ensure DOM is ready
@@ -114,7 +116,12 @@ const TableViewer: Component = () => {
       for (const [tableName, { schema, rows }] of tables) {
         if (isChartTable(schema, rows)) {
           const canvas = document.getElementById(`canvas-${tableName}`) as HTMLCanvasElement;
-          if (canvas && !chartInstances[tableName]) {
+          if (canvas) {
+            // Destroy existing chart if present
+            if (chartInstances[tableName]) {
+              chartInstances[tableName].destroy();
+            }
+            
             const firstRow = rows[0] as Record<string, any> | undefined;
             const chartType = firstRow?._chart_type || 'bar';
             const columns = schema.map((c: any) => c.name).filter((c: string) => !c.startsWith('_'));
@@ -148,6 +155,8 @@ const TableViewer: Component = () => {
           }
         }
       }
+      // Adjust padding after rendering
+      adjustTableViewerPadding();
     }, 50);
   });
 
@@ -200,7 +209,7 @@ const TableViewer: Component = () => {
   };
 
   return (
-    <div id="table-viewer">
+    <div id="table-viewer" style={{ 'padding-bottom': tableViewerPadding() }}>
       <Show when={tablesToRender().length > 0}>
         <div class="tables-container">
           <div class="masonry-row">

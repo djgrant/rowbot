@@ -8,7 +8,9 @@ import {
   mobileTablePanelOpen,
   setHintState,
   hintState,
-  setCmdActive,
+  cmdActive,
+  hoveredWrapper,
+  hoveredActionType,
 } from '../stores/appStore';
 import { dropTable, dropTables } from '../utils/api';
 import { SVG_ICONS } from '../utils/icons';
@@ -70,6 +72,14 @@ const TablePanel: Component = () => {
     }
   };
 
+  const getTrashBtnClass = (tableName: string) => {
+    const base = 'trash-btn';
+    if (!cmdActive() || !hoveredWrapper() || hoveredActionType() !== 'delete') return base;
+    const hoveredTable = hoveredWrapper()?.querySelector('.trash-action')?.getAttribute('data-table');
+    if (hoveredTable === tableName) return `${base} cmd-deemphasized`;
+    return `${base} cmd-highlight`;
+  };
+
   return (
     <div
       id="table-panel"
@@ -103,7 +113,7 @@ const TablePanel: Component = () => {
                   </span>
                   <span class="row-count">{rows.length}</span>
                   <button
-                    class="trash-btn"
+                    class={getTrashBtnClass(name)}
                     data-table={name}
                     title="Drop table"
                     onClick={(e) => handleTrashClick(e, name)}
@@ -115,7 +125,14 @@ const TablePanel: Component = () => {
             }}
           </For>
         </div>
-        <div class="table-hint" classList={{ visible: hintState.hover }}>
+        <div
+          class="table-hint"
+          classList={{
+            visible: hintState.hover,
+            'show-click': hintState.hover && !hintState.cmd,
+            'show-cmd': hintState.hover && hintState.cmd,
+          }}
+        >
           <span class="hint-group" data-hint="click">
             <kbd>click</kbd>
             <span class="hint-action">toggle</span>

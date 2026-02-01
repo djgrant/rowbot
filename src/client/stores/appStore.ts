@@ -1,4 +1,4 @@
-import { createSignal, createEffect } from 'solid-js';
+import { createSignal, createEffect, createRoot } from 'solid-js';
 import { createStore } from 'solid-js/store';
 
 export interface Message {
@@ -50,6 +50,12 @@ export const [hoveredActionType, setHoveredActionType] = createSignal<'hide' | '
 export const [hintState, setHintState] = createStore({ hover: false, cmd: false, alt: false });
 export const [rememberedInputState, setRememberedInputState] = createSignal<string | null>(null);
 
+// Dynamic padding for table viewer
+export const [tableViewerPadding, setTableViewerPadding] = createSignal('24px');
+
+// Input area positioning
+export const [inputAreaClass, setInputAreaClass] = createSignal('centered');
+
 // Mobile state
 export const [mobileTablePanelOpen, setMobileTablePanelOpen] = createSignal(false);
 export const [mobileChatPanelOpen, setMobileChatPanelOpen] = createSignal(false);
@@ -64,6 +70,13 @@ if (typeof window !== 'undefined') {
 
 // Functions
 export function startNewConversation() {
+  // Destroy all chart instances before clearing state
+  for (const tableName of Object.keys(chartInstances)) {
+    if (chartInstances[tableName]) {
+      chartInstances[tableName].destroy();
+    }
+  }
+  
   setConversationId(crypto.randomUUID());
   setMessages([]);
   setSnapshots({});
@@ -72,15 +85,35 @@ export function startNewConversation() {
   setVisibleTables(new Set<string>());
   setPinnedTables(new Set<string>());
   setSortState({});
+  setChartInstances({});
   setSelectedMessageIndex(-1);
   setHasShownPanels(false);
   setMobileTablePanelOpen(false);
   setMobileChatPanelOpen(false);
+  setInputAreaClass('centered');
 }
 
 export function showSidePanels() {
   if (!hasShownPanels()) {
     setHasShownPanels(true);
+  }
+}
+
+export function adjustTableViewerPadding() {
+  if (window.innerWidth <= 768) return;
+  
+  const inputArea = document.getElementById('input-area');
+  const tableViewer = document.getElementById('table-viewer');
+  if (!inputArea || !tableViewer) return;
+  
+  const inputRect = inputArea.getBoundingClientRect();
+  const contentHeight = tableViewer.scrollHeight;
+  const availableSpace = inputRect.top - 14;
+  
+  if (contentHeight > availableSpace) {
+    setTableViewerPadding('172px');
+  } else {
+    setTableViewerPadding('24px');
   }
 }
 
@@ -96,14 +129,18 @@ export function saveToLocalStorage() {
   );
 }
 
-// Auto-save effect
-createEffect(() => {
-  const id = conversationId();
-  const msgs = messages;
-  const snaps = snapshots;
-  const current = currentSnapshotId();
+// Auto-save effect scoped to its own root so the tracker can be disposed cleanly
+if (typeof window !== 'undefined') {
+  createRoot(() => {
+    createEffect(() => {
+      const id = conversationId();
+      const msgs = messages;
+      const snaps = snapshots;
+      const current = currentSnapshotId();
 
-  if (msgs.length > 0 || Object.keys(snaps).length > 0) {
-    saveToLocalStorage();
-  }
-});
+      if (msgs.length > 0 || Object.keys(snaps).length > 0) {
+        saveToLocalStorage();
+      }
+    });
+  });
+}

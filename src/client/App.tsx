@@ -1,5 +1,5 @@
 import { type Component, createEffect, onMount, onCleanup } from 'solid-js';
-import { hasShownPanels, setMobileTablePanelOpen, setMobileChatPanelOpen, mobileTablePanelOpen, mobileChatPanelOpen, setCmdActive, setMobileInputOpen } from './stores/appStore';
+import { hasShownPanels, setMobileTablePanelOpen, setMobileChatPanelOpen, mobileTablePanelOpen, mobileChatPanelOpen, setCmdActive, setMobileInputOpen, setHintState, adjustTableViewerPadding } from './stores/appStore';
 import Logo from './components/Logo';
 import MobileNav from './components/MobileNav';
 import TablePanel from './components/TablePanel';
@@ -12,12 +12,14 @@ const App: Component = () => {
 
   const handleKeyDown = (e: KeyboardEvent) => {
     if (e.metaKey || e.ctrlKey) {
+      setHintState('cmd', true);
       setCmdActive(true);
     }
   };
 
   const handleKeyUp = (e: KeyboardEvent) => {
     if (!e.metaKey && !e.ctrlKey) {
+      setHintState('cmd', false);
       setCmdActive(false);
     }
   };
@@ -28,6 +30,7 @@ const App: Component = () => {
       setMobileInputOpen(false);
       document.body.classList.remove('mobile-input-open');
     }
+    adjustTableViewerPadding();
   };
 
   onMount(() => {

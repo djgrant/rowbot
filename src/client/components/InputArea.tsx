@@ -1,11 +1,10 @@
 import { type Component, createSignal, onMount, Show } from 'solid-js';
-import { isLoading, setIsLoading, hasShownPanels, setMobileInputOpen, mobileInputOpen, setRememberedInputState, rememberedInputState, showSidePanels } from '../stores/appStore';
+import { isLoading, setIsLoading, hasShownPanels, setMobileInputOpen, mobileInputOpen, setRememberedInputState, rememberedInputState, showSidePanels, inputAreaClass, setInputAreaClass } from '../stores/appStore';
 import { sendMessage } from '../utils/api';
 import { SVG_ICONS } from '../utils/icons';
 
 const InputArea: Component = () => {
   const [inputValue, setInputValue] = createSignal('');
-  const [inputClass, setInputClass] = createSignal('centered');
   const [thinkingDots, setThinkingDots] = createSignal('');
   let textareaRef: HTMLTextAreaElement | undefined;
   let thinkingInterval: number | undefined;
@@ -24,7 +23,7 @@ const InputArea: Component = () => {
     showSidePanels();
     setInputValue('');
     autoResize();
-    setInputClass('bottom');
+    setInputAreaClass('bottom');
     setMobileInputOpen(false);
 
     setIsLoading(true);
@@ -60,12 +59,12 @@ const InputArea: Component = () => {
   const handleFocus = () => {
     if (window.innerWidth <= 768) {
       if (!mobileInputOpen()) {
-        if (inputClass().includes('bottom')) {
+        if (inputAreaClass().includes('bottom')) {
           setRememberedInputState('bottom');
-        } else if (inputClass().includes('centered')) {
+        } else if (inputAreaClass().includes('centered')) {
           setRememberedInputState('centered');
         }
-        setInputClass('');
+        setInputAreaClass('');
         setMobileInputOpen(true);
         document.body.classList.add('mobile-input-open');
       }
@@ -77,7 +76,7 @@ const InputArea: Component = () => {
       setTimeout(() => {
         const remembered = rememberedInputState();
         if (remembered) {
-          setInputClass(remembered);
+          setInputAreaClass(remembered);
           setRememberedInputState(null);
         }
         setMobileInputOpen(false);
@@ -112,11 +111,11 @@ const InputArea: Component = () => {
       <div
         id="input-area"
         classList={{
-          [inputClass()]: true,
+          [inputAreaClass()]: true,
           'mobile-input-modal': mobileInputOpen(),
         }}
       >
-        <Show when={inputClass() === 'centered'}>
+        <Show when={inputAreaClass() === 'centered'}>
           <div id="input-quote">the language you speak determines how you think</div>
         </Show>
         <form id="input-form" onSubmit={handleSubmit}>

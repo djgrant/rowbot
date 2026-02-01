@@ -121,10 +121,11 @@ export async function sendMessage(
   }
   setSelectedMessageIndex(-1);
 
-  setMessages(messages.length, { role: 'user', content });
+  const userMsgIndex = messages.length;
+  setMessages(userMsgIndex, { role: 'user', content });
 
   // Add placeholder message
-  const placeholderIndex = messages.length;
+  const placeholderIndex = userMsgIndex + 1;
   setMessages(placeholderIndex, {
     role: 'assistant',
     content: '',
@@ -168,7 +169,7 @@ export async function sendMessage(
           const eventData = JSON.parse(line.slice(6));
 
           if (eventData.attempt !== undefined) {
-            // Retry event
+            // Retry event - replace placeholder with updated retry info
             setMessages(placeholderIndex, {
               role: 'assistant',
               content: '',
@@ -206,6 +207,8 @@ export async function sendMessage(
     setMessages(placeholderIndex, {
       role: 'assistant',
       content: formatSnapshotSummary(data),
+      pending: false,
+      retry: undefined,
       snapshotId: data.snapshotId,
       error: data.execution?.error,
     });
@@ -241,6 +244,8 @@ export async function sendMessage(
     setMessages(placeholderIndex, {
       role: 'assistant',
       content: '',
+      pending: false,
+      retry: undefined,
       snapshotId: 'error-' + Date.now(),
       error: errorMsg,
     });
