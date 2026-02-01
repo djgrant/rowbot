@@ -1,0 +1,82 @@
+import { type Component, createEffect, onMount, onCleanup } from 'solid-js';
+import { hasShownPanels, setMobileTablePanelOpen, setMobileChatPanelOpen, mobileTablePanelOpen, mobileChatPanelOpen, setCmdActive, setMobileInputOpen } from './stores/appStore';
+import Logo from './components/Logo';
+import MobileNav from './components/MobileNav';
+import TablePanel from './components/TablePanel';
+import ViewerPanel from './components/ViewerPanel';
+import ChatPanel from './components/ChatPanel';
+import './styles.css';
+
+const App: Component = () => {
+  let ws: WebSocket | null = null;
+
+  const handleKeyDown = (e: KeyboardEvent) => {
+    if (e.metaKey || e.ctrlKey) {
+      setCmdActive(true);
+    }
+  };
+
+  const handleKeyUp = (e: KeyboardEvent) => {
+    if (!e.metaKey && !e.ctrlKey) {
+      setCmdActive(false);
+    }
+  };
+
+  const handleResize = () => {
+    // Close mobile input modal on desktop
+    if (window.innerWidth > 768) {
+      setMobileInputOpen(false);
+      document.body.classList.remove('mobile-input-open');
+    }
+  };
+
+  onMount(() => {
+    // Live reload in development
+    if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
+      ws = new WebSocket(`ws://${location.host}`);
+      ws.onmessage = (event) => {
+        if (event.data === 'reload') {
+          console.log('Reloading due to file change...');
+          location.reload();
+        }
+      };
+      ws.onerror = () => console.log('Live reload disconnected');
+    }
+
+    // Add global event listeners
+    document.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('keyup', handleKeyUp);
+    window.addEventListener('resize', handleResize);
+  });
+
+  onCleanup(() => {
+    document.removeEventListener('keydown', handleKeyDown);
+    document.removeEventListener('keyup', handleKeyUp);
+    window.removeEventListener('resize', handleResize);
+  });
+
+  const handleOverlayClick = () => {
+    setMobileTablePanelOpen(false);
+    setMobileChatPanelOpen(false);
+  };
+
+  return (
+    <>
+      <div class="mobile-header-bg" />
+      <Logo />
+      <MobileNav />
+
+      <div
+        class="mobile-overlay"
+        classList={{ active: mobileTablePanelOpen() || mobileChatPanelOpen() }}
+        onClick={handleOverlayClick}
+      />
+
+      <TablePanel />
+      <ViewerPanel />
+      <ChatPanel />
+    </>
+  );
+};
+
+export default App;

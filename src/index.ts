@@ -9,7 +9,7 @@ const app = new Hono();
 const liveReloadClients = new Set<any>();
 
 if (process.env.NODE_ENV !== "production") {
-  watch("./public", { recursive: true }, (eventType, filename) => {
+  watch("./dist/public", { recursive: true }, (eventType, filename) => {
     console.log(`File changed: ${filename}`);
     liveReloadClients.forEach((ws) => {
       try {
@@ -45,7 +45,7 @@ app.post("/api/restore", async (c) => {
   });
 });
 
-app.use("/*", serveStatic({ root: "./public" }));
+app.use("/*", serveStatic({ root: "./dist/public" }));
 
 export default {
   port: 3000,

@@ -1,49 +1,63 @@
-# SQL Transponder
+# RowBot - SQL Conversational Database
 
-An experimental chat application where an AI communicates exclusively through SQL queries. The AI speaks only SQL - no natural language responses allowed!
+Chat with an AI that speaks only SQL. Built with SolidJS and Bun.
 
-## Concept
+## Quick Start
 
-The SQL Transponder is a unique take on AI chat interfaces. Instead of responding in natural language, the AI assistant can only execute SQL queries against a SQLite database. To "speak" to humans, the AI inserts data into a `visual_output` table, which is then rendered in a visual sandbox on the frontend.
+### Development
 
-### How It Works
+Run both frontend and backend with a single command:
 
-1. **User sends a message** via the chat interface
-2. **LLM generates SQL** to express schemas, data, relationships, and analysis
-3. **Server executes the SQL** against a SQLite database
-4. **Visual sandbox renders the results** from the `visual_output` table
+```bash
+bun run dev
+```
 
-The AI must be creative with SQL to communicate - using INSERT statements to create messages, storing context in tables.
+This starts:
+- **Frontend** (Vite dev server with HMR) - Check console output for port (usually 5173)
+- **Backend** (Bun server) on http://localhost:3000
+
+**Open the Vite URL shown in the console** (e.g., http://localhost:5173)
+
+### Troubleshooting Port Conflicts
+
+If you see "port in use" errors, clean up first:
+
+```bash
+# Kill all processes
+pkill -f "bun run" && pkill -f "vite"
+lsof -ti:3000 -ti:5173 | xargs kill -9 2>/dev/null || true
+
+# Then start fresh
+bun run dev
+```
 
 ## Features
 
-- **SQL-only AI responses**: The LLM is constrained to output only valid SQL statements
-- **Visual sandbox**: See the AI's responses rendered from SQL table data
-- **Real-time SQL execution**: Watch queries execute in real-time
-- **Built-in knowledge base**: The AI can query tables to learn about itself
-- **Context storage**: The AI can remember conversation context via SQL tables
+- 💬 Natural language SQL conversation
+- 📊 Real-time table visualization  
+- 📈 Chart rendering for data
+- 📱 Fully responsive (mobile-friendly)
+- 🎯 Table sorting, filtering, pinning
+- ⏱️ Snapshot-based conversation history
+- 👀 Animated logo with eye tracking
+- ⌨️ Keyboard shortcuts (Cmd+Click actions)
 
-## Why?
+## Tech Stack
 
-This project explores:
-- **Constrained AI**: What happens when you limit an LLM to a formal language?
-- **SQL as a communication medium**: Can structured queries create meaningful interaction?
-- **Creative problem-solving**: How does an AI adapt when it can't use natural language?
+- **SolidJS** + **TypeScript** - Reactive UI
+- **Vite** - Fast dev server
+- **Bun** + **Hono** - Backend server
+- **SQLite** - In-memory database
+- **Chart.js** - Visualization
 
-It's a playful experiment in making AI work within unconventional constraints.
+## Scripts
 
-## Frontend Specification:
+```bash
+bun run dev          # Run both frontend + backend
+bun run dev:client   # Frontend only
+bun run dev:server   # Backend only  
+bun run build        # Build for production
+bun run start        # Run production server
+```
 
-The frontend is a  single-page application designed for interacting with an AI that communicates exclusively through SQL. It provides a split-view interface: a chat interface for sending messages and viewing raw SQL responses, and a "SQL Sandbox" for visualizing the results of the AI's database operations.
-
-### Layout
-- **Two-Column Layout**:
-    - **Chat Panel (Left)**: Scrollable message history and input area.
-    - **SQL Sandbox Panel (Right)**: Real-time visualization of database outputs.
-
-
-### Chat Interface
-- **Message List**: Renders messages with roles (`user`, `assistant`).
-    - User messages are displayed as plain text.
-    - Assistant messages (SQL) are rendered as a snapshot (so you can reopen preivous sql sandboxes)
-- **Input Area**: A form with a text input and submit button
+See [MIGRATION.md](./MIGRATION.md) for migration details.

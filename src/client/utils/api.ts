@@ -1,0 +1,248 @@
+import {
+  conversationId,
+  setMessages,
+  setSnapshots,
+  setCurrentSnapshotId,
+  setPreviousSnapshotId,
+  setVisibleTables,
+  setPinnedTables,
+  messages,
+  snapshots,
+  currentSnapshotId,
+  pinnedTables,
+  turnstileToken,
+  setTurnstileToken,
+  selectedMessageIndex,
+  setSelectedMessageIndex,
+  type Message,
+  type Snapshot,
+} from '../stores/appStore';
+import { getMessageSql, formatSnapshotSummary, computeChangedTables } from './helpers';
+
+export async function selectSnapshot(snapshotId: string, msgIndex: number) {
+  setCurrentSnapshotId(snapshotId);
+  setSelectedMessageIndex(msgIndex);
+
+  // Check if this is the latest
+  let latestIndex = -1;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const msg = messages[i];
+    if (msg && msg.role === 'assistant' && msg.snapshotId) {
+      latestIndex = i;
+      break;
+    }
+  }
+  if (msgIndex === latestIndex) {
+    setSelectedMessageIndex(-1);
+  }
+
+  // Restore backend DB to this snapshot
+  await fetch('/api/restore', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      conversationId: conversationId(),
+      snapshotId,
+      messages: messages.slice(0, msgIndex + 1).map((m) => ({
+        role: m.role,
+        content: m.role === 'assistant' ? getMessageSql(m, snapshots) : m.content,
+      })),
+    }),
+  });
+
+  const snapshot = snapshots[snapshotId];
+  if (snapshot) {
+    setVisibleTables(new Set(Object.keys(snapshot.tables)));
+  }
+}
+
+export async function dropTables(tableNames: string[], options: { protectedTables?: string[] } = {}) {
+  const { protectedTables = [] } = options;
+  const keepSet = new Set(protectedTables);
+  for (const pinned of pinnedTables()) {
+    keepSet.add(pinned);
+  }
+
+  const uniqueNames = [...new Set(tableNames)];
+  const toDrop = uniqueNames.filter((name) => name && !keepSet.has(name));
+  if (toDrop.length === 0) return;
+
+  setVisibleTables((prev) => {
+    const next = new Set(prev);
+    toDrop.forEach((name) => next.delete(name));
+    return next;
+  });
+
+  const dropSql = toDrop.map((name) => `DROP TABLE IF EXISTS "${name}"`).join(';\n');
+  const snapshotId = 'drop-' + Date.now();
+
+  setMessages(messages.length, {
+    role: 'assistant',
+    content: dropSql,
+    snapshotId,
+  });
+
+  const res = await fetch('/api/restore', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      conversationId: conversationId(),
+      snapshotId: 'drop-' + Date.now(),
+      messages: messages.map((m) => ({
+        role: m.role,
+        content: m.role === 'assistant' ? getMessageSql(m, snapshots) : m.content,
+      })),
+    }),
+  });
+
+  const data = await res.json() as { tables: Record<string, any> };
+  const newSnapshotId = 'drop-' + Date.now();
+
+  setSnapshots(newSnapshotId, {
+    sql: dropSql,
+    tables: data.tables,
+    execution: { success: true },
+  });
+
+  setMessages(messages.length - 1, 'snapshotId', newSnapshotId);
+  setCurrentSnapshotId(newSnapshotId);
+}
+
+export async function dropTable(tableName: string) {
+  return dropTables([tableName]);
+}
+
+export async function sendMessage(
+  content: string,
+  onUpdate?: (msg: Message) => void
+): Promise<void> {
+  if (selectedMessageIndex() !== -1 && selectedMessageIndex() < messages.length - 1) {
+    setMessages(messages.slice(0, selectedMessageIndex() + 1));
+  }
+  setSelectedMessageIndex(-1);
+
+  setMessages(messages.length, { role: 'user', content });
+
+  // Add placeholder message
+  const placeholderIndex = messages.length;
+  setMessages(placeholderIndex, {
+    role: 'assistant',
+    content: '',
+    snapshotId: 'pending-' + Date.now(),
+    pending: true,
+  });
+
+  try {
+    const res = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        conversationId: conversationId(),
+        pinnedTables: [...pinnedTables()],
+        turnstileToken: turnstileToken(),
+        messages: messages
+          .filter((m) => m.role === 'user')
+          .map((m) => ({ role: m.role, content: m.content })),
+      }),
+    });
+
+    if (!res.ok) {
+      throw new Error(`Server error: ${res.status} ${res.statusText}`);
+    }
+
+    const reader = res.body!.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let data: any = null;
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop() || '';
+
+      for (const line of lines) {
+        if (line.startsWith('data: ')) {
+          const eventData = JSON.parse(line.slice(6));
+
+          if (eventData.attempt !== undefined) {
+            // Retry event
+            setMessages(placeholderIndex, {
+              role: 'assistant',
+              content: '',
+              snapshotId: 'retry-' + Date.now(),
+              pending: true,
+              retry: {
+                attempt: eventData.attempt,
+                maxRetries: eventData.maxRetries,
+                error: eventData.error,
+              },
+            });
+          } else if (eventData.snapshotId) {
+            // Final result
+            data = eventData;
+          } else if (eventData.error) {
+            throw new Error(eventData.error);
+          }
+        }
+      }
+    }
+
+    if (!data) {
+      throw new Error('No result received from server');
+    }
+
+    const previousSnapshot = snapshots[currentSnapshotId()!] ?? null;
+
+    setSnapshots(data.snapshotId, {
+      sql: data.sql,
+      tables: data.tables,
+      execution: data.execution,
+    });
+
+    // Replace placeholder with final message
+    setMessages(placeholderIndex, {
+      role: 'assistant',
+      content: formatSnapshotSummary(data),
+      snapshotId: data.snapshotId,
+      error: data.execution?.error,
+    });
+
+    setPreviousSnapshotId(currentSnapshotId());
+    setCurrentSnapshotId(data.snapshotId);
+
+    // Only show changed tables + pinned tables
+    const changedTables = computeChangedTables(previousSnapshot, {
+      sql: data.sql,
+      tables: data.tables,
+      execution: data.execution,
+    });
+    const baseTables =
+      changedTables.size > 0 ? changedTables : new Set(Object.keys(data.tables));
+
+    setVisibleTables(
+      new Set([...baseTables, ...[...pinnedTables()].filter((t) => t in data.tables)])
+    );
+
+    // Reset Turnstile for next request
+    if ((window as any).turnstile) {
+      setTurnstileToken(null);
+      (window as any).turnstile.reset('#turnstile-widget');
+    }
+  } catch (err: any) {
+    const errorMsg = err.message.includes('timeout')
+      ? 'Request timed out'
+      : err.message.includes('fetch')
+      ? 'Network error - check connection'
+      : err.message;
+
+    setMessages(placeholderIndex, {
+      role: 'assistant',
+      content: '',
+      snapshotId: 'error-' + Date.now(),
+      error: errorMsg,
+    });
+  }
+}

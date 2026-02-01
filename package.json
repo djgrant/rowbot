@@ -4,7 +4,11 @@
   "description": "Chat with an AI that speaks only SQL",
   "type": "module",
   "scripts": {
-    "dev": "bun run --watch src/index.ts",
+    "dev": "concurrently \"vite\" \"bun run --watch src/index.ts\" --names \"client,server\" --prefix-colors \"cyan,yellow\"",
+    "dev:client": "vite",
+    "dev:server": "bun run --watch src/index.ts",
+    "build:client": "vite build",
+    "build": "vite build",
     "start": "bun run src/index.ts",
     "typecheck": "tsc --noEmit",
     "deploy": "wrangler deploy",
@@ -21,7 +25,11 @@
     "@pokit/prompter-clack": "^0.0.31",
     "@pokit/reporter-clack": "^0.0.31",
     "@types/bun": "latest",
+    "concurrently": "^9.2.1",
+    "solid-js": "^1.9.11",
     "typescript": "^5.9.3",
+    "vite": "^7.3.1",
+    "vite-plugin-solid": "^2.11.10",
     "wrangler": "latest"
   }
 }

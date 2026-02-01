@@ -1,0 +1,109 @@
+import { createSignal, createEffect } from 'solid-js';
+import { createStore } from 'solid-js/store';
+
+export interface Message {
+  role: 'user' | 'assistant';
+  content: string;
+  snapshotId?: string;
+  error?: string;
+  pending?: boolean;
+  retry?: {
+    attempt: number;
+    maxRetries: number;
+    error?: string;
+  };
+}
+
+export interface TableData {
+  schema: Array<{ name: string; type: string }>;
+  rows: Array<Record<string, any>>;
+}
+
+export interface Snapshot {
+  sql: string;
+  tables: Record<string, TableData>;
+  execution?: {
+    success: boolean;
+    error?: string;
+  };
+}
+
+// Global state
+export const [conversationId, setConversationId] = createSignal(crypto.randomUUID());
+export const [messages, setMessages] = createStore<Message[]>([]);
+export const [snapshots, setSnapshots] = createStore<Record<string, Snapshot>>({});
+export const [turnstileToken, setTurnstileToken] = createSignal<string | null>(null);
+export const [currentSnapshotId, setCurrentSnapshotId] = createSignal<string | null>(null);
+export const [previousSnapshotId, setPreviousSnapshotId] = createSignal<string | null>(null);
+export const [visibleTables, setVisibleTables] = createSignal(new Set<string>());
+export const [pinnedTables, setPinnedTables] = createSignal(new Set<string>());
+export const [sortState, setSortState] = createStore<Record<string, { column: string; direction: 'asc' | 'desc' }>>({});
+export const [isLoading, setIsLoading] = createSignal(false);
+export const [selectedMessageIndex, setSelectedMessageIndex] = createSignal(-1);
+export const [hasShownPanels, setHasShownPanels] = createSignal(false);
+export const [chartInstances, setChartInstances] = createStore<Record<string, any>>({});
+
+// UI state
+export const [cmdActive, setCmdActive] = createSignal(false);
+export const [hoveredWrapper, setHoveredWrapper] = createSignal<HTMLElement | null>(null);
+export const [hoveredActionType, setHoveredActionType] = createSignal<'hide' | 'delete' | null>(null);
+export const [hintState, setHintState] = createStore({ hover: false, cmd: false, alt: false });
+export const [rememberedInputState, setRememberedInputState] = createSignal<string | null>(null);
+
+// Mobile state
+export const [mobileTablePanelOpen, setMobileTablePanelOpen] = createSignal(false);
+export const [mobileChatPanelOpen, setMobileChatPanelOpen] = createSignal(false);
+export const [mobileInputOpen, setMobileInputOpen] = createSignal(false);
+
+// Turnstile callback (exposed globally)
+if (typeof window !== 'undefined') {
+  (window as any).onTurnstileSuccess = (token: string) => {
+    setTurnstileToken(token);
+  };
+}
+
+// Functions
+export function startNewConversation() {
+  setConversationId(crypto.randomUUID());
+  setMessages([]);
+  setSnapshots({});
+  setCurrentSnapshotId(null);
+  setPreviousSnapshotId(null);
+  setVisibleTables(new Set<string>());
+  setPinnedTables(new Set<string>());
+  setSortState({});
+  setSelectedMessageIndex(-1);
+  setHasShownPanels(false);
+  setMobileTablePanelOpen(false);
+  setMobileChatPanelOpen(false);
+}
+
+export function showSidePanels() {
+  if (!hasShownPanels()) {
+    setHasShownPanels(true);
+  }
+}
+
+export function saveToLocalStorage() {
+  const data = {
+    messages: messages,
+    snapshots: Object.entries(snapshots),
+    currentSnapshotId: currentSnapshotId(),
+  };
+  localStorage.setItem(
+    `sql-transponder-${conversationId()}`,
+    JSON.stringify(data)
+  );
+}
+
+// Auto-save effect
+createEffect(() => {
+  const id = conversationId();
+  const msgs = messages;
+  const snaps = snapshots;
+  const current = currentSnapshotId();
+
+  if (msgs.length > 0 || Object.keys(snaps).length > 0) {
+    saveToLocalStorage();
+  }
+});
