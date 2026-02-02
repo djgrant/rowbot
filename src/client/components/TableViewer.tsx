@@ -24,7 +24,6 @@ import { dropTable, dropTables } from '../utils/api';
 import { escapeHtml, isChartTable, getChartColor, getForeignKeyInfo, getTableColor } from '../utils/helpers';
 import { SVG_ICONS } from '../utils/icons';
 import RefChip from './RefChip';
-import ViewModeTabs from './ViewModeTabs';
 
 declare const Chart: any;
 
@@ -317,7 +316,6 @@ const TableViewer: Component<{ showTabs: boolean }> = (props) => {
 
   return (
     <div id="table-viewer" style={{ 'padding-bottom': tableViewerPadding() }}>
-      <ViewModeTabs show={props.showTabs} variant="mobile" />
       <Show when={tablesToRender().length > 0}>
         <div class="tables-container">
           <div

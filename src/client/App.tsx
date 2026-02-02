@@ -33,8 +33,9 @@ const App: Component = () => {
       if (remembered) {
         setInputAreaClass(remembered);
         setRememberedInputState(null);
-      } else if (inputAreaClass() === '') {
-        setInputAreaClass('centered');
+      } else if (inputAreaClass() === '' || inputAreaClass() === 'mobile-input-modal') {
+        // If panels are shown, position at bottom; otherwise centered
+        setInputAreaClass(hasShownPanels() ? 'bottom' : 'centered');
       }
     }
     adjustTableViewerPadding();

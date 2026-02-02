@@ -1028,9 +1028,22 @@ body {
     display: none;
   }
 
-  /* Hide tables button on mid viewport (left sidebar is visible) */
-  #tables-nav-btn {
+  /* Only show chatlog button on mid viewport (left sidebar is visible, use desktop tabs) */
+  .mobile-nav-buttons > button:nth-child(1),
+  .mobile-nav-buttons > button:nth-child(2) {
     display: none;
+  }
+
+  /* Make chatlog button same height as view-mode-tabs */
+  #logs-nav-btn {
+    height: 34px;
+    width: 34px;
+  }
+
+  /* Position 8px lower and align right spacing with tabs left spacing */
+  .mobile-nav-buttons {
+    top: 20px;
+    right: 24px;
   }
 
   /* Increase top padding in content area */
@@ -1302,7 +1315,7 @@ body {
   #table-viewer {
     padding-left: 14px;
     padding-right: 14px;
-    padding-top: calc(var(--safe-area-inset-top) + 114px);
+    padding-top: calc(var(--safe-area-inset-top) + 68px);
     padding-bottom: calc(92px + var(--safe-area-inset-bottom));
     overflow-y: visible;
     overscroll-behavior: auto;
@@ -1462,6 +1475,7 @@ body {
   width: fit-content;
   max-width: 100%;
   z-index: 50;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
 }
 
 .view-mode-tabs.desktop {
@@ -1475,8 +1489,10 @@ body {
   position: fixed;
   top: 66px;
   left: 12px;
+  right: 12px;
   margin: 0;
   z-index: 100;
+  width: calc(100% - 24px);
 }
 
 .view-mode-tab {
@@ -1743,8 +1759,11 @@ tr.ref-highlight {
   .view-mode-tabs.mobile {
     padding: 3px;
     top: calc(66px + var(--safe-area-inset-top));
-    margin: 2px 0 22px;
+    margin: 2px 14px 22px;
     z-index: 99;
+    width: calc(100% - 28px);
+    left: 0;
+    right: 0;
   }
 
   .view-mode-tab {

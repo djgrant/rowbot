@@ -1,7 +1,6 @@
 import { type Component, createEffect, onCleanup, createSignal, createMemo, untrack } from 'solid-js';
 import { snapshots, currentSnapshotId, visibleTables } from '../stores/appStore';
 import { buildGraphData, type GraphNode, type GraphEdge } from '../utils/helpers';
-import ViewModeTabs from './ViewModeTabs';
 
 interface NodePosition {
   x: number;
@@ -388,7 +387,6 @@ const GraphView: Component<{ showTabs: boolean }> = (props) => {
 
   return (
     <div class="graph-view">
-      <ViewModeTabs show={props.showTabs} variant="mobile" />
       <div ref={containerRef} class="graph-view-container">
         <canvas
           ref={canvasRef}

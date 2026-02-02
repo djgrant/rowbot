@@ -9,19 +9,17 @@ import ViewModeTabs from './ViewModeTabs';
 const ViewerPanel: Component = () => {
   const snapshot = () => snapshots[currentSnapshotId()!];
   
-  // Memoize relationship check to avoid rebuilding graph data on every render
-  const hasRelationships = createMemo(() => {
+  // Show tabs if there are any tables (even just one)
+  const hasTables = createMemo(() => {
     const snap = snapshot();
-    if (!snap) return false;
-    const graph = buildGraphData(snap.tables);
-    return graph.edges.length > 0;
+    return !!snap && Object.keys(snap.tables).length > 0;
   });
 
   return (
     <div id="viewer-panel" class="panel">
-      <ViewModeTabs show={!!(snapshot() && hasRelationships())} variant="desktop" />
-      <Show when={viewMode() === 'table'} fallback={<GraphView showTabs={!!(snapshot() && hasRelationships())} />}>
-        <TableViewer showTabs={!!(snapshot() && hasRelationships())} />
+      <ViewModeTabs show={hasTables()} variant="desktop" />
+      <Show when={viewMode() === 'table'} fallback={<GraphView showTabs={hasTables()} />}>
+        <TableViewer showTabs={hasTables()} />
       </Show>
       
       <InputArea />
