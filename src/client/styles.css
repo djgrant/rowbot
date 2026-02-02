@@ -982,6 +982,7 @@ body {
   animation: spin 0.8s linear infinite;
 }
 
+
 /* Hide right sidebar on smaller screens */
 @media (max-width: 1199px) {
   #chat-panel {

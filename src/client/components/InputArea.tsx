@@ -8,6 +8,8 @@ const InputArea: Component = () => {
   const [thinkingDots, setThinkingDots] = createSignal('');
   let textareaRef: HTMLTextAreaElement | undefined;
   let thinkingInterval: number | undefined;
+  const turnstileDisabled =
+    import.meta.env.VITE_DISABLE_TURNSTILE === 'true' || import.meta.env.DEV;
 
   const autoResize = () => {
     if (!textareaRef) return;
@@ -119,14 +121,16 @@ const InputArea: Component = () => {
           <div id="input-quote">the language you speak determines how you think</div>
         </Show>
         <form id="input-form" onSubmit={handleSubmit}>
-          <div
-            id="turnstile-widget"
-            class="cf-turnstile"
-            data-sitekey="0x4AAAAAACV4u6dlmgHfqiIQ"
-            data-callback="onTurnstileSuccess"
-            data-theme="dark"
-            data-size="compact"
-          />
+          <Show when={!turnstileDisabled}>
+            <div
+              id="turnstile-widget"
+              class="cf-turnstile"
+              data-sitekey="0x4AAAAAACV4u6dlmgHfqiIQ"
+              data-callback="onTurnstileSuccess"
+              data-theme="dark"
+              data-size="compact"
+            />
+          </Show>
           <textarea
             ref={textareaRef}
             id="user-input"

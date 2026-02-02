@@ -1,4 +1,4 @@
-import { type Component, For, Show, createSignal, createEffect, onMount } from 'solid-js';
+import { type Component, For, Show, createSignal, createEffect, onMount, createMemo } from 'solid-js';
 import {
   messages,
   snapshots,
@@ -102,11 +102,12 @@ const ChatPanel: Component = () => {
           </button>
           <For each={messages}>
             {(msg, idx) => {
+              const message = createMemo(() => messages[idx()] ?? msg);
               const isGreyedOut = selectedMessageIndex() !== -1 && idx() > selectedMessageIndex();
 
-              if (msg.role === 'user') {
-                const lineCount = msg.content.split('\n').length;
-                const charCount = msg.content.length;
+              if (message().role === 'user') {
+                const lineCount = message().content.split('\n').length;
+                const charCount = message().content.length;
                 const needsExpand = lineCount > 5 || charCount > 300;
                 const isExpanded = expandedUser().has(idx());
 
@@ -116,7 +117,7 @@ const ChatPanel: Component = () => {
                       class="user-text"
                       classList={{ expanded: isExpanded }}
                       data-msg-idx={idx()}
-                      innerHTML={escapeHtml(msg.content)}
+                      innerHTML={escapeHtml(message().content)}
                     />
                     <Show when={needsExpand}>
                       <button
@@ -132,125 +133,151 @@ const ChatPanel: Component = () => {
                 );
               } else {
                 // Assistant message
-                if (msg.pending) {
-                  if (msg.retry) {
-                    return (
+                const snapshot = createMemo(() => {
+                  const snapshotId = message().snapshotId;
+                  return snapshotId ? snapshots[snapshotId] : undefined;
+                });
+                const hasSnapshotData = createMemo(() => !!snapshot());
+                const isPending = createMemo(() => message().pending && !hasSnapshotData());
+                const prevSnapshot = createMemo(() => {
+                  for (let i = idx() - 1; i >= 0; i--) {
+                    const prevMsg = messages[i];
+                    if (prevMsg && prevMsg.role === 'assistant' && prevMsg.snapshotId) {
+                      return snapshots[prevMsg.snapshotId];
+                    }
+                  }
+                  return null;
+                });
+                const tableNames = createMemo(() =>
+                  snapshot() ? Object.keys(snapshot()!.tables) : []
+                );
+                const tableState = createMemo(() => {
+                  const prev = prevSnapshot();
+                  const current = snapshot();
+                  const names = tableNames();
+                  const prevTables = prev ? new Set(Object.keys(prev.tables)) : new Set<string>();
+                  const currentTables = new Set(names);
+
+                  const newTables: string[] = [];
+                  const updatedTables: string[] = [];
+                  const existingTables: string[] = [];
+
+                  for (const tableName of names) {
+                    if (!prevTables.has(tableName)) {
+                      newTables.push(tableName);
+                    } else if (prev && current) {
+                      const prevHash = hashTableData(prev.tables[tableName]?.rows ?? []);
+                      const currentHash = hashTableData(current.tables[tableName]?.rows ?? []);
+                      if (prevHash !== currentHash) {
+                        updatedTables.push(tableName);
+                      } else {
+                        existingTables.push(tableName);
+                      }
+                    }
+                  }
+
+                  const removedTables = [...prevTables].filter(
+                    (t): t is string => !currentTables.has(t)
+                  );
+
+                  return { newTables, updatedTables, existingTables, removedTables };
+                });
+
+                const isActive = idx() === activeIndex();
+
+                const filteredSql = createMemo(() =>
+                  filterDropStatements(getMessageSql(message(), snapshots))
+                );
+                const isSqlExpanded = () => expandedSql().has(idx());
+
+                return (
+                  <Show
+                    when={isPending()}
+                    fallback={
+                      <div
+                        class="message assistant"
+                        classList={{ active: isActive, 'greyed-out': isGreyedOut }}
+                        data-snapshot-id={message().snapshotId}
+                        data-msg-index={idx()}
+                        onClick={() =>
+                          message().snapshotId && handleMessageClick(message().snapshotId, idx())
+                        }
+                      >
+                        <div class="snapshot-card">
+                          <Show when={!snapshot()}>
+                            <div class="error">
+                              Snapshot missing for {message().snapshotId}
+                            </div>
+                          </Show>
+                          <Show
+                            when={
+                              tableState().newTables.length > 0 ||
+                              tableState().updatedTables.length > 0 ||
+                              tableState().existingTables.length > 0 ||
+                              tableState().removedTables.length > 0
+                            }
+                          >
+                            <div class="snapshot-tables">
+                              <For each={tableState().newTables}>
+                                {(t) => <span class="table-badge new-table">{t}</span>}
+                              </For>
+                              <For each={tableState().updatedTables}>
+                                {(t) => <span class="table-badge updated-table">{t}</span>}
+                              </For>
+                              <For each={tableState().existingTables}>
+                                {(t) => <span class="table-badge existing-table">{t}</span>}
+                              </For>
+                              <For each={tableState().removedTables}>
+                                {(t) => <span class="table-badge removed-table">{t}</span>}
+                              </For>
+                            </div>
+                          </Show>
+                          <Show when={filteredSql()}>
+                            <button
+                              class="expand-btn expand-sql"
+                              data-msg-idx={idx()}
+                              title={isSqlExpanded() ? 'Hide SQL' : 'Show SQL'}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleSqlExpand(idx());
+                              }}
+                            >
+                              {isSqlExpanded() ? <SVG_ICONS.expand /> : <SVG_ICONS.collapse />}
+                              <span>SQL</span>
+                            </button>
+                            <div
+                              class="snapshot-sql"
+                              classList={{ expanded: isSqlExpanded() }}
+                              data-msg-idx={idx()}
+                              innerHTML={escapeHtml(filteredSql())}
+                            />
+                          </Show>
+                          <Show when={message().error || snapshot()?.execution?.error}>
+                            <div class="error">
+                              {message().error || snapshot()?.execution?.error}
+                            </div>
+                          </Show>
+                        </div>
+                      </div>
+                    }
+                  >
+                    <Show
+                      when={message().retry}
+                      fallback={
+                        <div class="generating-indicator">
+                          <span class="generating-spinner" />
+                          <span>Generating...</span>
+                        </div>
+                      }
+                    >
                       <div class="retry-indicator">
                         <span class="retry-spinner" />
                         <span>
-                          Retrying (attempt {msg.retry.attempt}/{msg.retry.maxRetries})
+                          Retrying (attempt {message().retry!.attempt}/{message().retry!.maxRetries})
                         </span>
                       </div>
-                    );
-                  } else {
-                    return (
-                      <div class="generating-indicator">
-                        <span class="generating-spinner" />
-                        <span>Generating...</span>
-                      </div>
-                    );
-                  }
-                }
-
-                const snapshot = snapshots[msg.snapshotId!];
-                const isActive = idx() === activeIndex();
-                const tableNames = snapshot ? Object.keys(snapshot.tables) : [];
-
-                // Determine table states
-                let prevSnapshot: typeof snapshot | null = null;
-                for (let i = idx() - 1; i >= 0; i--) {
-                  const prevMsg = messages[i];
-                  if (prevMsg && prevMsg.role === 'assistant' && prevMsg.snapshotId) {
-                    prevSnapshot = snapshots[prevMsg.snapshotId];
-                    break;
-                  }
-                }
-
-                const prevTables = prevSnapshot ? new Set(Object.keys(prevSnapshot.tables)) : new Set<string>();
-                const currentTables = new Set(tableNames);
-
-                const newTables: string[] = [];
-                const updatedTables: string[] = [];
-                const existingTables: string[] = [];
-
-                for (const tableName of tableNames) {
-                  if (!prevTables.has(tableName)) {
-                    newTables.push(tableName);
-                  } else if (prevSnapshot && snapshot) {
-                    const prevHash = hashTableData(prevSnapshot.tables[tableName]?.rows ?? []);
-                    const currentHash = hashTableData(snapshot.tables[tableName]?.rows ?? []);
-                    if (prevHash !== currentHash) {
-                      updatedTables.push(tableName);
-                    } else {
-                      existingTables.push(tableName);
-                    }
-                  }
-                }
-
-                const removedTables = [...prevTables].filter((t): t is string => !currentTables.has(t));
-                const rawSql = getMessageSql(msg, snapshots);
-                const filteredSql = filterDropStatements(rawSql);
-                const isSqlExpanded = expandedSql().has(idx());
-
-                return (
-                  <div
-                    class="message assistant"
-                    classList={{ active: isActive, 'greyed-out': isGreyedOut }}
-                    data-snapshot-id={msg.snapshotId}
-                    data-msg-index={idx()}
-                    onClick={() => msg.snapshotId && handleMessageClick(msg.snapshotId, idx())}
-                  >
-                    <div class="snapshot-card">
-                      <Show
-                        when={
-                          newTables.length > 0 ||
-                          updatedTables.length > 0 ||
-                          existingTables.length > 0 ||
-                          removedTables.length > 0
-                        }
-                      >
-                        <div class="snapshot-tables">
-                          <For each={newTables}>
-                            {(t) => <span class="table-badge new-table">{t}</span>}
-                          </For>
-                          <For each={updatedTables}>
-                            {(t) => <span class="table-badge updated-table">{t}</span>}
-                          </For>
-                          <For each={existingTables}>
-                            {(t) => <span class="table-badge existing-table">{t}</span>}
-                          </For>
-                          <For each={removedTables}>
-                            {(t) => <span class="table-badge removed-table">{t}</span>}
-                          </For>
-                        </div>
-                      </Show>
-                      <Show when={filteredSql}>
-                        <button
-                          class="expand-btn expand-sql"
-                          data-msg-idx={idx()}
-                          title={isSqlExpanded ? 'Hide SQL' : 'Show SQL'}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            toggleSqlExpand(idx());
-                          }}
-                        >
-                          {isSqlExpanded ? <SVG_ICONS.collapse /> : <SVG_ICONS.expand />}
-                          <span>SQL</span>
-                        </button>
-                        <div
-                          class="snapshot-sql"
-                          classList={{ expanded: isSqlExpanded }}
-                          data-msg-idx={idx()}
-                          innerHTML={escapeHtml(filteredSql)}
-                        />
-                      </Show>
-                      <Show when={msg.error || snapshot?.execution?.error}>
-                        <div class="error">
-                          {msg.error || snapshot?.execution?.error}
-                        </div>
-                      </Show>
-                    </div>
-                  </div>
+                    </Show>
+                  </Show>
                 );
               }
             }}

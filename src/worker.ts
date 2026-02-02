@@ -30,9 +30,13 @@ function getSession(env: Env, conversationId: string): DatabaseAdapter {
 }
 
 app.post("/api/chat", async (c) => {
-  const { conversationId, pinnedTables, turnstileToken, messages } = await c.req.json<ChatRequest & { turnstileToken?: string }>();
+  const { conversationId, pinnedTables, turnstileToken, messages } =
+    await c.req.json<ChatRequest & { turnstileToken?: string }>();
 
-  if (turnstileToken) {
+  const turnstileDisabled =
+    c.env.TURNSTILE_DISABLED === "true" || !c.env.TURNSTILE_SECRET_KEY;
+
+  if (!turnstileDisabled && turnstileToken) {
     const isValid = await verifyTurnstile(turnstileToken, c.env.TURNSTILE_SECRET_KEY);
     if (!isValid) {
       return c.json({ error: "Turnstile verification failed" }, 403);

@@ -16,8 +16,12 @@ import {
   setSelectedMessageIndex,
   type Message,
   type Snapshot,
-} from '../stores/appStore';
-import { getMessageSql, formatSnapshotSummary, computeChangedTables } from './helpers';
+} from "../stores/appStore";
+import {
+  getMessageSql,
+  formatSnapshotSummary,
+  computeChangedTables,
+} from "./helpers";
 
 export async function selectSnapshot(snapshotId: string, msgIndex: number) {
   setCurrentSnapshotId(snapshotId);
@@ -27,7 +31,7 @@ export async function selectSnapshot(snapshotId: string, msgIndex: number) {
   let latestIndex = -1;
   for (let i = messages.length - 1; i >= 0; i--) {
     const msg = messages[i];
-    if (msg && msg.role === 'assistant' && msg.snapshotId) {
+    if (msg && msg.role === "assistant" && msg.snapshotId) {
       latestIndex = i;
       break;
     }
@@ -37,15 +41,16 @@ export async function selectSnapshot(snapshotId: string, msgIndex: number) {
   }
 
   // Restore backend DB to this snapshot
-  await fetch('/api/restore', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+  await fetch("/api/restore", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       conversationId: conversationId(),
       snapshotId,
       messages: messages.slice(0, msgIndex + 1).map((m) => ({
         role: m.role,
-        content: m.role === 'assistant' ? getMessageSql(m, snapshots) : m.content,
+        content:
+          m.role === "assistant" ? getMessageSql(m, snapshots) : m.content,
       })),
     }),
   });
@@ -56,7 +61,10 @@ export async function selectSnapshot(snapshotId: string, msgIndex: number) {
   }
 }
 
-export async function dropTables(tableNames: string[], options: { protectedTables?: string[] } = {}) {
+export async function dropTables(
+  tableNames: string[],
+  options: { protectedTables?: string[] } = {},
+) {
   const { protectedTables = [] } = options;
   const keepSet = new Set(protectedTables);
   for (const pinned of pinnedTables()) {
@@ -73,30 +81,33 @@ export async function dropTables(tableNames: string[], options: { protectedTable
     return next;
   });
 
-  const dropSql = toDrop.map((name) => `DROP TABLE IF EXISTS "${name}"`).join(';\n');
-  const snapshotId = 'drop-' + Date.now();
+  const dropSql = toDrop
+    .map((name) => `DROP TABLE IF EXISTS "${name}"`)
+    .join(";\n");
+  const snapshotId = "drop-" + Date.now();
 
   setMessages(messages.length, {
-    role: 'assistant',
+    role: "assistant",
     content: dropSql,
     snapshotId,
   });
 
-  const res = await fetch('/api/restore', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+  const res = await fetch("/api/restore", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       conversationId: conversationId(),
-      snapshotId: 'drop-' + Date.now(),
+      snapshotId: "drop-" + Date.now(),
       messages: messages.map((m) => ({
         role: m.role,
-        content: m.role === 'assistant' ? getMessageSql(m, snapshots) : m.content,
+        content:
+          m.role === "assistant" ? getMessageSql(m, snapshots) : m.content,
       })),
     }),
   });
 
-  const data = await res.json() as { tables: Record<string, any> };
-  const newSnapshotId = 'drop-' + Date.now();
+  const data = (await res.json()) as { tables: Record<string, any> };
+  const newSnapshotId = "drop-" + Date.now();
 
   setSnapshots(newSnapshotId, {
     sql: dropSql,
@@ -104,7 +115,7 @@ export async function dropTables(tableNames: string[], options: { protectedTable
     execution: { success: true },
   });
 
-  setMessages(messages.length - 1, 'snapshotId', newSnapshotId);
+  setMessages(messages.length - 1, "snapshotId", newSnapshotId);
   setCurrentSnapshotId(newSnapshotId);
 }
 
@@ -114,35 +125,38 @@ export async function dropTable(tableName: string) {
 
 export async function sendMessage(
   content: string,
-  onUpdate?: (msg: Message) => void
+  onUpdate?: (msg: Message) => void,
 ): Promise<void> {
-  if (selectedMessageIndex() !== -1 && selectedMessageIndex() < messages.length - 1) {
+  if (
+    selectedMessageIndex() !== -1 &&
+    selectedMessageIndex() < messages.length - 1
+  ) {
     setMessages(messages.slice(0, selectedMessageIndex() + 1));
   }
   setSelectedMessageIndex(-1);
 
   const userMsgIndex = messages.length;
-  setMessages(userMsgIndex, { role: 'user', content });
+  setMessages(userMsgIndex, { role: "user", content });
 
   // Add placeholder message
   const placeholderIndex = userMsgIndex + 1;
   setMessages(placeholderIndex, {
-    role: 'assistant',
-    content: '',
-    snapshotId: 'pending-' + Date.now(),
+    role: "assistant",
+    content: "",
+    snapshotId: "pending-" + Date.now(),
     pending: true,
   });
 
   try {
-    const res = await fetch('/api/chat', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+    const res = await fetch("/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         conversationId: conversationId(),
         pinnedTables: [...pinnedTables()],
         turnstileToken: turnstileToken(),
         messages: messages
-          .filter((m) => m.role === 'user')
+          .filter((m) => m.role === "user")
           .map((m) => ({ role: m.role, content: m.content })),
       }),
     });
@@ -153,27 +167,49 @@ export async function sendMessage(
 
     const reader = res.body!.getReader();
     const decoder = new TextDecoder();
-    let buffer = '';
+    let buffer = "";
     let data: any = null;
+    let eventType: string | null = null;
+    let receivedFinal = false;
+    let lineCount = 0;
+    // keep SSE parsing simple in production; logs removed
 
     while (true) {
       const { done, value } = await reader.read();
+      // ignore chunk logging
       if (done) break;
 
       buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split('\n');
-      buffer = lines.pop() || '';
+      const lines = buffer.split("\n");
+      buffer = lines.pop() || "";
 
       for (const line of lines) {
-        if (line.startsWith('data: ')) {
-          const eventData = JSON.parse(line.slice(6));
+        const trimmed = line.trim();
+        if (!trimmed) continue;
 
-          if (eventData.attempt !== undefined) {
+        lineCount += 1;
+
+        if (trimmed.startsWith("event:")) {
+          eventType = trimmed.slice(6).trim();
+          // ignore event logging
+          continue;
+        }
+
+        if (trimmed.startsWith("data:")) {
+          const payload = trimmed.slice(5).trim();
+          let eventData: any = null;
+          try {
+            eventData = JSON.parse(payload);
+          } catch (err) {
+            throw err;
+          }
+
+          if (eventType === "retry" || eventData.attempt !== undefined) {
             // Retry event - replace placeholder with updated retry info
             setMessages(placeholderIndex, {
-              role: 'assistant',
-              content: '',
-              snapshotId: 'retry-' + Date.now(),
+              role: "assistant",
+              content: "",
+              snapshotId: "retry-" + Date.now(),
               pending: true,
               retry: {
                 attempt: eventData.attempt,
@@ -181,18 +217,28 @@ export async function sendMessage(
                 error: eventData.error,
               },
             });
-          } else if (eventData.snapshotId) {
+          } else if (eventType === "result" || eventData.snapshotId) {
             // Final result
             data = eventData;
-          } else if (eventData.error) {
+            receivedFinal = true;
+            break;
+          } else if (eventType === "error" || eventData.error) {
             throw new Error(eventData.error);
           }
+
+          // Reset event type after handling data
+          eventType = null;
         }
+      }
+
+      if (receivedFinal) {
+        await reader.cancel();
+        break;
       }
     }
 
     if (!data) {
-      throw new Error('No result received from server');
+      throw new Error("No result received from server");
     }
 
     const previousSnapshot = snapshots[currentSnapshotId()!] ?? null;
@@ -202,17 +248,15 @@ export async function sendMessage(
       tables: data.tables,
       execution: data.execution,
     });
-
     // Replace placeholder with final message
     setMessages(placeholderIndex, {
-      role: 'assistant',
+      role: "assistant",
       content: formatSnapshotSummary(data),
       pending: false,
       retry: undefined,
       snapshotId: data.snapshotId,
       error: data.execution?.error,
     });
-
     setPreviousSnapshotId(currentSnapshotId());
     setCurrentSnapshotId(data.snapshotId);
 
@@ -223,30 +267,41 @@ export async function sendMessage(
       execution: data.execution,
     });
     const baseTables =
-      changedTables.size > 0 ? changedTables : new Set(Object.keys(data.tables));
+      changedTables.size > 0
+        ? changedTables
+        : new Set(Object.keys(data.tables));
 
     setVisibleTables(
-      new Set([...baseTables, ...[...pinnedTables()].filter((t) => t in data.tables)])
+      new Set([
+        ...baseTables,
+        ...[...pinnedTables()].filter((t) => t in data.tables),
+      ]),
     );
 
     // Reset Turnstile for next request
-    if ((window as any).turnstile) {
-      setTurnstileToken(null);
-      (window as any).turnstile.reset('#turnstile-widget');
+    try {
+      const widget = document.getElementById("turnstile-widget");
+      if (widget && (window as any).turnstile?.reset) {
+        setTurnstileToken(null);
+        (window as any).turnstile.reset("#turnstile-widget");
+      }
+    } catch (err) {
+      // ignore turnstile reset errors
     }
   } catch (err: any) {
-    const errorMsg = err.message.includes('timeout')
-      ? 'Request timed out'
-      : err.message.includes('fetch')
-      ? 'Network error - check connection'
-      : err.message;
+    const errorMsg = err.message.includes("timeout")
+      ? "Request timed out"
+      : err.message.includes("fetch")
+        ? "Network error - check connection"
+        : err.message;
+    // ignore logging
 
     setMessages(placeholderIndex, {
-      role: 'assistant',
-      content: '',
+      role: "assistant",
+      content: "",
       pending: false,
       retry: undefined,
-      snapshotId: 'error-' + Date.now(),
+      snapshotId: "error-" + Date.now(),
       error: errorMsg,
     });
   }
