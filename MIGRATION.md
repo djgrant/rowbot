@@ -67,7 +67,7 @@ src/client/
 │   └── icons.tsx            # SVG icon components
 ├── index.tsx                # App entry point
 ├── index.html               # HTML template
-└── styles.css               # All CSS (copied from public/)
+└── styles.css               # All CSS
 ```
 
 ### State Management

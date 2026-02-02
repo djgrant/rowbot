@@ -17,10 +17,12 @@ import {
   cmdActive,
   tableViewerPadding,
   adjustTableViewerPadding,
+  hoveredRef,
 } from '../stores/appStore';
 import { dropTable, dropTables } from '../utils/api';
-import { escapeHtml, isChartTable, getChartColor } from '../utils/helpers';
+import { escapeHtml, isChartTable, getChartColor, getForeignKeyInfo } from '../utils/helpers';
 import { SVG_ICONS } from '../utils/icons';
+import RefChip from './RefChip';
 
 declare const Chart: any;
 
@@ -386,13 +388,39 @@ const TableViewer: Component = () => {
                         </thead>
                         <tbody>
                           <For each={sortedRows()}>
-                            {(row) => (
-                              <tr>
+                            {(row) => {
+                              const isHighlighted = () => {
+                                const ref = hoveredRef();
+                                if (!ref || ref.table !== tableName) return false;
+                                return row[ref.column] === ref.value;
+                              };
+                              
+                              return (
+                              <tr classList={{ 'ref-highlight': isHighlighted() }}>
                                 <For each={columns}>
-                                  {(col) => <td innerHTML={escapeHtml(String(row[col] ?? ''))} />}
+                                  {(col) => {
+                                    const value = row[col];
+                                    const snap = snapshot();
+                                    const fkInfo = snap ? getForeignKeyInfo(tableName, col, snap.tables) : null;
+                                    
+                                    if (fkInfo && value != null) {
+                                      return (
+                                        <td>
+                                          <RefChip 
+                                            value={String(value)} 
+                                            targetTable={fkInfo.table} 
+                                            targetColumn={fkInfo.column} 
+                                          />
+                                        </td>
+                                      );
+                                    }
+                                    
+                                    return <td innerHTML={escapeHtml(String(value ?? ''))} />;
+                                  }}
                                 </For>
                               </tr>
-                            )}
+                              );
+                            }}
                           </For>
                         </tbody>
                       </table>

@@ -62,6 +62,8 @@ export function getMessageSql(msg: any, snapshots: Record<string, Snapshot>): st
   return snapshot?.sql ?? msg.content;
 }
 
+const TABLE_COLORS = ['#4ade80', '#60a5fa', '#fb923c', '#f472b6', '#a78bfa', '#facc15'];
+
 export function getChartColor(index: number, alpha: number): string {
   const colors = [
     `rgba(74, 222, 128, ${alpha})`,
@@ -74,7 +76,137 @@ export function getChartColor(index: number, alpha: number): string {
   return colors[index % colors.length]!;
 }
 
+export function getTableColor(tableNames: string[], tableName: string): string {
+  const index = tableNames.indexOf(tableName);
+  return TABLE_COLORS[index >= 0 ? index % TABLE_COLORS.length : 0]!;
+}
+
 export function isChartTable(schema: any[], rows: any[]): boolean {
   const hasChartType = schema.some((c) => c.name === '_chart_type');
   return hasChartType && rows.length > 0;
+}
+
+// Types for relationship graph
+export interface GraphNode {
+  id: string;
+  table: string;
+  label: string;
+  data: Record<string, any>;
+}
+
+export interface GraphEdge {
+  from: string;  // node id
+  to: string;    // node id
+  fromTable: string;
+  toTable: string;
+  fromColumn: string;
+  toColumn: string;
+}
+
+export interface GraphData {
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+}
+
+// Check if a column is a foreign key reference
+export function getForeignKeyInfo(
+  tableName: string,
+  columnName: string,
+  snapshot: Record<string, { schema: any[]; rows: any[]; foreignKeys?: { from: string; table: string; to: string }[] }>
+): { table: string; column: string } | null {
+  const tableData = snapshot[tableName];
+  if (!tableData?.foreignKeys) return null;
+  
+  const fk = tableData.foreignKeys.find(fk => fk.from === columnName);
+  if (!fk) return null;
+  
+  return { table: fk.table, column: fk.to };
+}
+
+// Build graph data from snapshot
+export function buildGraphData(
+  snapshot: Record<string, { schema: any[]; rows: any[]; foreignKeys?: { from: string; table: string; to: string }[] }>
+): GraphData {
+  const nodes: GraphNode[] = [];
+  const edges: GraphEdge[] = [];
+  const nodeMap = new Map<string, string>(); // "table:pkValue" -> nodeId
+
+  // First pass: create nodes for each row (deduplicated by nodeId)
+  for (const [tableName, tableData] of Object.entries(snapshot)) {
+    if (!tableData.rows?.length) continue;
+    
+    // Find primary key column (first column or 'id' or 'name')
+    const pkColumn = tableData.schema.find((c: any) => c.pk === 1)?.name 
+      || tableData.schema.find((c: any) => c.name === 'id')?.name
+      || tableData.schema.find((c: any) => c.name === 'name')?.name
+      || tableData.schema[0]?.name;
+    
+    for (const row of tableData.rows) {
+      const pkValue = row[pkColumn];
+      const nodeId = `${tableName}:${pkValue}`;
+      
+      // Skip if we already have this node
+      if (nodeMap.has(nodeId)) continue;
+      
+      nodeMap.set(nodeId, nodeId);
+      nodes.push({
+        id: nodeId,
+        table: tableName,
+        label: String(pkValue ?? tableName),
+        data: row,
+      });
+    }
+  }
+
+  // Second pass: create edges from foreign keys (deduplicated)
+  const edgeSet = new Set<string>();
+  for (const [tableName, tableData] of Object.entries(snapshot)) {
+    if (!tableData.foreignKeys?.length || !tableData.rows?.length) continue;
+    
+    const pkColumn = tableData.schema.find((c: any) => c.pk === 1)?.name 
+      || tableData.schema.find((c: any) => c.name === 'id')?.name
+      || tableData.schema.find((c: any) => c.name === 'name')?.name
+      || tableData.schema[0]?.name;
+    
+    for (const fk of tableData.foreignKeys) {
+      for (const row of tableData.rows) {
+        const fromValue = row[fk.from];
+        if (fromValue == null) continue;
+        
+        const fromNodeId = `${tableName}:${row[pkColumn]}`;
+        const toNodeId = `${fk.table}:${fromValue}`;
+        const edgeKey = `${fromNodeId}->${toNodeId}`;
+        
+        // Skip duplicate edges
+        if (edgeSet.has(edgeKey)) continue;
+        
+        if (nodeMap.has(fromNodeId) && nodeMap.has(toNodeId)) {
+          edgeSet.add(edgeKey);
+          edges.push({
+            from: fromNodeId,
+            to: toNodeId,
+            fromTable: tableName,
+            toTable: fk.table,
+            fromColumn: fk.from,
+            toColumn: fk.to,
+          });
+        }
+      }
+    }
+  }
+
+  return { nodes, edges };
+}
+
+// Find a row in the snapshot by table and column value
+export function findRowByValue(
+  snapshot: Record<string, { schema: any[]; rows: any[]; foreignKeys?: any[] }>,
+  tableName: string,
+  columnName: string,
+  value: any
+): Record<string, any> | null {
+  const tableData = snapshot[tableName];
+  if (!tableData?.rows) return null;
+  
+  return tableData.rows.find(row => row[columnName] === value) ?? null;
 }

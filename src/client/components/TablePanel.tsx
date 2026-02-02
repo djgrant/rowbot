@@ -14,6 +14,7 @@ import {
 } from '../stores/appStore';
 import { dropTable, dropTables } from '../utils/api';
 import { SVG_ICONS } from '../utils/icons';
+import { getTableColor } from '../utils/helpers';
 
 const TablePanel: Component = () => {
   const snapshot = () => snapshots[currentSnapshotId()!];
@@ -99,8 +100,10 @@ const TablePanel: Component = () => {
             <div class="no-tables-message">No tables loaded</div>
           </Show>
           <For each={tables()}>
-            {([name, { rows }]) => {
+            {([name, { rows }], index) => {
               const isVisible = () => visibleTables().has(name);
+              const tableNames = () => tables().map(([n]) => n);
+              const color = () => getTableColor(tableNames(), name);
               return (
                 <div
                   class="table-item"
@@ -108,6 +111,7 @@ const TablePanel: Component = () => {
                   data-table={name}
                   onClick={(e) => handleTableClick(e, name)}
                 >
+                  <span class="table-color-dot" style={{ background: color() }} />
                   <span class="table-name" title={name}>
                     {name}
                   </span>

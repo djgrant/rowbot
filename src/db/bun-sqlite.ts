@@ -8,6 +8,7 @@ export function getOrCreateDb(conversationId: string): Database {
   let db = databases.get(conversationId);
   if (!db) {
     db = new Database(":memory:");
+    db.run("PRAGMA foreign_keys = ON");
     databases.set(conversationId, db);
   }
   return db;

@@ -9,13 +9,19 @@ export interface QueryExecutor {
 
 export function buildSnapshot(tableNames: string[], executor: QueryExecutor): DbSnapshot {
   return Object.fromEntries(
-    tableNames.map((name) => [
-      name,
-      {
-        schema: executor.query(`PRAGMA table_info('${name}')`),
-        rows: executor.query(`SELECT * FROM '${name}' LIMIT 1000`),
-      },
-    ])
+    tableNames.map((name) => {
+      const fkList = executor.query<{ table: string; from: string; to: string }>(
+        `PRAGMA foreign_key_list('${name}')`
+      );
+      return [
+        name,
+        {
+          schema: executor.query(`PRAGMA table_info('${name}')`),
+          rows: executor.query(`SELECT * FROM '${name}' LIMIT 1000`),
+          foreignKeys: fkList.map(fk => ({ from: fk.from, table: fk.table, to: fk.to })),
+        },
+      ];
+    })
   );
 }
 

@@ -61,6 +61,12 @@ export const [mobileTablePanelOpen, setMobileTablePanelOpen] = createSignal(fals
 export const [mobileChatPanelOpen, setMobileChatPanelOpen] = createSignal(false);
 export const [mobileInputOpen, setMobileInputOpen] = createSignal(false);
 
+// View mode for table/graph toggle
+export const [viewMode, setViewMode] = createSignal<'table' | 'graph'>('table');
+
+// Hovered ref chip - for highlighting target row
+export const [hoveredRef, setHoveredRef] = createSignal<{ table: string; column: string; value: string } | null>(null);
+
 // Turnstile callback (exposed globally)
 if (typeof window !== 'undefined') {
   (window as any).onTurnstileSuccess = (token: string) => {
@@ -91,6 +97,7 @@ export function startNewConversation() {
   setMobileTablePanelOpen(false);
   setMobileChatPanelOpen(false);
   setInputAreaClass('centered');
+  setViewMode('table');
 }
 
 export function showSidePanels() {

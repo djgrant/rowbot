@@ -16,6 +16,7 @@ export class SqlSessionV2 extends DurableObject implements DatabaseAdapter {
   constructor(ctx: DurableObjectState, env: DurableObjectEnv) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
+    this.sql.exec("PRAGMA foreign_keys = ON");
     this.executor = {
       query: <T>(sql: string) => this.sql.exec(sql).toArray() as T[],
       exec: (sql: string) => this.sql.exec(sql),

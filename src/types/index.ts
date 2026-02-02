@@ -1,6 +1,13 @@
+export interface ForeignKey {
+  from: string;
+  table: string;
+  to: string;
+}
+
 export type DbSnapshot = Record<string, {
   schema: any[];
   rows: any[];
+  foreignKeys?: ForeignKey[];
 }>;
 
 export interface SqlExecutionResult {

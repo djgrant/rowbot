@@ -4,7 +4,7 @@ compatibility_date = "2025-04-01"
 compatibility_flags = ["nodejs_compat", "nodejs_compat_populate_process_env"]
 
 [assets]
-directory = "./public"
+directory = "./dist/public"
 
 # Durable Objects for per-conversation SQLite
 [[durable_objects.bindings]]
