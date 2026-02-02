@@ -147,9 +147,6 @@ const InputArea: Component = () => {
           resetIOSZoom();
         }}
       />
-      <Show when={inputAreaClass() === 'centered'}>
-        <div id="input-quote">What would you like to conceptualise?</div>
-      </Show>
       <div
         id="input-area"
         classList={{
