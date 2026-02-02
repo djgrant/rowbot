@@ -212,7 +212,7 @@ body {
 
 #table-list {
   padding: 20px;
-  padding-top: 66px;
+  padding-top: 80px;
   flex: 1;
 }
 
@@ -1412,7 +1412,7 @@ body {
 /* View Mode Tabs */
 .view-mode-tabs {
   position: fixed;
-  top: 35px;
+  top: 20px;
   left: 50%;
   transform: translateX(-50%);
   display: flex;

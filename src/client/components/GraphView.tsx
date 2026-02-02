@@ -135,7 +135,7 @@ const GraphView: Component = () => {
         const dx = op.x - p.x;
         const dy = op.y - p.y;
         const dist = Math.sqrt(dx * dx + dy * dy) || 1;
-        const force = dist * 0.015;
+        const force = dist * 0.001;
         
         p.vx += (dx / dist) * force;
         p.vy += (dy / dist) * force;
@@ -144,8 +144,8 @@ const GraphView: Component = () => {
       // Center gravity
       const dx = width / 2 - p.x;
       const dy = height / 2 - p.y;
-      p.vx += dx * 0.005;
-      p.vy += dy * 0.005;
+      p.vx += dx * 0.006;
+      p.vy += dy * 0.006;
       
       // Apply velocity with damping
       p.vx *= 0.85;
