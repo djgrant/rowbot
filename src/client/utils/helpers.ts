@@ -141,12 +141,18 @@ export function buildGraphData(
       .sort((a: any, b: any) => a.pk - b.pk)
       .map((c: any) => c.name);
     
-    // Fallback: 'id', 'name', or first column
-    const keyColumns = pkColumns.length > 0 
-      ? pkColumns
-      : [tableData.schema.find((c: any) => c.name === 'id')?.name
-         || tableData.schema.find((c: any) => c.name === 'name')?.name
-         || tableData.schema[0]?.name];
+    // Fallback: 'id', 'name', or ALL columns (for join tables without explicit PK)
+    let keyColumns: string[];
+    if (pkColumns.length > 0) {
+      keyColumns = pkColumns;
+    } else if (tableData.schema.find((c: any) => c.name === 'id')) {
+      keyColumns = ['id'];
+    } else if (tableData.schema.find((c: any) => c.name === 'name')) {
+      keyColumns = ['name'];
+    } else {
+      // No PK, no id, no name - use all columns as composite key
+      keyColumns = tableData.schema.map((c: any) => c.name);
+    }
     
     for (let rowIndex = 0; rowIndex < tableData.rows.length; rowIndex++) {
       const row = tableData.rows[rowIndex];
@@ -180,11 +186,16 @@ export function buildGraphData(
       .filter((c: any) => c.pk >= 1)
       .sort((a: any, b: any) => a.pk - b.pk)
       .map((c: any) => c.name);
-    const keyColumns = pkColumns.length > 0 
-      ? pkColumns
-      : [tableData.schema.find((c: any) => c.name === 'id')?.name
-         || tableData.schema.find((c: any) => c.name === 'name')?.name
-         || tableData.schema[0]?.name];
+    let keyColumns: string[];
+    if (pkColumns.length > 0) {
+      keyColumns = pkColumns;
+    } else if (tableData.schema.find((c: any) => c.name === 'id')) {
+      keyColumns = ['id'];
+    } else if (tableData.schema.find((c: any) => c.name === 'name')) {
+      keyColumns = ['name'];
+    } else {
+      keyColumns = tableData.schema.map((c: any) => c.name);
+    }
     
     for (const fk of tableData.foreignKeys) {
       for (const row of tableData.rows) {
