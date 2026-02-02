@@ -755,6 +755,7 @@ body {
   min-height: 24px;
   max-height: 120px;
   line-height: 1.4;
+  touch-action: manipulation;
 }
 
 #input-form textarea:focus {

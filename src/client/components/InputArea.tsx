@@ -11,6 +11,22 @@ const InputArea: Component = () => {
   const turnstileDisabled =
     import.meta.env.VITE_DISABLE_TURNSTILE === 'true' || import.meta.env.DEV;
 
+  // Reset iOS zoom using visualViewport API
+  const resetIOSZoom = () => {
+    // Use visualViewport API to reset zoom if available
+    if (window.visualViewport) {
+      const viewport = window.visualViewport;
+      if (viewport.scale !== 1) {
+        // Scroll to reset zoom
+        window.scrollTo(0, 0);
+      }
+    }
+    // Also blur the active element to ensure keyboard is dismissed
+    if (document.activeElement && document.activeElement !== textareaRef) {
+      (document.activeElement as HTMLElement).blur();
+    }
+  };
+
   const autoResize = () => {
     if (!textareaRef) return;
     textareaRef.style.height = 'auto';
@@ -24,9 +40,18 @@ const InputArea: Component = () => {
 
     showSidePanels();
     setInputValue('');
-    autoResize();
+    // Reset textarea height immediately for mobile
+    if (textareaRef) {
+      textareaRef.style.height = 'auto';
+    }
     setInputAreaClass('bottom');
+    setRememberedInputState('bottom'); // Update remembered state since panels are now shown
     setMobileInputOpen(false);
+    document.body.classList.remove('mobile-input-open');
+    // Reset iOS zoom
+    resetIOSZoom();
+    // Defer autoResize to let DOM update
+    setTimeout(autoResize, 0);
 
     setIsLoading(true);
 
@@ -83,6 +108,12 @@ const InputArea: Component = () => {
         }
         setMobileInputOpen(false);
         document.body.classList.remove('mobile-input-open');
+        // Reset textarea height when closing modal
+        if (textareaRef) {
+          textareaRef.style.height = 'auto';
+        }
+        // Reset iOS zoom
+        resetIOSZoom();
       }, 100);
     }
   };
@@ -108,6 +139,12 @@ const InputArea: Component = () => {
         onClick={() => {
           setMobileInputOpen(false);
           textareaRef?.blur();
+          document.body.classList.remove('mobile-input-open');
+          // Reset textarea height when closing modal
+          if (textareaRef) {
+            textareaRef.style.height = 'auto';
+          }
+          resetIOSZoom();
         }}
       />
       <div
