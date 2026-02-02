@@ -12,11 +12,7 @@ name = "SQL_SESSION"
 class_name = "SqlSessionV2"
 
 [[migrations]]
-tag = "v1"
-new_classes = ["SqlSession"]
-
-[[migrations]]
-tag = "v2"
+tag = "v3"
 new_sqlite_classes = ["SqlSessionV2"]
 
 [observability]
