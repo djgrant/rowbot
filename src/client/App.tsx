@@ -1,5 +1,5 @@
 import { type Component, createEffect, onMount, onCleanup } from 'solid-js';
-import { hasShownPanels, setMobileTablePanelOpen, setMobileChatPanelOpen, mobileTablePanelOpen, mobileChatPanelOpen, setCmdActive, setMobileInputOpen, setHintState, adjustTableViewerPadding } from './stores/appStore';
+import { hasShownPanels, setMobileTablePanelOpen, setMobileChatPanelOpen, mobileTablePanelOpen, mobileChatPanelOpen, setCmdActive, setMobileInputOpen, setHintState, adjustTableViewerPadding, rememberedInputState, setRememberedInputState, inputAreaClass, setInputAreaClass } from './stores/appStore';
 import Logo from './components/Logo';
 import MobileNav from './components/MobileNav';
 import TablePanel from './components/TablePanel';
@@ -29,6 +29,13 @@ const App: Component = () => {
     if (window.innerWidth > 768) {
       setMobileInputOpen(false);
       document.body.classList.remove('mobile-input-open');
+      const remembered = rememberedInputState();
+      if (remembered) {
+        setInputAreaClass(remembered);
+        setRememberedInputState(null);
+      } else if (inputAreaClass() === '') {
+        setInputAreaClass('centered');
+      }
     }
     adjustTableViewerPadding();
   };

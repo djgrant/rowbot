@@ -428,15 +428,27 @@ body {
 
 .masonry-row {
   display: flex;
+  flex-direction: column;
   flex-wrap: wrap;
-  gap: 48px;
-  align-items: flex-start;
+  align-content: flex-start;
+  align-items: stretch;
+  row-gap: var(--masonry-row-gap, 56px);
+  column-gap: var(--masonry-column-gap, 40px);
+  width: 100%;
+}
+
+.masonry-item {
+  width: var(--masonry-column-width, 420px);
+}
+
+.masonry-item-content {
   width: 100%;
 }
 
 .table-wrapper,
 .chart-wrapper {
   position: relative;
+  width: 100%;
 }
 
 .table-wrapper {
@@ -572,6 +584,7 @@ body {
   border: 1px solid var(--border);
   border-radius: 6px;
   overflow: auto;
+  width: 100%;
   max-width: 100%;
   max-height: 500px;
 }
@@ -580,6 +593,7 @@ body {
   border-collapse: separate;
   border-spacing: 0;
   font-size: 13px;
+  width: 100%;
 }
 
 .data-table th {
@@ -1020,7 +1034,12 @@ body {
 
   /* Increase top padding in content area */
   #table-viewer {
-    padding-top: 30px;
+    padding-top: 80px;
+  }
+
+  .view-mode-tabs.desktop {
+    left: 24px;
+    transform: none;
   }
 
   /* Show mobile panel heading for chat panel */
@@ -1290,7 +1309,8 @@ body {
 
   /* Reduce gap between tables on mobile */
   .masonry-row {
-    gap: 24px;
+    --masonry-row-gap: 26px;
+    --masonry-column-gap: 46px;
   }
 
   /* Make tables scrollable horizontally on mobile */
@@ -1398,6 +1418,23 @@ body {
   }
 }
 
+@media (max-width: 340px) {
+  #input-form {
+    gap: 6px;
+    padding: 10px 12px;
+  }
+
+  #input-form textarea {
+    padding: 8px 8px;
+    font-size: 13px;
+  }
+
+  #input-form button {
+    width: 32px;
+    height: 32px;
+  }
+}
+
 #input-form {
   border-radius: 6px;
   box-shadow: 0px 0px 25px 15px var(--bg);
@@ -1407,21 +1444,37 @@ body {
   #input-form {
     border-radius: 12px;
   }
+
+  .view-mode-tabs.mobile {
+    display: none;
+  }
 }
 
 /* View Mode Tabs */
 .view-mode-tabs {
-  position: fixed;
-  top: 20px;
-  left: 50%;
-  transform: translateX(-50%);
   display: flex;
   gap: 4px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 8px;
   padding: 4px;
+  width: fit-content;
+  max-width: 100%;
   z-index: 50;
+}
+
+.view-mode-tabs.desktop {
+  position: absolute;
+  top: 20px;
+  left: 24px;
+  transform: none;
+}
+
+.view-mode-tabs.mobile {
+  position: sticky;
+  top: 0;
+  margin: 12px 0;
+  align-self: flex-start;
 }
 
 .view-mode-tab {
@@ -1560,6 +1613,15 @@ tr.ref-highlight {
   margin-top: 80px;
 }
 
+.graph-view {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 24px;
+  overflow: hidden;
+}
+
 .graph-canvas {
   width: 100%;
   height: 100%;
@@ -1666,11 +1728,15 @@ tr.ref-highlight {
 
 /* Mobile adjustments for tabs */
 @media (max-width: 768px) {
-  .view-mode-tabs {
-    top: calc(14px + var(--safe-area-inset-top));
-    left: 20px;
-    transform: none;
+  .view-mode-tabs.desktop {
+    display: none;
+  }
+
+  .view-mode-tabs.mobile {
     padding: 3px;
+    top: calc(52px + var(--safe-area-inset-top));
+    margin: 2px 0 22px;
+    z-index: 99;
   }
 
   .view-mode-tab {
@@ -1684,6 +1750,11 @@ tr.ref-highlight {
   }
   
   .graph-view-container {
-    margin-top: 50px;
+    margin-top: 0;
+  }
+
+  .graph-view {
+    max-height: 100vh;
+    padding: 14px 14px 24px 14px;
   }
 }

@@ -1,4 +1,5 @@
-import { type Component, For, Show, onMount, onCleanup, createEffect, createSignal } from 'solid-js';
+import { type Accessor, type Component, type JSX, For, Show, onMount, onCleanup, createEffect, createSignal } from 'solid-js';
+import { createMasonry } from '@solid-primitives/masonry';
 import {
   snapshots,
   currentSnapshotId,
@@ -23,13 +24,14 @@ import { dropTable, dropTables } from '../utils/api';
 import { escapeHtml, isChartTable, getChartColor, getForeignKeyInfo, getTableColor } from '../utils/helpers';
 import { SVG_ICONS } from '../utils/icons';
 import RefChip from './RefChip';
+import ViewModeTabs from './ViewModeTabs';
 
 declare const Chart: any;
 
 // Track which wrapper is being hovered for pin icon swap
 const [localHoveredWrapper, setLocalHoveredWrapper] = createSignal<string | null>(null);
 
-const TableViewer: Component = () => {
+const TableViewer: Component<{ showTabs: boolean }> = (props) => {
   const snapshot = () => snapshots[currentSnapshotId()!];
   const tableNames = () => snapshot() ? Object.keys(snapshot()!.tables) : [];
   const tablesToRender = () => {
@@ -109,6 +111,108 @@ const TableViewer: Component = () => {
     } else {
       dropTable(tableName);
     }
+  };
+
+  const masonryRowGap = 42;
+  const masonryColumnGap = 54;
+  const masonryMinColumnWidth = 420;
+  const masonryFallbackHeight = 220;
+
+  let masonryRef: HTMLDivElement | undefined;
+  const heightSignals = new Map<string, [Accessor<number>, (value: number) => void]>();
+
+  const getHeightAccessor = (key: string) => {
+    const existing = heightSignals.get(key);
+    if (existing) return existing[0];
+    const [height, setHeight] = createSignal(masonryFallbackHeight);
+    heightSignals.set(key, [height, setHeight]);
+    return height;
+  };
+
+  const setHeightFor = (key: string, value: number) => {
+    const existing = heightSignals.get(key);
+    if (!existing) return;
+    existing[1](value);
+  };
+
+  const [masonryColumns, setMasonryColumns] = createSignal(1);
+  const [columnWidth, setColumnWidth] = createSignal(masonryMinColumnWidth);
+
+  const updateColumns = (width: number) => {
+    const nextColumns = Math.max(
+      1,
+      Math.floor((width + masonryColumnGap) / (masonryMinColumnWidth + masonryColumnGap)),
+    );
+    const gaps = masonryColumnGap * (nextColumns - 1);
+    const nextWidth = Math.max(0, (width - gaps) / nextColumns);
+    setMasonryColumns(nextColumns);
+    setColumnWidth(nextWidth || width || masonryMinColumnWidth);
+  };
+
+  let masonryContainerObserver: ResizeObserver | null = null;
+
+  createEffect(() => {
+    tablesToRender();
+    if (!masonryRef) return;
+    if (!masonryContainerObserver) {
+      masonryContainerObserver = new ResizeObserver((entries) => {
+        for (const entry of entries) {
+          updateColumns(entry.contentRect.width);
+        }
+      });
+      masonryContainerObserver.observe(masonryRef);
+    }
+    updateColumns(masonryRef.getBoundingClientRect().width);
+  });
+
+  onCleanup(() => {
+    masonryContainerObserver?.disconnect();
+    masonryContainerObserver = null;
+  });
+
+  const masonry = createMasonry({
+    source: tablesToRender,
+    columns: masonryColumns,
+    mapHeight: ([tableName]) => {
+      const height = getHeightAccessor(tableName);
+      return () => height() + masonryRowGap;
+    },
+  });
+
+  const MasonryItem: Component<{
+    tableName: string;
+    order: Accessor<number>;
+    contentHeight: Accessor<number>;
+    children: JSX.Element;
+  }> = (props) => {
+    let contentRef: HTMLDivElement | undefined;
+
+    onMount(() => {
+      if (!contentRef) return;
+      const update = () => {
+        const nextHeight = Math.ceil(contentRef?.scrollHeight || 0);
+        if (nextHeight > 0) setHeightFor(props.tableName, nextHeight);
+      };
+      update();
+      const observer = new ResizeObserver(update);
+      observer.observe(contentRef);
+      onCleanup(() => observer.disconnect());
+    });
+
+    return (
+      <div
+        class="masonry-item"
+        style={{
+          height: `${props.contentHeight()}px`,
+          order: props.order(),
+          width: `${columnWidth()}px`,
+        }}
+      >
+        <div ref={contentRef} class="masonry-item-content">
+          {props.children}
+        </div>
+      </div>
+    );
   };
 
   // Initialize charts after render and adjust padding
@@ -213,11 +317,22 @@ const TableViewer: Component = () => {
 
   return (
     <div id="table-viewer" style={{ 'padding-bottom': tableViewerPadding() }}>
+      <ViewModeTabs show={props.showTabs} variant="mobile" />
       <Show when={tablesToRender().length > 0}>
         <div class="tables-container">
-          <div class="masonry-row">
-            <For each={tablesToRender()}>
-              {([tableName, { schema, rows }]) => {
+          <div
+            class="masonry-row"
+            ref={(el) => (masonryRef = el)}
+            style={{
+              height: `${Math.max(0, masonry.height() - masonryRowGap)}px`,
+              '--masonry-row-gap': `${masonryRowGap}px`,
+              '--masonry-column-gap': `${masonryColumnGap}px`,
+              '--masonry-column-width': `${columnWidth()}px`,
+            }}
+          >
+            <For each={masonry()}>
+              {(item) => {
+                const [tableName, { schema, rows }] = item.source;
                 const isPinned = () => pinnedTables().has(tableName);
                 const isHovered = () => localHoveredWrapper() === tableName;
                 const sort = () => sortState[tableName] || { column: null, direction: 'asc' as const };
@@ -225,56 +340,62 @@ const TableViewer: Component = () => {
                 // Render chart if it's a chart table
                 if (isChartTable(schema, rows)) {
                   return (
-                    <div
-                      class="chart-wrapper"
-                      onMouseEnter={() => setLocalHoveredWrapper(tableName)}
-                      onMouseLeave={() => setLocalHoveredWrapper(null)}
+                    <MasonryItem
+                      tableName={tableName}
+                      order={item.order}
+                      contentHeight={getHeightAccessor(tableName)}
                     >
-                      <div class="table-header">
-                        <div class="table-title-group">
-                          <button
-                            class={isPinned() ? 'table-action-btn pin-btn pinned' : 'table-action-btn pin-btn-placeholder'}
-                            data-table={tableName}
-                            title="Pin chart"
-                            onClick={() => togglePinned(tableName)}
-                          >
-                            {isPinned() || isHovered() ? <SVG_ICONS.pin /> : <SVG_ICONS.table />}
-                          </button>
-                          <div class="table-label">{tableName}</div>
+                      <div
+                        class="chart-wrapper"
+                        onMouseEnter={() => setLocalHoveredWrapper(tableName)}
+                        onMouseLeave={() => setLocalHoveredWrapper(null)}
+                      >
+                        <div class="table-header">
+                          <div class="table-title-group">
+                            <button
+                              class={isPinned() ? 'table-action-btn pin-btn pinned' : 'table-action-btn pin-btn-placeholder'}
+                              data-table={tableName}
+                              title="Pin chart"
+                              onClick={() => togglePinned(tableName)}
+                            >
+                              {isPinned() || isHovered() ? <SVG_ICONS.pin /> : <SVG_ICONS.table />}
+                            </button>
+                            <div class="table-label">{tableName}</div>
+                          </div>
+                          <div class="table-actions">
+                            <button
+                              class={getEyeBtnClass(tableName)}
+                              data-table={tableName}
+                              title={cmdActive() && hoveredActionType() === 'hide' ? 'Hide other tables' : 'Hide chart'}
+                              onClick={(e) => handleEyeClick(e, tableName)}
+                              onMouseEnter={(e) => {
+                                setHoveredActionType('hide');
+                                setHoveredWrapper(e.currentTarget.closest('.chart-wrapper') as HTMLElement);
+                              }}
+                              onMouseLeave={() => setHoveredActionType(null)}
+                            >
+                              <SVG_ICONS.hide />
+                            </button>
+                            <button
+                              class={getTrashBtnClass(tableName)}
+                              data-table={tableName}
+                              title={cmdActive() && hoveredActionType() === 'delete' ? 'Delete other tables' : 'Drop chart'}
+                              onClick={(e) => handleTrashClick(e, tableName)}
+                              onMouseEnter={(e) => {
+                                setHoveredActionType('delete');
+                                setHoveredWrapper(e.currentTarget.closest('.chart-wrapper') as HTMLElement);
+                              }}
+                              onMouseLeave={() => setHoveredActionType(null)}
+                            >
+                              <SVG_ICONS.trash />
+                            </button>
+                          </div>
                         </div>
-                        <div class="table-actions">
-                          <button
-                            class={getEyeBtnClass(tableName)}
-                            data-table={tableName}
-                            title={cmdActive() && hoveredActionType() === 'hide' ? 'Hide other tables' : 'Hide chart'}
-                            onClick={(e) => handleEyeClick(e, tableName)}
-                            onMouseEnter={(e) => {
-                              setHoveredActionType('hide');
-                              setHoveredWrapper(e.currentTarget.closest('.chart-wrapper') as HTMLElement);
-                            }}
-                            onMouseLeave={() => setHoveredActionType(null)}
-                          >
-                            <SVG_ICONS.hide />
-                          </button>
-                          <button
-                            class={getTrashBtnClass(tableName)}
-                            data-table={tableName}
-                            title={cmdActive() && hoveredActionType() === 'delete' ? 'Delete other tables' : 'Drop chart'}
-                            onClick={(e) => handleTrashClick(e, tableName)}
-                            onMouseEnter={(e) => {
-                              setHoveredActionType('delete');
-                              setHoveredWrapper(e.currentTarget.closest('.chart-wrapper') as HTMLElement);
-                            }}
-                            onMouseLeave={() => setHoveredActionType(null)}
-                          >
-                            <SVG_ICONS.trash />
-                          </button>
+                        <div class="chart-container" id={`chart-${tableName}`}>
+                          <canvas id={`canvas-${tableName}`} />
                         </div>
                       </div>
-                      <div class="chart-container" id={`chart-${tableName}`}>
-                        <canvas id={`canvas-${tableName}`} />
-                      </div>
-                    </div>
+                    </MasonryItem>
                   );
                 }
 
@@ -303,135 +424,141 @@ const TableViewer: Component = () => {
                 const tableColor = () => getTableColor(tableNames(), tableName);
                 
                 return (
-                  <div
-                    class="table-wrapper"
-                    style={{ '--table-color': tableColor() }}
-                    onMouseEnter={() => setLocalHoveredWrapper(tableName)}
-                    onMouseLeave={() => setLocalHoveredWrapper(null)}
+                  <MasonryItem
+                    tableName={tableName}
+                    order={item.order}
+                    contentHeight={getHeightAccessor(tableName)}
                   >
-                    <div class="table-header">
-                      <div class="table-title-group">
-                        <button
-                          class={isPinned() ? 'table-action-btn pin-btn pinned' : 'table-action-btn pin-btn-placeholder'}
-                          data-table={tableName}
-                          title="Pin table"
-                          onClick={() => togglePinned(tableName)}
-                        >
-                          {isPinned() || isHovered() ? <SVG_ICONS.pin /> : <SVG_ICONS.table />}
-                        </button>
-                        <div class="table-label">{tableName}</div>
+                    <div
+                      class="table-wrapper"
+                      style={{ '--table-color': tableColor() }}
+                      onMouseEnter={() => setLocalHoveredWrapper(tableName)}
+                      onMouseLeave={() => setLocalHoveredWrapper(null)}
+                    >
+                      <div class="table-header">
+                        <div class="table-title-group">
+                          <button
+                            class={isPinned() ? 'table-action-btn pin-btn pinned' : 'table-action-btn pin-btn-placeholder'}
+                            data-table={tableName}
+                            title="Pin table"
+                            onClick={() => togglePinned(tableName)}
+                          >
+                            {isPinned() || isHovered() ? <SVG_ICONS.pin /> : <SVG_ICONS.table />}
+                          </button>
+                          <div class="table-label">{tableName}</div>
+                        </div>
+                        <div class="table-actions">
+                          <button
+                            class={getEyeBtnClass(tableName)}
+                            data-table={tableName}
+                            title={cmdActive() && hoveredActionType() === 'hide' ? 'Hide other tables' : 'Hide table'}
+                            onClick={(e) => handleEyeClick(e, tableName)}
+                            onMouseEnter={(e) => {
+                              setHoveredActionType('hide');
+                              setHoveredWrapper(e.currentTarget.closest('.table-wrapper') as HTMLElement);
+                            }}
+                            onMouseLeave={() => setHoveredActionType(null)}
+                          >
+                            <SVG_ICONS.hide />
+                          </button>
+                          <button
+                            class={getTrashBtnClass(tableName)}
+                            data-table={tableName}
+                            title={cmdActive() && hoveredActionType() === 'delete' ? 'Delete other tables' : 'Drop table'}
+                            onClick={(e) => handleTrashClick(e, tableName)}
+                            onMouseEnter={(e) => {
+                              setHoveredActionType('delete');
+                              setHoveredWrapper(e.currentTarget.closest('.table-wrapper') as HTMLElement);
+                            }}
+                            onMouseLeave={() => setHoveredActionType(null)}
+                          >
+                            <SVG_ICONS.trash />
+                          </button>
+                        </div>
                       </div>
-                      <div class="table-actions">
-                        <button
-                          class={getEyeBtnClass(tableName)}
-                          data-table={tableName}
-                          title={cmdActive() && hoveredActionType() === 'hide' ? 'Hide other tables' : 'Hide table'}
-                          onClick={(e) => handleEyeClick(e, tableName)}
-                          onMouseEnter={(e) => {
-                            setHoveredActionType('hide');
-                            setHoveredWrapper(e.currentTarget.closest('.table-wrapper') as HTMLElement);
-                          }}
-                          onMouseLeave={() => setHoveredActionType(null)}
-                        >
-                          <SVG_ICONS.hide />
-                        </button>
-                        <button
-                          class={getTrashBtnClass(tableName)}
-                          data-table={tableName}
-                          title={cmdActive() && hoveredActionType() === 'delete' ? 'Delete other tables' : 'Drop table'}
-                          onClick={(e) => handleTrashClick(e, tableName)}
-                          onMouseEnter={(e) => {
-                            setHoveredActionType('delete');
-                            setHoveredWrapper(e.currentTarget.closest('.table-wrapper') as HTMLElement);
-                          }}
-                          onMouseLeave={() => setHoveredActionType(null)}
-                        >
-                          <SVG_ICONS.trash />
-                        </button>
-                      </div>
-                    </div>
-                    <div class="table-box">
-                      <table class="data-table" data-table={tableName}>
-                        <thead>
-                          <tr>
-                            <For each={columns}>
-                              {(col) => {
-                                const s = sort();
-                                const isSorted = s.column === col;
-                                const sortClass = isSorted
-                                  ? s.direction === 'asc'
-                                    ? 'sorted-asc'
-                                    : 'sorted-desc'
-                                  : '';
-                                const arrow = isSorted
-                                  ? s.direction === 'asc'
-                                    ? '▲'
-                                    : '▼'
-                                  : '▲';
+                      <div class="table-box">
+                        <table class="data-table" data-table={tableName}>
+                          <thead>
+                            <tr>
+                              <For each={columns}>
+                                {(col) => {
+                                  const s = sort();
+                                  const isSorted = s.column === col;
+                                  const sortClass = isSorted
+                                    ? s.direction === 'asc'
+                                      ? 'sorted-asc'
+                                      : 'sorted-desc'
+                                    : '';
+                                  const arrow = isSorted
+                                    ? s.direction === 'asc'
+                                      ? '▲'
+                                      : '▼'
+                                    : '▲';
+                                  return (
+                                    <th
+                                      class={sortClass}
+                                      data-column={col}
+                                      data-table={tableName}
+                                      onClick={(e) => {
+                                        if ((e.target as HTMLElement).classList.contains('col-resizer')) return;
+                                        handleSort(tableName, col);
+                                      }}
+                                    >
+                                      {col}
+                                      <span class="sort-icon">{arrow}</span>
+                                      <div
+                                        class="col-resizer"
+                                        onMouseDown={(e) => handleColumnResize(e, e.currentTarget.parentElement as HTMLTableCellElement, tableName)}
+                                      />
+                                    </th>
+                                  );
+                                }}
+                              </For>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            <For each={sortedRows()}>
+                              {(row) => {
+                                const isHighlighted = () => {
+                                  const ref = hoveredRef();
+                                  if (!ref || ref.table !== tableName) return false;
+                                  return String(row[ref.column]) === ref.value;
+                                };
+                                
                                 return (
-                                  <th
-                                    class={sortClass}
-                                    data-column={col}
-                                    data-table={tableName}
-                                    onClick={(e) => {
-                                      if ((e.target as HTMLElement).classList.contains('col-resizer')) return;
-                                      handleSort(tableName, col);
+                                <tr classList={{ 'ref-highlight': isHighlighted() }}>
+                                  <For each={columns}>
+                                    {(col) => {
+                                      const value = row[col];
+                                      const snap = snapshot();
+                                      const fkInfo = snap ? getForeignKeyInfo(tableName, col, snap.tables) : null;
+                                      
+                                      if (fkInfo && value != null) {
+                                        const targetColor = getTableColor(tableNames(), fkInfo.table);
+                                        return (
+                                          <td>
+                                            <RefChip 
+                                              value={String(value)} 
+                                              targetTable={fkInfo.table} 
+                                              targetColumn={fkInfo.column}
+                                              color={targetColor}
+                                            />
+                                          </td>
+                                        );
+                                      }
+                                      
+                                      return <td innerHTML={escapeHtml(String(value ?? ''))} />;
                                     }}
-                                  >
-                                    {col}
-                                    <span class="sort-icon">{arrow}</span>
-                                    <div
-                                      class="col-resizer"
-                                      onMouseDown={(e) => handleColumnResize(e, e.currentTarget.parentElement as HTMLTableCellElement, tableName)}
-                                    />
-                                  </th>
+                                  </For>
+                                </tr>
                                 );
                               }}
                             </For>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          <For each={sortedRows()}>
-                            {(row) => {
-                              const isHighlighted = () => {
-                                const ref = hoveredRef();
-                                if (!ref || ref.table !== tableName) return false;
-                                return String(row[ref.column]) === ref.value;
-                              };
-                              
-                              return (
-                              <tr classList={{ 'ref-highlight': isHighlighted() }}>
-                                <For each={columns}>
-                                  {(col) => {
-                                    const value = row[col];
-                                    const snap = snapshot();
-                                    const fkInfo = snap ? getForeignKeyInfo(tableName, col, snap.tables) : null;
-                                    
-                                    if (fkInfo && value != null) {
-                                      const targetColor = getTableColor(tableNames(), fkInfo.table);
-                                      return (
-                                        <td>
-                                          <RefChip 
-                                            value={String(value)} 
-                                            targetTable={fkInfo.table} 
-                                            targetColumn={fkInfo.column}
-                                            color={targetColor}
-                                          />
-                                        </td>
-                                      );
-                                    }
-                                    
-                                    return <td innerHTML={escapeHtml(String(value ?? ''))} />;
-                                  }}
-                                </For>
-                              </tr>
-                              );
-                            }}
-                          </For>
-                        </tbody>
-                      </table>
+                          </tbody>
+                        </table>
+                      </div>
                     </div>
-                  </div>
+                  </MasonryItem>
                 );
               }}
             </For>

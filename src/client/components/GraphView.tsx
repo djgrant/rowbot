@@ -1,6 +1,7 @@
 import { type Component, createEffect, onCleanup, createSignal, createMemo, untrack } from 'solid-js';
 import { snapshots, currentSnapshotId, visibleTables } from '../stores/appStore';
 import { buildGraphData, type GraphNode, type GraphEdge } from '../utils/helpers';
+import ViewModeTabs from './ViewModeTabs';
 
 interface NodePosition {
   x: number;
@@ -11,7 +12,7 @@ interface NodePosition {
   height: number;
 }
 
-const GraphView: Component = () => {
+const GraphView: Component<{ showTabs: boolean }> = (props) => {
   let containerRef: HTMLDivElement | undefined;
   let canvasRef: HTMLCanvasElement | undefined;
   let animationFrame: number | undefined;
@@ -386,23 +387,26 @@ const GraphView: Component = () => {
   });
 
   return (
-    <div ref={containerRef} class="graph-view-container">
-      <canvas
-        ref={canvasRef}
-        class="graph-canvas"
-        onMouseMove={handleMouseMove}
-        onMouseDown={handleMouseDown}
-        onMouseUp={handleMouseUp}
-        onMouseLeave={handleMouseUp}
-        style={{ cursor: hoveredNode() ? 'grab' : 'default' }}
-      />
-      
-      {graphData().nodes.length === 0 && (
-        <div class="graph-empty">
-          <span>No tables to display</span>
-          <span class="graph-empty-hint">Tables will appear as nodes with their schema</span>
-        </div>
-      )}
+    <div class="graph-view">
+      <ViewModeTabs show={props.showTabs} variant="mobile" />
+      <div ref={containerRef} class="graph-view-container">
+        <canvas
+          ref={canvasRef}
+          class="graph-canvas"
+          onMouseMove={handleMouseMove}
+          onMouseDown={handleMouseDown}
+          onMouseUp={handleMouseUp}
+          onMouseLeave={handleMouseUp}
+          style={{ cursor: hoveredNode() ? 'grab' : 'default' }}
+        />
+        
+        {graphData().nodes.length === 0 && (
+          <div class="graph-empty">
+            <span>No tables to display</span>
+            <span class="graph-empty-hint">Tables will appear as nodes with their schema</span>
+          </div>
+        )}
+      </div>
     </div>
   );
 };

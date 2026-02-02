@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@ai-sdk/gateway": "^3.0.29",
+    "@solid-primitives/masonry": "^0.1.2",
     "ai": "^6.0.64",
     "hono": "^4.11.7"
   },
