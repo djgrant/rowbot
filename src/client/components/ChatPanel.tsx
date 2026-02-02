@@ -242,7 +242,7 @@ const ChatPanel: Component = () => {
                                 toggleSqlExpand(idx());
                               }}
                             >
-                              {isSqlExpanded() ? <SVG_ICONS.expand /> : <SVG_ICONS.collapse />}
+                              {isSqlExpanded() ? <SVG_ICONS.collapse /> : <SVG_ICONS.expand />}
                               <span>SQL</span>
                             </button>
                             <div
