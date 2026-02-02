@@ -22,10 +22,10 @@ const GraphView: Component = () => {
   
   const snapshot = () => snapshots[currentSnapshotId()!];
   
-  // Memoize graph data to avoid rebuilding on every access
+  // Memoize graph data - schema level, one node per table
   const graphData = createMemo(() => {
     const snap = snapshot();
-    if (!snap) return { nodes: [], edges: [], connectedNodes: new Set<string>() };
+    if (!snap) return { nodes: [], edges: [] };
     
     // Filter to only visible tables
     const visible = visibleTables();
@@ -33,28 +33,17 @@ const GraphView: Component = () => {
       Object.entries(snap.tables).filter(([name]) => visible.has(name))
     );
     
-    const data = buildGraphData(filteredTables);
-    
-    // Track which nodes have edges
-    const connectedNodes = new Set<string>();
-    for (const edge of data.edges) {
-      connectedNodes.add(edge.from);
-      connectedNodes.add(edge.to);
-    }
-    
-    return { ...data, connectedNodes };
+    return buildGraphData(filteredTables);
   });
   
   // Memoize color palette
   const tableColors = createMemo(() => {
-    const tables = new Set(graphData().nodes.map(n => n.table));
+    const tables = graphData().nodes.map(n => n.table);
     const colors = ['#4ade80', '#60a5fa', '#fb923c', '#f472b6', '#a78bfa', '#facc15'];
     const colorMap = new Map<string, string>();
-    let i = 0;
-    for (const table of tables) {
+    tables.forEach((table, i) => {
       colorMap.set(table, colors[i % colors.length]!);
-      i++;
-    }
+    });
     return colorMap;
   });
   
@@ -69,14 +58,13 @@ const GraphView: Component = () => {
     const centerY = height / 2;
     
     const newPositions = new Map<string, NodePosition>();
-    // Use untrack to avoid infinite loop (we read positions but also set it)
     const existingPositions = untrack(() => positions());
     
     data.nodes.forEach((node, i) => {
-      // Calculate card dimensions based on content
-      const entries = Object.entries(node.data).slice(0, 4);
-      const cardWidth = 120;
-      const cardHeight = 20 + entries.length * 14 + 8;
+      // Calculate card dimensions based on columns
+      const columnCount = Math.min(node.columns.length, 6);
+      const cardWidth = 160;
+      const cardHeight = 24 + columnCount * 16 + 8;
       
       if (existingPositions.has(node.id)) {
         const existing = existingPositions.get(node.id)!;
@@ -118,7 +106,7 @@ const GraphView: Component = () => {
       const p = pos.get(node.id);
       if (!p || currentDragging === node.id) continue;
       
-      // Repulsion from other nodes (stronger for cards)
+      // Repulsion from other nodes
       for (const other of data.nodes) {
         if (node.id === other.id) continue;
         const op = pos.get(other.id);
@@ -127,8 +115,8 @@ const GraphView: Component = () => {
         const dx = p.x - op.x;
         const dy = p.y - op.y;
         const dist = Math.sqrt(dx * dx + dy * dy) || 1;
-        const minDist = (p.width + op.width) / 2 + 40;
-        const force = (minDist * minDist * 3) / (dist * dist);
+        const minDist = (p.width + op.width) / 2 + 60;
+        const force = (minDist * minDist * 2) / (dist * dist);
         
         p.vx += (dx / dist) * force;
         p.vy += (dy / dist) * force;
@@ -147,27 +135,27 @@ const GraphView: Component = () => {
         const dx = op.x - p.x;
         const dy = op.y - p.y;
         const dist = Math.sqrt(dx * dx + dy * dy) || 1;
-        const force = dist * 0.01;
+        const force = dist * 0.015;
         
         p.vx += (dx / dist) * force;
         p.vy += (dy / dist) * force;
       }
       
-      // Center gravity - pull toward center
+      // Center gravity
       const dx = width / 2 - p.x;
       const dy = height / 2 - p.y;
-      p.vx += dx * 0.008;
-      p.vy += dy * 0.008;
+      p.vx += dx * 0.005;
+      p.vy += dy * 0.005;
       
-      // Apply velocity with damping (higher = more stable)
+      // Apply velocity with damping
       p.vx *= 0.85;
       p.vy *= 0.85;
       p.x += p.vx;
       p.y += p.vy;
       
       // Bounds
-      p.x = Math.max(40, Math.min(width - 40, p.x));
-      p.y = Math.max(40, Math.min(height - 40, p.y));
+      p.x = Math.max(p.width / 2 + 10, Math.min(width - p.width / 2 - 10, p.x));
+      p.y = Math.max(p.height / 2 + 10, Math.min(height - p.height / 2 - 10, p.y));
     }
     
     setPositions(pos);
@@ -205,9 +193,9 @@ const GraphView: Component = () => {
       const to = pos.get(edge.to);
       if (!from || !to) continue;
       
-      const fromColor = colors.get(edge.fromTable) || '#4ade80';
+      const fromColor = colors.get(edge.from) || '#4ade80';
       
-      // Calculate edge connection points (from card edges, not centers)
+      // Calculate edge connection points
       const angle = Math.atan2(to.y - from.y, to.x - from.x);
       const fromX = from.x + (from.width / 2) * Math.cos(angle);
       const fromY = from.y + (from.height / 2) * Math.sign(Math.sin(angle)) * Math.min(1, Math.abs(Math.sin(angle) * 2));
@@ -222,7 +210,7 @@ const GraphView: Component = () => {
       ctx.lineTo(toX, toY);
       ctx.stroke();
       
-      // Arrow head pointing to target
+      // Arrow head
       const headLen = 8;
       ctx.beginPath();
       ctx.moveTo(toX, toY);
@@ -232,24 +220,21 @@ const GraphView: Component = () => {
       ctx.fillStyle = fromColor;
       ctx.fill();
       
-      // Edge label (FK column name)
+      // Edge label
       const midX = (fromX + toX) / 2;
       const midY = (fromY + toY) / 2;
-      ctx.fillStyle = '#888';
+      const labelText = `${edge.fromColumn} → ${edge.toColumn}`;
       ctx.font = '9px ui-monospace, monospace';
+      const labelWidth = ctx.measureText(labelText).width + 8;
+      ctx.fillStyle = '#0a0a0a';
+      ctx.fillRect(midX - labelWidth / 2, midY - 8, labelWidth, 16);
+      ctx.fillStyle = '#888';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      
-      // Background for label
-      const labelText = edge.fromColumn;
-      const labelWidth = ctx.measureText(labelText).width + 6;
-      ctx.fillStyle = '#0a0a0a';
-      ctx.fillRect(midX - labelWidth / 2, midY - 7, labelWidth, 14);
-      ctx.fillStyle = '#888';
       ctx.fillText(labelText, midX, midY);
     }
     
-    // Draw node cards
+    // Draw table nodes
     for (const node of data.nodes) {
       const p = pos.get(node.id);
       if (!p) continue;
@@ -260,7 +245,7 @@ const GraphView: Component = () => {
       
       const x = p.x - p.width / 2;
       const y = p.y - p.height / 2;
-      const entries = Object.entries(node.data).slice(0, 4);
+      const columns = node.columns.slice(0, 6);
       
       // Card shadow
       if (isHovered || isDragging) {
@@ -279,33 +264,48 @@ const GraphView: Component = () => {
       
       // Header bar
       ctx.fillStyle = color + '33';
-      ctx.fillRect(x, y, p.width, 18);
+      ctx.fillRect(x, y, p.width, 22);
       
       // Table name in header
       ctx.fillStyle = color;
-      ctx.font = 'bold 9px ui-monospace, monospace';
+      ctx.font = 'bold 10px ui-monospace, monospace';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillText(node.table.toUpperCase(), x + 6, y + 9);
+      ctx.fillText(node.label.toUpperCase(), x + 8, y + 11);
       
-      // Row data
+      // Column list
       ctx.font = '9px ui-monospace, monospace';
-      let rowY = y + 26;
-      for (const [key, value] of entries) {
-        // Key
-        ctx.fillStyle = '#666';
+      let rowY = y + 32;
+      for (const col of columns) {
+        // PK/FK indicator
+        if (col.pk) {
+          ctx.fillStyle = '#facc15';
+          ctx.fillText('🔑', x + 6, rowY);
+        } else if (col.fk) {
+          ctx.fillStyle = '#60a5fa';
+          ctx.fillText('→', x + 8, rowY);
+        }
+        
+        // Column name
+        ctx.fillStyle = col.pk ? '#facc15' : col.fk ? '#60a5fa' : '#e0e0e0';
         ctx.textAlign = 'left';
-        const keyText = key.length > 6 ? key.slice(0, 5) + '…' : key;
-        ctx.fillText(keyText, x + 6, rowY);
+        const colName = col.name.length > 12 ? col.name.slice(0, 11) + '…' : col.name;
+        ctx.fillText(colName, x + 22, rowY);
         
-        // Value
-        ctx.fillStyle = '#e0e0e0';
+        // Column type
+        ctx.fillStyle = '#666';
         ctx.textAlign = 'right';
-        const valStr = String(value ?? '');
-        const valText = valStr.length > 8 ? valStr.slice(0, 7) + '…' : valStr;
-        ctx.fillText(valText, x + p.width - 6, rowY);
+        const typeText = col.type.length > 8 ? col.type.slice(0, 7) + '…' : col.type;
+        ctx.fillText(typeText, x + p.width - 8, rowY);
         
-        rowY += 14;
+        rowY += 16;
+      }
+      
+      // Show "..." if more columns
+      if (node.columns.length > 6) {
+        ctx.fillStyle = '#666';
+        ctx.textAlign = 'center';
+        ctx.fillText(`+${node.columns.length - 6} more`, x + p.width / 2, rowY);
       }
     }
   };
@@ -368,7 +368,7 @@ const GraphView: Component = () => {
     setDraggingNode(null);
   };
   
-  // Start simulation once when component mounts
+  // Start simulation
   let simulationStarted = false;
   createEffect(() => {
     const hasNodes = graphData().nodes.length > 0;
@@ -399,8 +399,8 @@ const GraphView: Component = () => {
       
       {graphData().nodes.length === 0 && (
         <div class="graph-empty">
-          <span>No relationships to display</span>
-          <span class="graph-empty-hint">Tables with foreign keys will appear as a connected graph</span>
+          <span>No tables to display</span>
+          <span class="graph-empty-hint">Tables will appear as nodes with their schema</span>
         </div>
       )}
     </div>
