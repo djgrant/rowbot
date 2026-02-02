@@ -57,6 +57,12 @@ export const [tableViewerPadding, setTableViewerPadding] = createSignal('24px');
 // Input area positioning
 export const [inputAreaClass, setInputAreaClass] = createSignal('centered');
 
+// Input value (shared for welcome screen visibility)
+export const [inputValue, setInputValue] = createSignal('');
+
+// Welcome screen hidden state
+export const [welcomeHidden, setWelcomeHidden] = createSignal(false);
+
 // Mobile state
 export const [mobileTablePanelOpen, setMobileTablePanelOpen] = createSignal(false);
 export const [mobileChatPanelOpen, setMobileChatPanelOpen] = createSignal(false);
@@ -99,6 +105,8 @@ export function startNewConversation() {
   setMobileChatPanelOpen(false);
   setInputAreaClass('centered');
   setViewMode('table');
+  setInputValue('');
+  setWelcomeHidden(false);
 }
 
 export function showSidePanels() {

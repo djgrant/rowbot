@@ -1,10 +1,9 @@
 import { type Component, createSignal, onMount, Show } from 'solid-js';
-import { isLoading, setIsLoading, hasShownPanels, setMobileInputOpen, mobileInputOpen, setRememberedInputState, rememberedInputState, showSidePanels, inputAreaClass, setInputAreaClass } from '../stores/appStore';
+import { isLoading, setIsLoading, hasShownPanels, setMobileInputOpen, mobileInputOpen, setRememberedInputState, rememberedInputState, showSidePanels, inputAreaClass, setInputAreaClass, inputValue, setInputValue, setWelcomeHidden } from '../stores/appStore';
 import { sendMessage } from '../utils/api';
 import { SVG_ICONS } from '../utils/icons';
 
 const InputArea: Component = () => {
-  const [inputValue, setInputValue] = createSignal('');
   const [thinkingDots, setThinkingDots] = createSignal('');
   let textareaRef: HTMLTextAreaElement | undefined;
   let thinkingInterval: number | undefined;
@@ -38,6 +37,7 @@ const InputArea: Component = () => {
     const content = inputValue().trim();
     if (!content) return;
 
+    setWelcomeHidden(true);
     showSidePanels();
     setInputValue('');
     // Reset textarea height immediately for mobile

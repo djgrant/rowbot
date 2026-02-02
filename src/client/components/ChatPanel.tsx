@@ -92,7 +92,6 @@ const ChatPanel: Component = () => {
       }}
     >
       <div class="mobile-panel-heading">
-        <SVG_ICONS.logsIcon />
         Log
       </div>
       <div class="panel-content">

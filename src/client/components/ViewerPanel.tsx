@@ -5,6 +5,7 @@ import InputArea from './InputArea';
 import TableViewer from './TableViewer';
 import GraphView from './GraphView';
 import ViewModeTabs from './ViewModeTabs';
+import WelcomeScreen from './WelcomeScreen';
 
 const ViewerPanel: Component = () => {
   const snapshot = () => snapshots[currentSnapshotId()!];
@@ -17,9 +18,11 @@ const ViewerPanel: Component = () => {
 
   return (
     <div id="viewer-panel" class="panel">
-      <ViewModeTabs show={hasTables()} variant="desktop" />
-      <Show when={viewMode() === 'table'} fallback={<GraphView showTabs={hasTables()} />}>
-        <TableViewer showTabs={hasTables()} />
+      <Show when={hasTables()} fallback={<WelcomeScreen />}>
+        <ViewModeTabs show={true} variant="desktop" />
+        <Show when={viewMode() === 'table'} fallback={<GraphView showTabs={true} />}>
+          <TableViewer showTabs={true} />
+        </Show>
       </Show>
       
       <InputArea />

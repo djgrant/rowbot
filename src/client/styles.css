@@ -182,9 +182,21 @@ body {
   height: 16px;
 }
 
-/* Mobile panel headings - hidden on desktop */
+/* Panel headings - shown on all viewports */
 .mobile-panel-heading {
-  display: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+  background: var(--bg);
+}
+
+.mobile-panel-heading svg {
+  width: 16px;
+  height: 16px;
+  color: var(--text-dim);
 }
 
 .blank-slate-btn {
@@ -722,10 +734,28 @@ body {
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
 }
 
-@media (min-width: 1200px) {
+@media (min-width: 1320px) {
   #input-form {
     max-width: 620px;
     margin: 0 auto;
+  }
+
+  /* Desktop chat panel header with additional padding */
+  #chat-panel .mobile-panel-heading {
+    padding: 30px 20px 27px;
+    font-size: 14px;
+  }
+
+  #chat-panel .mobile-panel-heading svg {
+    width: 16px;
+    height: 16px;
+    display: none;
+    color: var(--text-dim);
+  }
+
+  /* Hide table panel header on desktop (left sidebar is always visible) */
+  #table-panel .mobile-panel-heading {
+    display: none;
   }
 }
 
@@ -808,7 +838,7 @@ body {
 
 #messages {
   padding: 20px;
-  padding-top: 31px;
+  padding-top: 7px;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -998,14 +1028,14 @@ body {
 }
 
 /* Hide right sidebar on smaller screens */
-@media (max-width: 1199px) {
+@media (max-width: 1319px) {
   #chat-panel {
     display: none;
   }
 }
 
 /* Mid viewport styles - show nav buttons */
-@media (min-width: 769px) and (max-width: 1199px) {
+@media (min-width: 769px) and (max-width: 1319px) {
   .mobile-nav-buttons {
     display: flex;
   }
@@ -1033,6 +1063,16 @@ body {
     right: 24px;
   }
 
+  /* Hide SVG icons in mobile panel heading on mid-viewport */
+  .mobile-panel-heading svg {
+    display: none;
+  }
+
+  /* Hide table panel header on mid-viewport */
+  #table-panel .mobile-panel-heading {
+    display: none;
+  }
+
   /* Increase top padding in content area */
   #table-viewer {
     padding-top: 80px;
@@ -1048,18 +1088,11 @@ body {
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 19px 20px 16px;
-    font-size: 13px;
+    padding: 30px 20px 27px;
+    font-size: 14px;
     font-weight: 500;
     color: var(--text);
-    border-bottom: 1px solid var(--border);
     background: var(--bg);
-  }
-
-  #chat-panel .mobile-panel-heading svg {
-    width: 16px;
-    height: 16px;
-    color: var(--text-dim);
   }
 
   /* Chat panel - slide in from right on mid viewport */
@@ -1091,6 +1124,10 @@ body {
   #input-area.centered #input-form {
     max-width: 620px;
     margin: 0 auto;
+  }
+
+  #input-area.centered #input-form textarea {
+    min-height: 48px;
   }
 
   #input-area.bottom {
@@ -1281,12 +1318,6 @@ body {
     color: var(--text);
     border-bottom: 1px solid var(--border);
     background: var(--bg);
-  }
-
-  .mobile-panel-heading svg {
-    width: 16px;
-    height: 16px;
-    color: var(--text-dim);
   }
 
   /* Remove top padding from table-list on mobile */
@@ -1594,6 +1625,111 @@ tr.ref-highlight {
   color: var(--text-dim);
   font-size: 11px;
   text-align: center;
+}
+
+/* Welcome Screen */
+.welcome-screen {
+  position: absolute;
+  left: 50%;
+  bottom: calc(50% + 140px);
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 32px;
+  opacity: 1;
+  transition: opacity 0.2s ease;
+  z-index: 5;
+}
+
+.welcome-screen.hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.welcome-heading {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 28px;
+  font-weight: 600;
+  color: var(--text);
+  text-align: center;
+  letter-spacing: -0.5px;
+}
+
+.welcome-prompts {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+}
+
+.welcome-prompt-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 16px 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 0.2s, border-color 0.2s, transform 0.15s;
+  width: 180px;
+  text-align: center;
+}
+
+.welcome-prompt-card:hover {
+  background: var(--surface2);
+  border-color: var(--accent);
+  transform: translateY(-2px);
+}
+
+.welcome-prompt-card:active {
+  transform: translateY(0);
+}
+
+.welcome-prompt-emoji {
+  font-size: 18px;
+  line-height: 1;
+}
+
+.welcome-prompt-text {
+  color: var(--text-dim);
+}
+
+.welcome-prompt-card:hover .welcome-prompt-text {
+  color: var(--text);
+}
+
+@media (max-width: 768px) {
+  .welcome-screen {
+    bottom: auto;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    padding: 0 24px;
+    width: 100%;
+  }
+
+  .welcome-heading {
+    font-size: 22px;
+  }
+
+  .welcome-prompts {
+    flex-direction: column;
+    width: 100%;
+    max-width: 280px;
+  }
+
+  .welcome-prompt-card {
+    flex-direction: row;
+    gap: 10px;
+    width: 100%;
+    padding: 12px 16px;
+    text-align: left;
+  }
 }
 
 /* Graph View */
