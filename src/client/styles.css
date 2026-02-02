@@ -712,9 +712,7 @@ body {
   margin-bottom: 40px;
 }
 
-#input-area.bottom #input-quote {
-  display: none;
-}
+/* Quote is only rendered when input is centered (controlled by SolidJS Show component) */
 
 #input-area.bottom {
   top: auto;
@@ -1270,10 +1268,6 @@ body {
     font-size: 16px;
   }
 
-  #input-area.mobile-input-modal #input-quote {
-    display: none;
-  }
-
   /* Adjust logo for mobile */
   .logo {
     top: 14px;
@@ -1369,13 +1363,14 @@ body {
     transform: translateX(-50%);
   }
 
-  #input-area.centered #input-quote {
+  body:has(#input-area.centered) #input-quote {
     position: fixed;
-    top: 50%;
+    top: calc(50% - 80px);
     left: 50%;
     transform: translate(-50%, -50%);
     width: 100%;
     padding: 0 20px;
+    z-index: 11;
   }
 
   #input-quote {
