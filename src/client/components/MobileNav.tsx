@@ -58,7 +58,7 @@ const MobileNav: Component = () => {
       <button
         class="mobile-nav-btn"
         id="logs-nav-btn"
-        title="Log"
+        title="Snapshots"
         classList={{ active: mobileChatPanelOpen() }}
         onClick={toggleLogsPanel}
       >

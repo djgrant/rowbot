@@ -186,6 +186,13 @@ export function findRowByValue(
 ): Record<string, any> | null {
   const tableData = snapshot[tableName];
   if (!tableData?.rows) return null;
-  
-  return tableData.rows.find(row => row[columnName] === value) ?? null;
+
+  const targetValue = value == null ? '' : String(value);
+  return (
+    tableData.rows.find((row) => {
+      const rowValue = row[columnName];
+      if (rowValue == null && value == null) return true;
+      return String(rowValue ?? '') === targetValue;
+    }) ?? null
+  );
 }

@@ -9,7 +9,7 @@ interface ExamplePrompt {
 
 const examplePrompts: ExamplePrompt[] = [
   { emoji: '🦸', text: 'the mcu' },
-  { emoji: '🔐', text: 'role-based access control' },
+  { emoji: '🔐', text: 'access control' },
   { emoji: '🧬', text: 'the tree of life' },
 ];
 

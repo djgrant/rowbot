@@ -92,7 +92,7 @@ const ChatPanel: Component = () => {
       }}
     >
       <div class="mobile-panel-heading">
-        Log
+        Snapshots
       </div>
       <div class="panel-content">
         <div id="messages" ref={messagesContainerRef}>

@@ -17,7 +17,11 @@ const ViewerPanel: Component = () => {
   });
 
   return (
-    <div id="viewer-panel" class="panel">
+    <div
+      id="viewer-panel"
+      class="panel"
+      classList={{ 'viewer-empty': !hasTables() }}
+    >
       <Show when={hasTables()} fallback={<WelcomeScreen />}>
         <ViewModeTabs show={true} variant="desktop" />
         <Show when={viewMode() === 'table'} fallback={<GraphView showTabs={true} />}>

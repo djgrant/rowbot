@@ -59,6 +59,8 @@ DATA HYGIENE:
 - Keep the database focused on the current topic
 - Reset aggressively - a clean database is better than a cluttered one
 - NEVER DROP or DELETE from PINNED tables - the user has explicitly marked these to keep
+- Aim for 3-5 tables/graphs as a good number for a response
+- Ensure every table you create has at least one row of content
 
 RULES:
 1. ONLY output valid SQL statements - no explanations, no markdown, no comments
