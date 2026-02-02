@@ -6,6 +6,7 @@ import TableViewer from './TableViewer';
 import GraphView from './GraphView';
 import ViewModeTabs from './ViewModeTabs';
 import WelcomeScreen from './WelcomeScreen';
+import CenteredContainer from './CenteredContainer';
 
 const ViewerPanel: Component = () => {
   const snapshot = () => snapshots[currentSnapshotId()!];
@@ -22,7 +23,19 @@ const ViewerPanel: Component = () => {
       class="panel"
       classList={{ 'viewer-empty': !hasTables() }}
     >
-      <Show when={hasTables()} fallback={<WelcomeScreen />}>
+      <Show
+        when={hasTables()}
+        fallback={
+          <CenteredContainer
+            outerClassName="viewer-empty-center"
+            className="viewer-empty-content"
+            minHeightClass="min-h-screen"
+            offsetRatio={0.1}
+          >
+            <WelcomeScreen />
+          </CenteredContainer>
+        }
+      >
         <ViewModeTabs show={true} variant="desktop" />
         <Show when={viewMode() === 'table'} fallback={<GraphView showTabs={true} />}>
           <TableViewer showTabs={true} />

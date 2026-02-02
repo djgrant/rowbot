@@ -735,6 +735,15 @@ body {
 }
 
 @media (min-width: 1320px) {
+  /* Keep center panel width stable when side panels slide in */
+  #table-panel.hidden-initially {
+    margin-left: 0;
+  }
+
+  #chat-panel.hidden-initially {
+    margin-right: 0;
+  }
+
   #input-form {
     max-width: 620px;
     margin: 0 auto;
@@ -756,6 +765,27 @@ body {
   /* Hide table panel header on desktop (left sidebar is always visible) */
   #table-panel .mobile-panel-heading {
     display: none;
+  }
+
+  #input-area.centered {
+    top: auto;
+    left: 24px;
+    right: 24px;
+    bottom: 48px;
+    width: auto;
+    max-width: none;
+    transform: none;
+    padding: 0;
+  }
+
+  #input-area.bottom {
+    left: 24px;
+    right: 24px;
+    bottom: 48px;
+    width: auto;
+    max-width: none;
+    transform: none;
+    padding: 0;
   }
 }
 
@@ -1117,8 +1147,14 @@ body {
 
   /* Input area constraints for mid viewport */
   #input-area.centered {
-    max-width: 620px;
-    padding: 0 24px;
+    top: auto;
+    left: 24px;
+    right: 24px;
+    bottom: 48px;
+    width: auto;
+    max-width: none;
+    transform: none;
+    padding: 0;
   }
 
   #input-area.centered #input-form {
@@ -1133,7 +1169,7 @@ body {
   #input-area.bottom {
     left: 24px;
     right: 24px;
-    bottom: 24px;
+    bottom: 48px;
     width: auto;
     max-width: none;
     transform: none;
@@ -1141,8 +1177,8 @@ body {
   }
 
   #input-area.bottom #input-form {
-    max-width: none;
-    margin: 0;
+    max-width: 620px;
+    margin: 0 auto;
   }
 }
 
@@ -1657,43 +1693,8 @@ tr.ref-highlight {
 }
 
 @media (min-width: 769px) {
-  #viewer-panel.viewer-empty:has(#input-area.centered) {
-    display: grid;
-    grid-template-rows: 1fr auto 1fr;
-    align-items: center;
-    justify-items: center;
+  #viewer-panel.viewer-empty {
     padding: 0 24px;
-    --welcome-gap: 32px;
-  }
-
-  #viewer-panel.viewer-empty:has(#input-area.centered) .welcome-screen {
-    position: static;
-    transform: none;
-    width: 100%;
-    max-width: 900px;
-    gap: var(--welcome-gap);
-    grid-row: 1;
-    align-self: end;
-    margin-bottom: var(--welcome-gap);
-  }
-
-  #viewer-panel.viewer-empty:has(#input-area.centered) .welcome-prompts {
-    flex-wrap: wrap;
-  }
-
-  #viewer-panel.viewer-empty:has(#input-area.centered) #input-area.centered {
-    position: static;
-    transform: none;
-    width: 100%;
-    max-width: 900px;
-    padding: 0;
-    grid-row: 2;
-    align-self: center;
-    justify-self: center;
-  }
-
-  #viewer-panel.viewer-empty:has(#input-area.centered) #input-form {
-    margin: 0 auto;
   }
 }
 
@@ -1752,6 +1753,64 @@ tr.ref-highlight {
 
 .welcome-prompt-card:hover .welcome-prompt-text {
   color: var(--text);
+}
+
+/* Centered Container */
+.centered-container {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.centered-container-content {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.centered-container-spacer {
+  display: none;
+}
+
+@media (min-width: 769px) {
+  .centered-container-spacer {
+    display: block;
+  }
+}
+
+/* Empty-state centering layout */
+.viewer-empty-center {
+  position: relative;
+}
+
+.viewer-empty-center .welcome-screen {
+  position: static;
+  transform: none;
+  width: 100%;
+  max-width: 620px;
+  gap: 32px;
+}
+
+.viewer-empty-center .welcome-prompts {
+  flex-wrap: wrap;
+}
+
+.viewer-empty-center #input-area.centered {
+  position: absolute;
+  left: 24px;
+  right: 24px;
+  top: auto;
+  bottom: 48px;
+  width: auto;
+  max-width: none;
+  transform: none;
+  padding: 0;
+}
+
+.viewer-empty-center #input-area.centered #input-form {
+  max-width: 620px;
+  margin: 0 auto;
 }
 
 @media (max-width: 768px) {
