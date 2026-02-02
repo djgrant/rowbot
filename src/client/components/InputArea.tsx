@@ -118,7 +118,7 @@ const InputArea: Component = () => {
         }}
       >
         <Show when={inputAreaClass() === 'centered'}>
-          <div id="input-quote">the language you speak determines how you think</div>
+          <div id="input-quote">What would you like to conceptualise?</div>
         </Show>
         <form id="input-form" onSubmit={handleSubmit}>
           <Show when={!turnstileDisabled}>
