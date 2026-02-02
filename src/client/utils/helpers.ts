@@ -131,13 +131,12 @@ export function buildGraphData(
   const edges: GraphEdge[] = [];
   const nodeMap = new Map<string, string>(); // "table:pkValue" -> nodeId
 
-  // Identify join tables (all non-PK columns are foreign keys)
-  const isJoinTable = (tableData: { schema: any[]; foreignKeys?: { from: string }[] }) => {
-    if (!tableData.foreignKeys?.length) return false;
-    const fkColumns = new Set(tableData.foreignKeys.map(fk => fk.from));
-    const nonPkColumns = tableData.schema.filter((c: any) => c.pk === 0).map((c: any) => c.name);
-    // It's a join table if every column is either a FK or a PK
-    return nonPkColumns.every(col => fkColumns.has(col));
+  // Identify join/junction tables (tables with 2+ FKs that exist to connect other tables)
+  const isJoinTable = (tableData: { schema: any[]; foreignKeys?: { from: string; table: string }[] }) => {
+    if (!tableData.foreignKeys || tableData.foreignKeys.length < 2) return false;
+    // Check if FKs point to at least 2 different tables
+    const targetTables = new Set(tableData.foreignKeys.map(fk => fk.table));
+    return targetTables.size >= 2;
   };
 
   // First pass: create nodes for each row (deduplicated by nodeId)
