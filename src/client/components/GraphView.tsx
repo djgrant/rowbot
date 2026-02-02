@@ -198,17 +198,6 @@ const GraphView: Component = () => {
     const data = graphData();
     const pos = positions();
     const colors = tableColors();
-    const centerX = width / 2;
-    const centerY = height / 2;
-    
-    // Draw subtle center anchor
-    ctx.beginPath();
-    ctx.arc(centerX, centerY, 6, 0, 2 * Math.PI);
-    ctx.fillStyle = '#1a1a1a';
-    ctx.fill();
-    ctx.strokeStyle = '#2a2a2a';
-    ctx.lineWidth = 1;
-    ctx.stroke();
     
     // Draw edges with labels
     for (const edge of data.edges) {

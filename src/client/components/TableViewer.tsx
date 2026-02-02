@@ -20,7 +20,7 @@ import {
   hoveredRef,
 } from '../stores/appStore';
 import { dropTable, dropTables } from '../utils/api';
-import { escapeHtml, isChartTable, getChartColor, getForeignKeyInfo } from '../utils/helpers';
+import { escapeHtml, isChartTable, getChartColor, getForeignKeyInfo, getTableColor } from '../utils/helpers';
 import { SVG_ICONS } from '../utils/icons';
 import RefChip from './RefChip';
 
@@ -31,6 +31,7 @@ const [localHoveredWrapper, setLocalHoveredWrapper] = createSignal<string | null
 
 const TableViewer: Component = () => {
   const snapshot = () => snapshots[currentSnapshotId()!];
+  const tableNames = () => snapshot() ? Object.keys(snapshot()!.tables) : [];
   const tablesToRender = () => {
     const snap = snapshot();
     if (!snap) return [];
@@ -299,9 +300,12 @@ const TableViewer: Component = () => {
                   });
                 };
 
+                const tableColor = () => getTableColor(tableNames(), tableName);
+                
                 return (
                   <div
                     class="table-wrapper"
+                    style={{ '--table-color': tableColor() }}
                     onMouseEnter={() => setLocalHoveredWrapper(tableName)}
                     onMouseLeave={() => setLocalHoveredWrapper(null)}
                   >
@@ -404,12 +408,14 @@ const TableViewer: Component = () => {
                                     const fkInfo = snap ? getForeignKeyInfo(tableName, col, snap.tables) : null;
                                     
                                     if (fkInfo && value != null) {
+                                      const targetColor = getTableColor(tableNames(), fkInfo.table);
                                       return (
                                         <td>
                                           <RefChip 
                                             value={String(value)} 
                                             targetTable={fkInfo.table} 
-                                            targetColumn={fkInfo.column} 
+                                            targetColumn={fkInfo.column}
+                                            color={targetColor}
                                           />
                                         </td>
                                       );

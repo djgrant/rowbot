@@ -7,6 +7,7 @@ interface RefChipProps {
   value: string;
   targetTable: string;
   targetColumn: string;
+  color?: string;
 }
 
 const RefChip: Component<RefChipProps> = (props) => {
@@ -36,6 +37,7 @@ const RefChip: Component<RefChipProps> = (props) => {
     <>
       <button 
         class="ref-chip" 
+        style={{ '--chip-color': props.color || '#4ade80' }}
         onClick={handleClick} 
         onMouseEnter={() => setHoveredRef({ table: props.targetTable, column: props.targetColumn, value: props.value })}
         onMouseLeave={() => setHoveredRef(null)}
