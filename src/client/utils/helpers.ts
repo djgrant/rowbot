@@ -131,9 +131,20 @@ export function buildGraphData(
   const edges: GraphEdge[] = [];
   const nodeMap = new Map<string, string>(); // "table:pkValue" -> nodeId
 
+  // Identify join tables (all non-PK columns are foreign keys)
+  const isJoinTable = (tableData: { schema: any[]; foreignKeys?: { from: string }[] }) => {
+    if (!tableData.foreignKeys?.length) return false;
+    const fkColumns = new Set(tableData.foreignKeys.map(fk => fk.from));
+    const nonPkColumns = tableData.schema.filter((c: any) => c.pk === 0).map((c: any) => c.name);
+    // It's a join table if every column is either a FK or a PK
+    return nonPkColumns.every(col => fkColumns.has(col));
+  };
+
   // First pass: create nodes for each row (deduplicated by nodeId)
+  // Skip join tables - they only create edges, not nodes
   for (const [tableName, tableData] of Object.entries(snapshot)) {
     if (!tableData.rows?.length) continue;
+    if (isJoinTable(tableData)) continue; // Skip join tables
     
     // Find primary key column(s) - could be composite
     const pkColumns = tableData.schema
@@ -181,45 +192,84 @@ export function buildGraphData(
   for (const [tableName, tableData] of Object.entries(snapshot)) {
     if (!tableData.foreignKeys?.length || !tableData.rows?.length) continue;
     
-    // Same PK logic as first pass
-    const pkColumns = tableData.schema
-      .filter((c: any) => c.pk >= 1)
-      .sort((a: any, b: any) => a.pk - b.pk)
-      .map((c: any) => c.name);
-    let keyColumns: string[];
-    if (pkColumns.length > 0) {
-      keyColumns = pkColumns;
-    } else if (tableData.schema.find((c: any) => c.name === 'id')) {
-      keyColumns = ['id'];
-    } else if (tableData.schema.find((c: any) => c.name === 'name')) {
-      keyColumns = ['name'];
-    } else {
-      keyColumns = tableData.schema.map((c: any) => c.name);
-    }
+    const joinTable = isJoinTable(tableData);
     
-    for (const fk of tableData.foreignKeys) {
+    if (joinTable && tableData.foreignKeys.length >= 2) {
+      // For join tables, create edges between the referenced entities
       for (const row of tableData.rows) {
-        const fromValue = row[fk.from];
-        if (fromValue == null) continue;
+        // Get all FK values for this row
+        const fkValues = tableData.foreignKeys.map(fk => ({
+          table: fk.table,
+          column: fk.to,
+          value: row[fk.from],
+          fromColumn: fk.from,
+        })).filter(v => v.value != null);
         
-        const fromPkValue = keyColumns.map(col => row[col]).join('|');
-        const fromNodeId = `${tableName}:${fromPkValue}`;
-        const toNodeId = `${fk.table}:${fromValue}`;
-        const edgeKey = `${fromNodeId}->${toNodeId}`;
-        
-        // Skip duplicate edges
-        if (edgeSet.has(edgeKey)) continue;
-        
-        if (nodeMap.has(fromNodeId) && nodeMap.has(toNodeId)) {
-          edgeSet.add(edgeKey);
-          edges.push({
-            from: fromNodeId,
-            to: toNodeId,
-            fromTable: tableName,
-            toTable: fk.table,
-            fromColumn: fk.from,
-            toColumn: fk.to,
-          });
+        // Create edges between all pairs of referenced entities
+        for (let i = 0; i < fkValues.length; i++) {
+          for (let j = i + 1; j < fkValues.length; j++) {
+            const from = fkValues[i];
+            const to = fkValues[j];
+            const fromNodeId = `${from.table}:${from.value}`;
+            const toNodeId = `${to.table}:${to.value}`;
+            const edgeKey = `${fromNodeId}<->${toNodeId}`;
+            
+            if (edgeSet.has(edgeKey)) continue;
+            if (nodeMap.has(fromNodeId) && nodeMap.has(toNodeId)) {
+              edgeSet.add(edgeKey);
+              edges.push({
+                from: fromNodeId,
+                to: toNodeId,
+                fromTable: from.table,
+                toTable: to.table,
+                fromColumn: from.fromColumn,
+                toColumn: to.fromColumn,
+              });
+            }
+          }
+        }
+      }
+    } else {
+      // Regular table - create edges from this table's rows to referenced tables
+      const pkColumns = tableData.schema
+        .filter((c: any) => c.pk >= 1)
+        .sort((a: any, b: any) => a.pk - b.pk)
+        .map((c: any) => c.name);
+      let keyColumns: string[];
+      if (pkColumns.length > 0) {
+        keyColumns = pkColumns;
+      } else if (tableData.schema.find((c: any) => c.name === 'id')) {
+        keyColumns = ['id'];
+      } else if (tableData.schema.find((c: any) => c.name === 'name')) {
+        keyColumns = ['name'];
+      } else {
+        keyColumns = tableData.schema.map((c: any) => c.name);
+      }
+      
+      for (const fk of tableData.foreignKeys) {
+        for (const row of tableData.rows) {
+          const fromValue = row[fk.from];
+          if (fromValue == null) continue;
+          
+          const fromPkValue = keyColumns.map(col => row[col]).join('|');
+          const fromNodeId = `${tableName}:${fromPkValue}`;
+          const toNodeId = `${fk.table}:${fromValue}`;
+          const edgeKey = `${fromNodeId}->${toNodeId}`;
+          
+          // Skip duplicate edges
+          if (edgeSet.has(edgeKey)) continue;
+          
+          if (nodeMap.has(fromNodeId) && nodeMap.has(toNodeId)) {
+            edgeSet.add(edgeKey);
+            edges.push({
+              from: fromNodeId,
+              to: toNodeId,
+              fromTable: tableName,
+              toTable: fk.table,
+              fromColumn: fk.from,
+              toColumn: fk.to,
+            });
+          }
         }
       }
     }

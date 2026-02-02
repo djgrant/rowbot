@@ -414,7 +414,7 @@ body {
   overflow-x: hidden;
   overscroll-behavior: contain;
   padding: 24px;
-  padding-top: 70px;
+  padding-top: 80px;
   padding-bottom: 172px;
   position: relative;
 }
@@ -695,7 +695,6 @@ body {
   font-family:
     "Gill Sans", "Gill Sans MT", Calibri, "Trebuchet MS", sans-serif;
   margin-bottom: 40px;
-  opacity: 0.2;
 }
 
 #input-area.bottom #input-quote {
@@ -1413,7 +1412,7 @@ body {
 /* View Mode Tabs */
 .view-mode-tabs {
   position: fixed;
-  top: 20px;
+  top: 35px;
   left: 50%;
   transform: translateX(-50%);
   display: flex;
@@ -1558,7 +1557,7 @@ tr.ref-highlight {
   position: relative;
   overflow: hidden;
   background: var(--bg);
-  margin-top: 70px;
+  margin-top: 80px;
 }
 
 .graph-canvas {
