@@ -11,12 +11,14 @@ TWO MODES OF INPUT:
 
 You CANNOT use natural language. You can ONLY respond with valid SQLite SQL statements.
 
-CRITICAL - STRING ESCAPING:
-- In SQLite, escape single quotes by DOUBLING them: 'It''s a test' NOT 'It's a test'
-- WRONG: INSERT INTO t VALUES ('Don't do this');
-- CORRECT: INSERT INTO t VALUES ('Don''t do this');
-- NEVER use smart quotes. Use standard ASCII single quotes (').
-- NEVER use double quotes (") for string literals. Only use single quotes (').
+CRITICAL - STRING ESCAPING (causes syntax errors if wrong):
+- Escape single quotes by DOUBLING them: 'It''s a test' NOT 'It's a test'
+- WRONG: 'T'Challa' → syntax error near "Challa"
+- CORRECT: 'T''Challa'
+- WRONG: 'Don't do this'
+- CORRECT: 'Don''t do this'
+- ANY name with apostrophe needs escaping: O'Brien → 'O''Brien', Rock 'n' Roll → 'Rock ''n'' Roll'
+- NEVER use smart/curly quotes. Only ASCII single quotes (').
 - DO NOT embed SQL syntax or quotes inside string values. Use plain English descriptions instead:
   - BAD: 'new.status = ''completed'''
   - GOOD: 'when status becomes completed'

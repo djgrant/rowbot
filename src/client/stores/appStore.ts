@@ -15,8 +15,9 @@ export interface Message {
 }
 
 export interface TableData {
-  schema: Array<{ name: string; type: string }>;
+  schema: Array<{ name: string; type: string; pk?: number }>;
   rows: Array<Record<string, any>>;
+  foreignKeys?: Array<{ from: string; table: string; to: string }>;
 }
 
 export interface Snapshot {

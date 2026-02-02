@@ -19,9 +19,20 @@ export function splitSqlStatements(sql: string): string[] {
         continue;
       }
     } else if (quote === "single" && char === "'") {
-      quote = nextChar === "'" ? (i++, "single") : "none";
+      if (nextChar === "'") {
+        // Escaped quote - add both quotes and skip the next one
+        current += char;
+        i++;
+      } else {
+        quote = "none";
+      }
     } else if (quote === "double" && char === '"') {
-      quote = nextChar === '"' ? (i++, "double") : "none";
+      if (nextChar === '"') {
+        current += char;
+        i++;
+      } else {
+        quote = "none";
+      }
     }
 
     current += char;

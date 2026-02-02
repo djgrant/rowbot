@@ -135,17 +135,25 @@ export function buildGraphData(
   for (const [tableName, tableData] of Object.entries(snapshot)) {
     if (!tableData.rows?.length) continue;
     
-    // Find primary key column (first column or 'id' or 'name')
-    const pkColumn = tableData.schema.find((c: any) => c.pk === 1)?.name 
-      || tableData.schema.find((c: any) => c.name === 'id')?.name
-      || tableData.schema.find((c: any) => c.name === 'name')?.name
-      || tableData.schema[0]?.name;
+    // Find primary key column(s) - could be composite
+    const pkColumns = tableData.schema
+      .filter((c: any) => c.pk >= 1)
+      .sort((a: any, b: any) => a.pk - b.pk)
+      .map((c: any) => c.name);
+    
+    // Fallback: 'id', 'name', or first column
+    const keyColumns = pkColumns.length > 0 
+      ? pkColumns
+      : [tableData.schema.find((c: any) => c.name === 'id')?.name
+         || tableData.schema.find((c: any) => c.name === 'name')?.name
+         || tableData.schema[0]?.name];
     
     for (let rowIndex = 0; rowIndex < tableData.rows.length; rowIndex++) {
       const row = tableData.rows[rowIndex];
-      const pkValue = row[pkColumn];
-      // Skip rows with null/undefined PK - they can't be referenced by FK
-      if (pkValue == null) continue;
+      // Build composite key from all PK columns
+      const pkValue = keyColumns.map(col => row[col]).join('|');
+      // Skip rows with null/undefined in any PK column
+      if (keyColumns.some(col => row[col] == null)) continue;
       
       const nodeId = `${tableName}:${pkValue}`;
       
@@ -167,17 +175,24 @@ export function buildGraphData(
   for (const [tableName, tableData] of Object.entries(snapshot)) {
     if (!tableData.foreignKeys?.length || !tableData.rows?.length) continue;
     
-    const pkColumn = tableData.schema.find((c: any) => c.pk === 1)?.name 
-      || tableData.schema.find((c: any) => c.name === 'id')?.name
-      || tableData.schema.find((c: any) => c.name === 'name')?.name
-      || tableData.schema[0]?.name;
+    // Same PK logic as first pass
+    const pkColumns = tableData.schema
+      .filter((c: any) => c.pk >= 1)
+      .sort((a: any, b: any) => a.pk - b.pk)
+      .map((c: any) => c.name);
+    const keyColumns = pkColumns.length > 0 
+      ? pkColumns
+      : [tableData.schema.find((c: any) => c.name === 'id')?.name
+         || tableData.schema.find((c: any) => c.name === 'name')?.name
+         || tableData.schema[0]?.name];
     
     for (const fk of tableData.foreignKeys) {
       for (const row of tableData.rows) {
         const fromValue = row[fk.from];
         if (fromValue == null) continue;
         
-        const fromNodeId = `${tableName}:${row[pkColumn]}`;
+        const fromPkValue = keyColumns.map(col => row[col]).join('|');
+        const fromNodeId = `${tableName}:${fromPkValue}`;
         const toNodeId = `${fk.table}:${fromValue}`;
         const edgeKey = `${fromNodeId}->${toNodeId}`;
         

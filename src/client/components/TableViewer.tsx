@@ -396,7 +396,7 @@ const TableViewer: Component = () => {
                               const isHighlighted = () => {
                                 const ref = hoveredRef();
                                 if (!ref || ref.table !== tableName) return false;
-                                return row[ref.column] === ref.value;
+                                return String(row[ref.column]) === ref.value;
                               };
                               
                               return (
