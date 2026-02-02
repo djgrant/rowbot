@@ -1,4 +1,4 @@
-import { type Component, createEffect, onCleanup, createSignal, For } from 'solid-js';
+import { type Component, createEffect, onCleanup, createSignal, createMemo, untrack } from 'solid-js';
 import { snapshots, currentSnapshotId, visibleTables } from '../stores/appStore';
 import { buildGraphData, type GraphNode, type GraphEdge } from '../utils/helpers';
 
@@ -22,7 +22,8 @@ const GraphView: Component = () => {
   
   const snapshot = () => snapshots[currentSnapshotId()!];
   
-  const graphData = () => {
+  // Memoize graph data to avoid rebuilding on every access
+  const graphData = createMemo(() => {
     const snap = snapshot();
     if (!snap) return { nodes: [], edges: [], connectedNodes: new Set<string>() };
     
@@ -42,10 +43,10 @@ const GraphView: Component = () => {
     }
     
     return { ...data, connectedNodes };
-  };
+  });
   
-  // Color palette for different tables
-  const tableColors = () => {
+  // Memoize color palette
+  const tableColors = createMemo(() => {
     const tables = new Set(graphData().nodes.map(n => n.table));
     const colors = ['#4ade80', '#60a5fa', '#fb923c', '#f472b6', '#a78bfa', '#facc15'];
     const colorMap = new Map<string, string>();
@@ -55,7 +56,7 @@ const GraphView: Component = () => {
       i++;
     }
     return colorMap;
-  };
+  });
   
   // Initialize positions when graph data changes
   createEffect(() => {
@@ -68,7 +69,8 @@ const GraphView: Component = () => {
     const centerY = height / 2;
     
     const newPositions = new Map<string, NodePosition>();
-    const existingPositions = positions();
+    // Use untrack to avoid infinite loop (we read positions but also set it)
+    const existingPositions = untrack(() => positions());
     
     data.nodes.forEach((node, i) => {
       // Calculate card dimensions based on content

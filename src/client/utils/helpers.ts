@@ -141,18 +141,22 @@ export function buildGraphData(
       || tableData.schema.find((c: any) => c.name === 'name')?.name
       || tableData.schema[0]?.name;
     
-    for (const row of tableData.rows) {
+    for (let rowIndex = 0; rowIndex < tableData.rows.length; rowIndex++) {
+      const row = tableData.rows[rowIndex];
       const pkValue = row[pkColumn];
+      // Skip rows with null/undefined PK - they can't be referenced by FK
+      if (pkValue == null) continue;
+      
       const nodeId = `${tableName}:${pkValue}`;
       
-      // Skip if we already have this node
+      // Skip if we already have this node (same table + pk value)
       if (nodeMap.has(nodeId)) continue;
       
       nodeMap.set(nodeId, nodeId);
       nodes.push({
         id: nodeId,
         table: tableName,
-        label: String(pkValue ?? tableName),
+        label: String(pkValue),
         data: row,
       });
     }
