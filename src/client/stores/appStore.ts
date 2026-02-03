@@ -107,6 +107,13 @@ export function startNewConversation() {
   setViewMode('table');
   setInputValue('');
   setWelcomeHidden(false);
+
+  if (typeof window !== 'undefined') {
+    requestAnimationFrame(() => {
+      const input = document.getElementById('user-input') as HTMLTextAreaElement | null;
+      input?.focus();
+    });
+  }
 }
 
 export function showSidePanels() {

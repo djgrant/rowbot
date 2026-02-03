@@ -11,6 +11,7 @@
     "build": "vite build",
     "start": "bun run src/index.ts",
     "typecheck": "tsc --noEmit",
+    "predeploy": "npm run build",
     "deploy": "wrangler deploy",
     "cf:dev": "wrangler dev"
   },
