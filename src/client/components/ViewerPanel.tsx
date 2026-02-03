@@ -30,7 +30,7 @@ const ViewerPanel: Component = () => {
             outerClassName="viewer-empty-center"
             className="viewer-empty-content"
             minHeightClass="min-h-screen"
-            offsetRatio={0.1}
+            offsetRatio={0.05}
           >
             <WelcomeScreen />
           </CenteredContainer>

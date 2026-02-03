@@ -734,6 +734,7 @@ body {
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
 }
 
+
 @media (min-width: 1320px) {
   /* Keep center panel width stable when side panels slide in */
   #table-panel.hidden-initially {
@@ -885,6 +886,8 @@ body {
   background: var(--surface2);
   align-self: flex-end;
   max-width: 90%;
+  display: flex;
+  flex-direction: column;
   font-family:
     -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
@@ -895,10 +898,15 @@ body {
   -webkit-box-orient: vertical;
   overflow: hidden;
   white-space: pre-wrap;
+  width: 100%;
 }
 
 .message.user .user-text.expanded {
-  -webkit-line-clamp: unset;
+  -webkit-line-clamp: initial;
+  -webkit-box-orient: initial;
+  overflow: visible;
+  display: block;
+  max-height: none;
 }
 
 .message.assistant {
@@ -975,6 +983,7 @@ body {
   max-height: none;
   max-width: 600px;
   word-break: break-word;
+  margin-bottom: 6px;
 }
 
 .expand-btn {
@@ -989,10 +998,21 @@ body {
   transition: all 0.2s;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 4px;
   text-transform: uppercase;
   letter-spacing: 0.05em;
   font-weight: 500;
+}
+
+.expand-btn.expand-user {
+  align-self: flex-start;
+  margin-top: 6px;
+  padding: 4px;
+}
+
+.expand-btn svg {
+  display: block;
 }
 
 .expand-btn:hover {
@@ -1503,14 +1523,16 @@ body {
 .view-mode-tabs {
   display: flex;
   gap: 4px;
-  background: var(--surface);
-  border: 1px solid var(--border);
+  background: rgba(20, 20, 20, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 8px;
   padding: 4px;
   width: fit-content;
   max-width: 100%;
   z-index: 50;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
 }
 
 .view-mode-tabs.desktop {
@@ -1735,11 +1757,11 @@ tr.ref-highlight {
 .welcome-prompt-card:hover {
   background: var(--surface2);
   border-color: var(--accent);
-  transform: translateY(-2px);
+  transform: none;
 }
 
 .welcome-prompt-card:active {
-  transform: translateY(0);
+  transform: none;
 }
 
 .welcome-prompt-emoji {

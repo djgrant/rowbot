@@ -108,13 +108,13 @@ const ChatPanel: Component = () => {
                 const lineCount = message().content.split('\n').length;
                 const charCount = message().content.length;
                 const needsExpand = lineCount > 5 || charCount > 300;
-                const isExpanded = expandedUser().has(idx());
+                const isExpanded = () => expandedUser().has(idx());
 
                 return (
                   <div class="message user" classList={{ 'greyed-out': isGreyedOut }}>
                     <div
                       class="user-text"
-                      classList={{ expanded: isExpanded }}
+                      classList={{ expanded: isExpanded() }}
                       data-msg-idx={idx()}
                       innerHTML={escapeHtml(message().content)}
                     />
@@ -125,7 +125,7 @@ const ChatPanel: Component = () => {
                         title="Expand"
                         onClick={() => toggleUserExpand(idx())}
                       >
-                        {isExpanded ? <SVG_ICONS.collapse /> : <SVG_ICONS.expand />}
+                        {isExpanded() ? <SVG_ICONS.collapse /> : <SVG_ICONS.expand />}
                       </button>
                     </Show>
                   </div>
@@ -232,6 +232,12 @@ const ChatPanel: Component = () => {
                             </div>
                           </Show>
                           <Show when={filteredSql()}>
+                            <div
+                              class="snapshot-sql"
+                              classList={{ expanded: isSqlExpanded() }}
+                              data-msg-idx={idx()}
+                              innerHTML={escapeHtml(filteredSql())}
+                            />
                             <button
                               class="expand-btn expand-sql"
                               data-msg-idx={idx()}
@@ -242,14 +248,7 @@ const ChatPanel: Component = () => {
                               }}
                             >
                               {isSqlExpanded() ? <SVG_ICONS.collapse /> : <SVG_ICONS.expand />}
-                              <span>SQL</span>
                             </button>
-                            <div
-                              class="snapshot-sql"
-                              classList={{ expanded: isSqlExpanded() }}
-                              data-msg-idx={idx()}
-                              innerHTML={escapeHtml(filteredSql())}
-                            />
                           </Show>
                           <Show when={message().error || snapshot()?.execution?.error}>
                             <div class="error">
