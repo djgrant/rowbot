@@ -428,10 +428,38 @@ body {
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior: contain;
-  padding: 24px;
+  padding: 8px;
   padding-top: 80px;
   padding-bottom: 172px;
   position: relative;
+}
+
+@media (min-width: 1024px) {
+  #table-viewer {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+}
+
+@media (min-width: 1280px) {
+  #table-viewer {
+    padding-left: 32px;
+    padding-right: 32px;
+  }
+}
+
+@media (min-width: 1536px) {
+  #table-viewer {
+    padding-left: 48px;
+    padding-right: 48px;
+  }
+}
+
+@media (min-width: 1920px) {
+  #table-viewer {
+    padding-left: 64px;
+    padding-right: 64px;
+  }
 }
 
 .tables-container {
@@ -445,7 +473,6 @@ body {
   position: relative;
   width: 100%;
   min-height: 200px;
-  padding: 16px;
 }
 
 .muuri-item {
@@ -634,7 +661,7 @@ body {
   font-weight: 600;
   color: var(--table-color, var(--accent));
   white-space: nowrap;
-  min-width: 60px;
+  min-width: 52px;
   cursor: pointer;
   user-select: none;
   position: sticky;
@@ -681,7 +708,7 @@ body {
   word-wrap: break-word;
   word-break: break-word;
   white-space: normal;
-  min-width: 60px;
+  min-width: 52px;
   vertical-align: top;
 }
 
@@ -1398,12 +1425,16 @@ body {
 
   /* Mobile table viewer adjustments */
   #table-viewer {
-    padding-left: 14px;
-    padding-right: 14px;
+    padding-left: 0;
+    padding-right: 0;
     padding-top: calc(var(--safe-area-inset-top) + 68px);
     padding-bottom: calc(92px + var(--safe-area-inset-bottom));
     overflow-y: visible;
     overscroll-behavior: auto;
+  }
+
+  .muuri-item {
+    margin: 14px;
   }
 
   /* Reduce gap between tables on mobile */
@@ -2033,5 +2064,13 @@ tr.ref-highlight {
   .graph-view {
     max-height: 100vh;
     padding: 14px 14px 24px 14px;
+  }
+}
+
+/* Large viewport centering - must be last to override other styles */
+@media (min-width: 1320px) {
+  .view-mode-tabs.desktop {
+    left: 50%;
+    transform: translateX(-50%);
   }
 }

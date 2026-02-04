@@ -119,62 +119,6 @@ const TableViewer: Component<{ showTabs: boolean }> = (props) => {
   let gridRef: HTMLDivElement | undefined;
   let muuriInstance: Muuri | null = null;
   let resizeObserver: ResizeObserver | null = null;
-  const gutter = 32;
-  let isFillingRows = false;
-
-  // After Muuri layout, expand items to fill each row, then re-layout
-  const fillRows = () => {
-    if (!gridRef || !muuriInstance || isFillingRows) return;
-    
-    const items = muuriInstance.getItems().filter(item => item.isActive());
-    if (items.length === 0) return;
-    
-    const containerWidth = gridRef.clientWidth - gutter; // Account for padding
-    
-    // Group items by their Y position (same row)
-    const rows = new Map<number, typeof items>();
-    for (const item of items) {
-      const el = item.getElement();
-      if (!el) continue;
-      const y = Math.round(item.getPosition().top / 10) * 10; // Round to avoid float issues
-      if (!rows.has(y)) rows.set(y, []);
-      rows.get(y)!.push(item);
-    }
-    
-    let didExpand = false;
-    
-    // For each row, distribute extra width
-    for (const [, rowItems] of rows) {
-      const totalCurrentWidth = rowItems.reduce((sum, item) => {
-        const el = item.getElement();
-        return sum + (el?.offsetWidth || 0);
-      }, 0);
-      const totalGutterWidth = (rowItems.length - 1) * gutter;
-      const availableWidth = containerWidth - totalGutterWidth;
-      const extraWidth = availableWidth - totalCurrentWidth;
-      
-      if (extraWidth < 5) continue; // Already full (with small tolerance)
-      
-      const extraPerItem = extraWidth / rowItems.length;
-      
-      for (const item of rowItems) {
-        const el = item.getElement();
-        if (!el) continue;
-        const newWidth = el.offsetWidth + extraPerItem;
-        el.style.width = `${newWidth}px`;
-        didExpand = true;
-      }
-    }
-    
-    // Re-layout with new widths if we expanded anything
-    if (didExpand) {
-      isFillingRows = true;
-      muuriInstance.refreshItems();
-      muuriInstance.layout(false, () => {
-        isFillingRows = false;
-      });
-    }
-  };
 
   const initMuuri = () => {
     if (!gridRef || muuriInstance) return;
@@ -191,9 +135,6 @@ const TableViewer: Component<{ showTabs: boolean }> = (props) => {
       layoutDuration: 200,
       layoutEasing: 'ease-out',
     });
-    
-    // Fill rows after layout completes
-    muuriInstance.on('layoutEnd', fillRows);
   };
 
 
@@ -336,7 +277,7 @@ const TableViewer: Component<{ showTabs: boolean }> = (props) => {
     if (resizer) resizer.classList.add('resizing');
 
     const onMouseMove = (e: MouseEvent) => {
-      const newWidth = Math.max(60, startWidth + e.pageX - startX);
+      const newWidth = Math.max(52, startWidth + e.pageX - startX);
       th.style.width = newWidth + 'px';
       table.querySelectorAll('tbody tr').forEach((row) => {
         const td = row.children[colIndex] as HTMLElement;
