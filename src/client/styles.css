@@ -1629,7 +1629,7 @@ body {
   --chip-color: #4ade80;
   display: inline-flex;
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 4px;
   padding: 2px 8px;
   background: color-mix(in srgb, var(--chip-color) 15%, transparent);
@@ -1641,6 +1641,7 @@ body {
   cursor: pointer;
   transition: background 0.2s;
   max-width: 100%;
+  overflow: hidden;
 }
 
 .ref-chip:hover {
@@ -1665,9 +1666,9 @@ tr.ref-highlight {
 
 .ref-chip span {
   min-width: 0;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  word-break: break-word;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Ref Popover */
