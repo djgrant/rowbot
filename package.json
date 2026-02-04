@@ -17,9 +17,9 @@
   },
   "dependencies": {
     "@ai-sdk/gateway": "^3.0.29",
-    "@solid-primitives/masonry": "^0.1.2",
     "ai": "^6.0.64",
-    "hono": "^4.11.7"
+    "hono": "^4.11.7",
+    "muuri": "^0.9.5"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20260131.0",

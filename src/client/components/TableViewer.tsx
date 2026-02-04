@@ -1,5 +1,5 @@
-import { type Accessor, type Component, type JSX, For, Show, onMount, onCleanup, createEffect, createSignal } from 'solid-js';
-import { createMasonry } from '@solid-primitives/masonry';
+import { type Component, For, Show, onMount, onCleanup, createEffect, createSignal } from 'solid-js';
+import Muuri from 'muuri';
 import {
   snapshots,
   currentSnapshotId,
@@ -19,6 +19,7 @@ import {
   tableViewerPadding,
   adjustTableViewerPadding,
   hoveredRef,
+  viewMode,
 } from '../stores/appStore';
 import { dropTable, dropTables } from '../utils/api';
 import { escapeHtml, isChartTable, getChartColor, getForeignKeyInfo, getTableColor } from '../utils/helpers';
@@ -112,107 +113,163 @@ const TableViewer: Component<{ showTabs: boolean }> = (props) => {
     }
   };
 
-  const masonryRowGap = 42;
-  const masonryColumnGap = 54;
-  const masonryMinColumnWidth = 420;
-  const masonryFallbackHeight = 220;
 
-  let masonryRef: HTMLDivElement | undefined;
-  const heightSignals = new Map<string, [Accessor<number>, (value: number) => void]>();
 
-  const getHeightAccessor = (key: string) => {
-    const existing = heightSignals.get(key);
-    if (existing) return existing[0];
-    const [height, setHeight] = createSignal(masonryFallbackHeight);
-    heightSignals.set(key, [height, setHeight]);
-    return height;
+  // Muuri grid instance
+  let gridRef: HTMLDivElement | undefined;
+  let muuriInstance: Muuri | null = null;
+  let resizeObserver: ResizeObserver | null = null;
+  const gutter = 32;
+  let isFillingRows = false;
+
+  // After Muuri layout, expand items to fill each row, then re-layout
+  const fillRows = () => {
+    if (!gridRef || !muuriInstance || isFillingRows) return;
+    
+    const items = muuriInstance.getItems().filter(item => item.isActive());
+    if (items.length === 0) return;
+    
+    const containerWidth = gridRef.clientWidth - gutter; // Account for padding
+    
+    // Group items by their Y position (same row)
+    const rows = new Map<number, typeof items>();
+    for (const item of items) {
+      const el = item.getElement();
+      if (!el) continue;
+      const y = Math.round(item.getPosition().top / 10) * 10; // Round to avoid float issues
+      if (!rows.has(y)) rows.set(y, []);
+      rows.get(y)!.push(item);
+    }
+    
+    let didExpand = false;
+    
+    // For each row, distribute extra width
+    for (const [, rowItems] of rows) {
+      const totalCurrentWidth = rowItems.reduce((sum, item) => {
+        const el = item.getElement();
+        return sum + (el?.offsetWidth || 0);
+      }, 0);
+      const totalGutterWidth = (rowItems.length - 1) * gutter;
+      const availableWidth = containerWidth - totalGutterWidth;
+      const extraWidth = availableWidth - totalCurrentWidth;
+      
+      if (extraWidth < 5) continue; // Already full (with small tolerance)
+      
+      const extraPerItem = extraWidth / rowItems.length;
+      
+      for (const item of rowItems) {
+        const el = item.getElement();
+        if (!el) continue;
+        const newWidth = el.offsetWidth + extraPerItem;
+        el.style.width = `${newWidth}px`;
+        didExpand = true;
+      }
+    }
+    
+    // Re-layout with new widths if we expanded anything
+    if (didExpand) {
+      isFillingRows = true;
+      muuriInstance.refreshItems();
+      muuriInstance.layout(false, () => {
+        isFillingRows = false;
+      });
+    }
   };
 
-  const setHeightFor = (key: string, value: number) => {
-    const existing = heightSignals.get(key);
-    if (!existing) return;
-    existing[1](value);
+  const initMuuri = () => {
+    if (!gridRef || muuriInstance) return;
+    
+    muuriInstance = new Muuri(gridRef, {
+      items: '.muuri-item',
+      layout: {
+        fillGaps: true,
+        horizontal: false,
+        alignRight: false,
+        alignBottom: false,
+        rounding: true,
+      },
+      layoutDuration: 200,
+      layoutEasing: 'ease-out',
+    });
+    
+    // Fill rows after layout completes
+    muuriInstance.on('layoutEnd', fillRows);
   };
 
-  const [masonryColumns, setMasonryColumns] = createSignal(1);
-  const [columnWidth, setColumnWidth] = createSignal(masonryMinColumnWidth);
 
-  const updateColumns = (width: number) => {
-    const nextColumns = Math.max(
-      1,
-      Math.floor((width + masonryColumnGap) / (masonryMinColumnWidth + masonryColumnGap)),
-    );
-    const gaps = masonryColumnGap * (nextColumns - 1);
-    const nextWidth = Math.max(0, (width - gaps) / nextColumns);
-    setMasonryColumns(nextColumns);
-    setColumnWidth(nextWidth || width || masonryMinColumnWidth);
-  };
 
-  let masonryContainerObserver: ResizeObserver | null = null;
-
+  // Track previous view mode to detect changes
+  let prevViewMode: 'table' | 'graph' | null = null;
+  
+  // Reinitialize Muuri when switching back to table view from graph
   createEffect(() => {
-    tablesToRender();
-    if (!masonryRef) return;
-    if (!masonryContainerObserver) {
-      masonryContainerObserver = new ResizeObserver((entries) => {
-        for (const entry of entries) {
-          updateColumns(entry.contentRect.width);
+    const mode = viewMode();
+    if (prevViewMode !== null && prevViewMode === 'graph' && mode === 'table') {
+      // Switching back to table view - reinitialize
+      setTimeout(() => {
+        if (muuriInstance) {
+          muuriInstance.destroy();
+          muuriInstance = null;
+        }
+        initMuuri();
+      }, 100);
+    }
+    prevViewMode = mode;
+  });
+
+  // Initialize Muuri and ResizeObserver on mount
+  onMount(() => {
+    if (gridRef) {
+      resizeObserver = new ResizeObserver(() => {
+        if (muuriInstance) {
+          muuriInstance.refreshItems();
+          muuriInstance.layout();
         }
       });
-      masonryContainerObserver.observe(masonryRef);
+      resizeObserver.observe(gridRef);
     }
-    updateColumns(masonryRef.getBoundingClientRect().width);
+    setTimeout(initMuuri, 100);
+  });
+
+  // Relayout when tables change
+  createEffect(() => {
+    const tables = tablesToRender();
+    setTimeout(() => {
+      if (muuriInstance) {
+        // Sync items with DOM
+        const currentItems = muuriInstance.getItems();
+        const domItems = gridRef?.querySelectorAll('.muuri-item') || [];
+        
+        // Add new items
+        domItems.forEach((el) => {
+          if (!currentItems.some(item => item.getElement() === el)) {
+            muuriInstance!.add(el as HTMLElement, { layout: false });
+          }
+        });
+        
+        // Remove old items
+        currentItems.forEach((item) => {
+          const el = item.getElement();
+          if (el && !Array.from(domItems).includes(el)) {
+            muuriInstance!.remove([item], { layout: false });
+          }
+        });
+        
+        muuriInstance.refreshItems();
+        muuriInstance.layout();
+      } else {
+        initMuuri();
+      }
+    }, 50);
   });
 
   onCleanup(() => {
-    masonryContainerObserver?.disconnect();
-    masonryContainerObserver = null;
+    resizeObserver?.disconnect();
+    if (muuriInstance) {
+      muuriInstance.destroy();
+      muuriInstance = null;
+    }
   });
-
-  const masonry = createMasonry({
-    source: tablesToRender,
-    columns: masonryColumns,
-    mapHeight: ([tableName]) => {
-      const height = getHeightAccessor(tableName);
-      return () => height() + masonryRowGap;
-    },
-  });
-
-  const MasonryItem: Component<{
-    tableName: string;
-    order: Accessor<number>;
-    contentHeight: Accessor<number>;
-    children: JSX.Element;
-  }> = (props) => {
-    let contentRef: HTMLDivElement | undefined;
-
-    onMount(() => {
-      if (!contentRef) return;
-      const update = () => {
-        const nextHeight = Math.ceil(contentRef?.scrollHeight || 0);
-        if (nextHeight > 0) setHeightFor(props.tableName, nextHeight);
-      };
-      update();
-      const observer = new ResizeObserver(update);
-      observer.observe(contentRef);
-      onCleanup(() => observer.disconnect());
-    });
-
-    return (
-      <div
-        class="masonry-item"
-        style={{
-          height: `${props.contentHeight()}px`,
-          order: props.order(),
-          width: `${columnWidth()}px`,
-        }}
-      >
-        <div ref={contentRef} class="masonry-item-content">
-          {props.children}
-        </div>
-      </div>
-    );
-  };
 
   // Initialize charts after render and adjust padding
   createEffect(() => {
@@ -318,33 +375,20 @@ const TableViewer: Component<{ showTabs: boolean }> = (props) => {
     <div id="table-viewer" style={{ 'padding-bottom': tableViewerPadding() }}>
       <Show when={tablesToRender().length > 0}>
         <div class="tables-container">
-          <div
-            class="masonry-row"
-            ref={(el) => (masonryRef = el)}
-            style={{
-              height: `${Math.max(0, masonry.height() - masonryRowGap)}px`,
-              '--masonry-row-gap': `${masonryRowGap}px`,
-              '--masonry-column-gap': `${masonryColumnGap}px`,
-              '--masonry-column-width': `${columnWidth()}px`,
-            }}
-          >
-            <For each={masonry()}>
-              {(item) => {
-                const [tableName, { schema, rows }] = item.source;
+          <div class="muuri-grid" ref={(el) => (gridRef = el)}>
+            <For each={tablesToRender()}>
+              {([tableName, { schema, rows }]) => {
                 const isPinned = () => pinnedTables().has(tableName);
                 const isHovered = () => localHoveredWrapper() === tableName;
                 const sort = () => sortState[tableName] || { column: null, direction: 'asc' as const };
+                const columns = schema.map((c) => c.name);
 
                 // Render chart if it's a chart table
                 if (isChartTable(schema, rows)) {
                   return (
-                    <MasonryItem
-                      tableName={tableName}
-                      order={item.order}
-                      contentHeight={getHeightAccessor(tableName)}
-                    >
+                    <div class="muuri-item">
                       <div
-                        class="chart-wrapper"
+                        class="muuri-item-content chart-wrapper"
                         onMouseEnter={() => setLocalHoveredWrapper(tableName)}
                         onMouseLeave={() => setLocalHoveredWrapper(null)}
                       >
@@ -393,12 +437,11 @@ const TableViewer: Component<{ showTabs: boolean }> = (props) => {
                           <canvas id={`canvas-${tableName}`} />
                         </div>
                       </div>
-                    </MasonryItem>
+                    </div>
                   );
                 }
 
                 // Render data table
-                const columns = schema.map((c) => c.name);
                 const sortedRows = () => {
                   const s = sort();
                   if (!s.column) return rows;
@@ -422,13 +465,9 @@ const TableViewer: Component<{ showTabs: boolean }> = (props) => {
                 const tableColor = () => getTableColor(tableNames(), tableName);
                 
                 return (
-                  <MasonryItem
-                    tableName={tableName}
-                    order={item.order}
-                    contentHeight={getHeightAccessor(tableName)}
-                  >
+                  <div class="muuri-item">
                     <div
-                      class="table-wrapper"
+                      class="muuri-item-content table-wrapper"
                       style={{ '--table-color': tableColor() }}
                       onMouseEnter={() => setLocalHoveredWrapper(tableName)}
                       onMouseLeave={() => setLocalHoveredWrapper(null)}
@@ -556,7 +595,7 @@ const TableViewer: Component<{ showTabs: boolean }> = (props) => {
                         </table>
                       </div>
                     </div>
-                  </MasonryItem>
+                  </div>
                 );
               }}
             </For>
