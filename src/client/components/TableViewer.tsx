@@ -1,5 +1,4 @@
-import { type Component, For, Show, onMount, onCleanup, createEffect, createSignal } from 'solid-js';
-import Muuri from 'muuri';
+import { type Component, For, Show, onMount, onCleanup, createEffect, createSignal, createMemo } from 'solid-js';
 import {
   snapshots,
   currentSnapshotId,
@@ -23,6 +22,7 @@ import {
 } from '../stores/appStore';
 import { dropTable, dropTables } from '../utils/api';
 import { escapeHtml, isChartTable, getChartColor, getForeignKeyInfo, getTableColor } from '../utils/helpers';
+import { computeLayout, type TableLayout, type TableData } from '../utils/masonry';
 import { SVG_ICONS } from '../utils/icons';
 import RefChip from './RefChip';
 
@@ -115,101 +115,58 @@ const TableViewer: Component<{ showTabs: boolean }> = (props) => {
 
 
 
-  // Muuri grid instance
-  let gridRef: HTMLDivElement | undefined;
-  let muuriInstance: Muuri | null = null;
+  // Masonry layout state
   let resizeObserver: ResizeObserver | null = null;
+  const [containerWidth, setContainerWidth] = createSignal(0);
+  const [layoutResult, setLayoutResult] = createSignal<Map<string, TableLayout>>(new Map());
+  const [totalHeight, setTotalHeight] = createSignal(0);
 
-  const initMuuri = () => {
-    if (!gridRef || muuriInstance) return;
+  // Ref callback - called when grid element is created/attached
+  const setGridRef = (el: HTMLDivElement) => {
+    // Clean up old observer
+    resizeObserver?.disconnect();
     
-    muuriInstance = new Muuri(gridRef, {
-      items: '.muuri-item',
-      layout: {
-        fillGaps: true,
-        horizontal: false,
-        alignRight: false,
-        alignBottom: false,
-        rounding: true,
-      },
-      layoutDuration: 200,
-      layoutEasing: 'ease-out',
+    // Set initial width
+    setContainerWidth(el.clientWidth);
+    
+    // Set up observer for this element
+    resizeObserver = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        setContainerWidth(entry.contentRect.width);
+      }
     });
+    resizeObserver.observe(el);
   };
 
-
-
-  // Track previous view mode to detect changes
-  let prevViewMode: 'table' | 'graph' | null = null;
-  
-  // Reinitialize Muuri when switching back to table view from graph
-  createEffect(() => {
-    const mode = viewMode();
-    if (prevViewMode !== null && prevViewMode === 'graph' && mode === 'table') {
-      // Switching back to table view - reinitialize
-      setTimeout(() => {
-        if (muuriInstance) {
-          muuriInstance.destroy();
-          muuriInstance = null;
-        }
-        initMuuri();
-      }, 100);
-    }
-    prevViewMode = mode;
+  // Convert tables to TableData format for masonry engine
+  const tableDataForLayout = createMemo((): TableData[] => {
+    return tablesToRender()
+      .filter(([, { schema, rows }]) => !isChartTable(schema, rows))
+      .map(([name, { schema, rows }]) => ({ name, schema, rows }));
   });
 
-  // Initialize Muuri and ResizeObserver on mount
-  onMount(() => {
-    if (gridRef) {
-      resizeObserver = new ResizeObserver(() => {
-        if (muuriInstance) {
-          muuriInstance.refreshItems();
-          muuriInstance.layout();
-        }
-      });
-      resizeObserver.observe(gridRef);
-    }
-    setTimeout(initMuuri, 100);
-  });
-
-  // Relayout when tables change
+  // Compute layout whenever tables or container width changes
   createEffect(() => {
-    const tables = tablesToRender();
-    setTimeout(() => {
-      if (muuriInstance) {
-        // Sync items with DOM
-        const currentItems = muuriInstance.getItems();
-        const domItems = gridRef?.querySelectorAll('.muuri-item') || [];
-        
-        // Add new items
-        domItems.forEach((el) => {
-          if (!currentItems.some(item => item.getElement() === el)) {
-            muuriInstance!.add(el as HTMLElement, { layout: false });
-          }
-        });
-        
-        // Remove old items
-        currentItems.forEach((item) => {
-          const el = item.getElement();
-          if (el && !Array.from(domItems).includes(el)) {
-            muuriInstance!.remove([item], { layout: false });
-          }
-        });
-        
-        muuriInstance.refreshItems();
-        muuriInstance.layout();
-      } else {
-        initMuuri();
-      }
-    }, 50);
+    const tables = tableDataForLayout();
+    const width = containerWidth();
+    
+    if (width <= 0 || tables.length === 0) {
+      setLayoutResult(new Map());
+      setTotalHeight(0);
+      return;
+    }
+
+    const result = computeLayout(tables, width);
+    const layoutMap = new Map<string, TableLayout>();
+    for (const layout of result.tables) {
+      layoutMap.set(layout.name, layout);
+    }
+    setLayoutResult(layoutMap);
+    setTotalHeight(result.totalHeight);
   });
 
   onCleanup(() => {
     resizeObserver?.disconnect();
-    if (muuriInstance) {
-      muuriInstance.destroy();
-      muuriInstance = null;
-    }
   });
 
   // Initialize charts after render and adjust padding
@@ -312,77 +269,99 @@ const TableViewer: Component<{ showTabs: boolean }> = (props) => {
     return `${base} cmd-highlight`;
   };
 
+
+
+  // Separate charts from data tables for rendering
+  const chartTables = createMemo(() => 
+    tablesToRender().filter(([, { schema, rows }]) => isChartTable(schema, rows))
+  );
+
+  const dataTables = createMemo(() => 
+    tablesToRender().filter(([, { schema, rows }]) => !isChartTable(schema, rows))
+  );
+
   return (
     <div id="table-viewer" style={{ 'padding-bottom': tableViewerPadding() }}>
       <Show when={tablesToRender().length > 0}>
         <div class="tables-container">
-          <div class="muuri-grid" ref={(el) => (gridRef = el)}>
-            <For each={tablesToRender()}>
+          {/* Charts section - rendered normally (not in masonry grid) */}
+          <Show when={chartTables().length > 0}>
+            <div class="charts-row">
+              <For each={chartTables()}>
+                {([tableName, { schema, rows }]) => {
+                  const isPinned = () => pinnedTables().has(tableName);
+                  const isHovered = () => localHoveredWrapper() === tableName;
+
+                  return (
+                    <div
+                      class="chart-wrapper"
+                      onMouseEnter={() => setLocalHoveredWrapper(tableName)}
+                      onMouseLeave={() => setLocalHoveredWrapper(null)}
+                    >
+                      <div class="table-header">
+                        <div class="table-title-group">
+                          <button
+                            class={isPinned() ? 'table-action-btn pin-btn pinned' : 'table-action-btn pin-btn-placeholder'}
+                            data-table={tableName}
+                            title="Pin chart"
+                            onClick={() => togglePinned(tableName)}
+                          >
+                            {isPinned() || isHovered() ? <SVG_ICONS.pin /> : <SVG_ICONS.table />}
+                          </button>
+                          <div class="table-label">{tableName}</div>
+                        </div>
+                        <div class="table-actions">
+                          <button
+                            class={getEyeBtnClass(tableName)}
+                            data-table={tableName}
+                            title={cmdActive() && hoveredActionType() === 'hide' ? 'Hide other tables' : 'Hide chart'}
+                            onClick={(e) => handleEyeClick(e, tableName)}
+                            onMouseEnter={(e) => {
+                              setHoveredActionType('hide');
+                              setHoveredWrapper(e.currentTarget.closest('.chart-wrapper') as HTMLElement);
+                            }}
+                            onMouseLeave={() => setHoveredActionType(null)}
+                          >
+                            <SVG_ICONS.hide />
+                          </button>
+                          <button
+                            class={getTrashBtnClass(tableName)}
+                            data-table={tableName}
+                            title={cmdActive() && hoveredActionType() === 'delete' ? 'Delete other tables' : 'Drop chart'}
+                            onClick={(e) => handleTrashClick(e, tableName)}
+                            onMouseEnter={(e) => {
+                              setHoveredActionType('delete');
+                              setHoveredWrapper(e.currentTarget.closest('.chart-wrapper') as HTMLElement);
+                            }}
+                            onMouseLeave={() => setHoveredActionType(null)}
+                          >
+                            <SVG_ICONS.trash />
+                          </button>
+                        </div>
+                      </div>
+                      <div class="chart-container" id={`chart-${tableName}`}>
+                        <canvas id={`canvas-${tableName}`} />
+                      </div>
+                    </div>
+                  );
+                }}
+              </For>
+            </div>
+          </Show>
+
+          {/* Data tables - masonry grid with absolute positioning */}
+          <div 
+            class="masonry-grid" 
+            ref={setGridRef}
+            style={{ height: `${totalHeight()}px` }}
+          >
+            <For each={dataTables()}>
               {([tableName, { schema, rows }]) => {
                 const isPinned = () => pinnedTables().has(tableName);
                 const isHovered = () => localHoveredWrapper() === tableName;
                 const sort = () => sortState[tableName] || { column: null, direction: 'asc' as const };
                 const columns = schema.map((c) => c.name);
 
-                // Render chart if it's a chart table
-                if (isChartTable(schema, rows)) {
-                  return (
-                    <div class="muuri-item">
-                      <div
-                        class="muuri-item-content chart-wrapper"
-                        onMouseEnter={() => setLocalHoveredWrapper(tableName)}
-                        onMouseLeave={() => setLocalHoveredWrapper(null)}
-                      >
-                        <div class="table-header">
-                          <div class="table-title-group">
-                            <button
-                              class={isPinned() ? 'table-action-btn pin-btn pinned' : 'table-action-btn pin-btn-placeholder'}
-                              data-table={tableName}
-                              title="Pin chart"
-                              onClick={() => togglePinned(tableName)}
-                            >
-                              {isPinned() || isHovered() ? <SVG_ICONS.pin /> : <SVG_ICONS.table />}
-                            </button>
-                            <div class="table-label">{tableName}</div>
-                          </div>
-                          <div class="table-actions">
-                            <button
-                              class={getEyeBtnClass(tableName)}
-                              data-table={tableName}
-                              title={cmdActive() && hoveredActionType() === 'hide' ? 'Hide other tables' : 'Hide chart'}
-                              onClick={(e) => handleEyeClick(e, tableName)}
-                              onMouseEnter={(e) => {
-                                setHoveredActionType('hide');
-                                setHoveredWrapper(e.currentTarget.closest('.chart-wrapper') as HTMLElement);
-                              }}
-                              onMouseLeave={() => setHoveredActionType(null)}
-                            >
-                              <SVG_ICONS.hide />
-                            </button>
-                            <button
-                              class={getTrashBtnClass(tableName)}
-                              data-table={tableName}
-                              title={cmdActive() && hoveredActionType() === 'delete' ? 'Delete other tables' : 'Drop chart'}
-                              onClick={(e) => handleTrashClick(e, tableName)}
-                              onMouseEnter={(e) => {
-                                setHoveredActionType('delete');
-                                setHoveredWrapper(e.currentTarget.closest('.chart-wrapper') as HTMLElement);
-                              }}
-                              onMouseLeave={() => setHoveredActionType(null)}
-                            >
-                              <SVG_ICONS.trash />
-                            </button>
-                          </div>
-                        </div>
-                        <div class="chart-container" id={`chart-${tableName}`}>
-                          <canvas id={`canvas-${tableName}`} />
-                        </div>
-                      </div>
-                    </div>
-                  );
-                }
-
-                // Render data table
                 const sortedRows = () => {
                   const s = sort();
                   if (!s.column) return rows;
@@ -404,11 +383,22 @@ const TableViewer: Component<{ showTabs: boolean }> = (props) => {
                 };
 
                 const tableColor = () => getTableColor(tableNames(), tableName);
+                const layoutStyle = () => {
+                  const layout = layoutResult().get(tableName);
+                  if (!layout) return {};
+                  return {
+                    transform: `translate(${layout.x}px, ${layout.y}px)`,
+                    width: `${layout.width}px`,
+                  };
+                };
                 
                 return (
-                  <div class="muuri-item">
+                  <div
+                    class="masonry-item"
+                    style={layoutStyle()}
+                  >
                     <div
-                      class="muuri-item-content table-wrapper"
+                      class="table-wrapper"
                       style={{ '--table-color': tableColor() }}
                       onMouseEnter={() => setLocalHoveredWrapper(tableName)}
                       onMouseLeave={() => setLocalHoveredWrapper(null)}

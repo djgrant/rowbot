@@ -469,42 +469,31 @@ body {
   align-items: flex-start;
 }
 
-.muuri-grid {
-  position: relative;
+/* Charts row - flexbox layout */
+.charts-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
   width: 100%;
-  min-height: 200px;
 }
 
-.muuri-item {
-  display: block;
+/* Masonry grid - custom layout engine */
+.masonry-grid {
+  position: relative;
+  width: 100%;
+  min-height: 100px;
+}
+
+.masonry-item {
   position: absolute;
-  margin: 16px;
-  z-index: 1;
-  width: auto;
-  max-width: calc(100% - 32px);
-}
-
-.muuri-item.muuri-item-dragging {
-  z-index: 3;
-}
-
-.muuri-item.muuri-item-releasing {
-  z-index: 2;
-}
-
-.muuri-item.muuri-item-hidden {
-  z-index: 0;
-}
-
-.muuri-item-content {
-  position: relative;
-  width: 100%;
+  top: 0;
+  left: 0;
+  transition: transform 0.2s ease-out;
 }
 
 .table-wrapper,
 .chart-wrapper {
   position: relative;
-  width: 100%;
 }
 
 .table-wrapper {
@@ -649,7 +638,7 @@ body {
   border-collapse: separate;
   border-spacing: 0;
   font-size: 13px;
-  width: 100%;
+  width: max-content;
 }
 
 .data-table th {
@@ -1433,14 +1422,18 @@ body {
     overscroll-behavior: auto;
   }
 
-  .muuri-item {
-    margin: 14px;
+  /* Mobile masonry uses stacked layout */
+  .masonry-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    height: auto !important;
   }
 
-  /* Reduce gap between tables on mobile */
-  .masonry-row {
-    --masonry-row-gap: 26px;
-    --masonry-column-gap: 46px;
+  .masonry-item {
+    position: static;
+    transform: none !important;
+    width: 100% !important;
   }
 
   /* Make tables scrollable horizontally on mobile */

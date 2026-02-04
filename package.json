@@ -18,8 +18,7 @@
   "dependencies": {
     "@ai-sdk/gateway": "^3.0.29",
     "ai": "^6.0.64",
-    "hono": "^4.11.7",
-    "muuri": "^0.9.5"
+    "hono": "^4.11.7"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20260131.0",
