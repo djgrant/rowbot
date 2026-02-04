@@ -383,13 +383,18 @@ const TableViewer: Component<{ showTabs: boolean }> = (props) => {
                 };
 
                 const tableColor = () => getTableColor(tableNames(), tableName);
+                const layout = () => layoutResult().get(tableName);
                 const layoutStyle = () => {
-                  const layout = layoutResult().get(tableName);
-                  if (!layout) return {};
+                  const l = layout();
+                  if (!l) return {};
                   return {
-                    transform: `translate(${layout.x}px, ${layout.y}px)`,
-                    width: `${layout.width}px`,
+                    transform: `translate(${l.x}px, ${l.y}px)`,
+                    width: `${l.width}px`,
                   };
+                };
+                const columnWidth = (colIndex: number) => {
+                  const l = layout();
+                  return l?.columnWidths[colIndex];
                 };
                 
                 return (
@@ -449,7 +454,7 @@ const TableViewer: Component<{ showTabs: boolean }> = (props) => {
                           <thead>
                             <tr>
                               <For each={columns}>
-                                {(col) => {
+                                {(col, colIndex) => {
                                   const s = sort();
                                   const isSorted = s.column === col;
                                   const sortClass = isSorted
@@ -462,11 +467,13 @@ const TableViewer: Component<{ showTabs: boolean }> = (props) => {
                                       ? '▲'
                                       : '▼'
                                     : '▲';
+                                  const width = () => columnWidth(colIndex());
                                   return (
                                     <th
                                       class={sortClass}
                                       data-column={col}
                                       data-table={tableName}
+                                      style={{ width: width() ? `${width()}px` : undefined }}
                                       onClick={(e) => {
                                         if ((e.target as HTMLElement).classList.contains('col-resizer')) return;
                                         handleSort(tableName, col);

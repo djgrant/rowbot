@@ -650,6 +650,8 @@ body {
   font-weight: 600;
   color: var(--table-color, var(--accent));
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   min-width: 52px;
   cursor: pointer;
   user-select: none;
@@ -693,10 +695,9 @@ body {
   padding: 10px 15px;
   border-bottom: 1px solid var(--border);
   max-width: 400px;
-  overflow-wrap: break-word;
-  word-wrap: break-word;
-  word-break: break-word;
-  white-space: normal;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   min-width: 52px;
   vertical-align: top;
 }
