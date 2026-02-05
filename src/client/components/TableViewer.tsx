@@ -295,6 +295,7 @@ const TableViewer: Component<{ showTabs: boolean }> = (props) => {
       return {
         transform: `translate(${l.x}px, ${l.y}px)`,
         width: `${l.width}px`,
+        height: `${l.height}px`,
       };
     };
 
@@ -389,6 +390,7 @@ const TableViewer: Component<{ showTabs: boolean }> = (props) => {
       return {
         transform: `translate(${l.x}px, ${l.y}px)`,
         width: `${l.width}px`,
+        height: `${l.height}px`,
       };
     };
     const columnWidth = (colIndex: number) => {

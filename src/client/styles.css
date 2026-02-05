@@ -580,7 +580,9 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 6px 4px 6px;
+  padding: 0 6px;
+  height: 28px;
+  box-sizing: border-box;
 }
 
 .table-title-group {
@@ -621,6 +623,9 @@ body {
   font-size: 12px;
   font-weight: 600;
   color: var(--table-color, var(--accent));
+  height: 41px;
+  line-height: 20px;
+  box-sizing: border-box;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -666,6 +671,9 @@ body {
 .data-table td {
   padding: 10px 15px;
   border-bottom: 1px solid var(--border);
+  height: 41px;
+  line-height: 20px;
+  box-sizing: border-box;
   max-width: 400px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1410,6 +1418,7 @@ body {
     position: static;
     transform: none !important;
     width: 100% !important;
+    height: auto !important;
   }
 
   /* Make tables scrollable horizontally on mobile */
