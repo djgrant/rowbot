@@ -94,14 +94,14 @@ function calculateColumnWidthRange(
   for (const row of rows) {
     const value = row[columnName];
     const strValue = value == null ? '' : String(value);
-    maxChars = Math.max(maxChars, Math.min(strValue.length, 50));
+    maxChars = Math.max(maxChars, strValue.length);
   }
   const contentWidth = maxChars * CHAR_WIDTH + CELL_H_PADDING + SORT_ICON_WIDTH;
-  const max = Math.max(MIN_COL_WIDTH, Math.min(MAX_COL_WIDTH, Math.ceil(contentWidth)));
+  const max = Math.max(headerMin, Math.min(MAX_COL_WIDTH, Math.ceil(contentWidth)));
   
   // Min must be at least header width (never truncate headers)
   // This ensures tables don't scroll horizontally to see headers
-  const min = Math.max(headerMin, Math.min(max, headerMin));
+  const min = headerMin;
   
   return { min, max };
 }
@@ -134,27 +134,8 @@ function calculateTableWidthRange(table: TableData): TableWidthRange & { height:
   return { min, max, preferred, columnRanges, height, isChart: false };
 }
 
-// Legacy function for backward compatibility
-function calculateColumnWidth(
-  columnName: string,
-  rows: Array<Record<string, any>>
-): number {
-  const range = calculateColumnWidthRange(columnName, rows);
-  return range.max;
-}
-
-function calculateTableDimensions(table: TableData): {
-  width: number;
-  height: number;
-  columnWidths: number[];
-} {
-  const range = calculateTableWidthRange(table);
-  const columnWidths = range.columnRanges.map(r => r.max);
-  return { width: range.max, height: range.height, columnWidths };
-}
-
 // ═══════════════════════════════════════════════════════════════════════════
-// Bin Packing Algorithm (with flexible widths)
+// Masonry Column Selection (optimize height + density)
 // ═══════════════════════════════════════════════════════════════════════════
 
 interface TableWithDims {
@@ -165,60 +146,6 @@ interface TableWithDims {
   height: number;
   columnRanges: ColumnWidthRange[];
   isChart: boolean;
-}
-
-/**
- * Generate all valid row combinations using MINIMUM widths.
- * This maximizes the number of tables that can fit on each row.
- */
-function generateValidRows(
-  tables: TableWithDims[],
-  containerWidth: number
-): number[][] {
-  const n = tables.length;
-  if (n === 0) return [];
-  
-  const validRows: number[][] = [];
-  const maxMask = 1 << n;
-  
-  for (let mask = 1; mask < maxMask; mask++) {
-    const indices: number[] = [];
-    let totalMinWidth = 0;
-    
-    for (let i = 0; i < n; i++) {
-      if (mask & (1 << i)) {
-        indices.push(i);
-        totalMinWidth += tables[i]!.minWidth;
-      }
-    }
-    
-    const totalWithGaps = totalMinWidth + (indices.length - 1) * GAP;
-    
-    if (totalWithGaps <= containerWidth) {
-      validRows.push(indices);
-    }
-  }
-  
-  return validRows;
-}
-
-/**
- * Calculate row fill ratio (0 to 1).
- * 1.0 = row can perfectly fill container width.
- */
-function calculateFillRatio(
-  rowIndices: number[],
-  tables: TableWithDims[],
-  containerWidth: number
-): number {
-  if (rowIndices.length === 0) return 0;
-  
-  const gapsWidth = (rowIndices.length - 1) * GAP;
-  const availableForTables = containerWidth - gapsWidth;
-  
-  const totalMax = rowIndices.reduce((sum, i) => sum + tables[i]!.maxWidth, 0);
-  
-  return Math.min(1, totalMax / availableForTables);
 }
 
 /**
@@ -267,68 +194,34 @@ function calculateRowBadness(
   return 1000;
 }
 
-/**
- * Find optimal assignment of tables to rows using dynamic programming.
- * Optimizes for: minimum total height, with badness as tiebreaker.
- * 
- * Prefers rows that fill to 100% when possible, but allows packing
- * when tables are too small to fill.
- */
-function findOptimalAssignment(
+function computeColumnWidthsForSet(
+  columnSet: number[],
   tables: TableWithDims[],
   containerWidth: number
-): number[][] {
-  const n = tables.length;
-  if (n === 0) return [];
+): number[] | null {
+  if (columnSet.length === 0) return null;
   
-  const validRows = generateValidRows(tables, containerWidth);
-  if (validRows.length === 0) {
-    return tables.map((_, i) => [i]);
+  const gapsWidth = (columnSet.length - 1) * GAP;
+  const availableForTables = containerWidth - gapsWidth;
+  if (availableForTables <= 0) return null;
+  
+  const totalMin = columnSet.reduce((sum, i) => sum + tables[i]!.minWidth, 0);
+  const totalMax = columnSet.reduce((sum, i) => sum + tables[i]!.maxWidth, 0);
+  
+  if (totalMin > availableForTables) {
+    return null;
   }
   
-  // DP: dp[mask] = { height, badness, assignment }
-  const dp = new Map<number, { height: number; badness: number; rows: number[][] }>();
-  dp.set(0, { height: 0, badness: 0, rows: [] });
-  
-  const fullMask = (1 << n) - 1;
-  
-  for (let mask = 0; mask <= fullMask; mask++) {
-    const current = dp.get(mask);
-    if (!current) continue;
-    
-    for (const row of validRows) {
-      const rowMask = row.reduce((m, i) => m | (1 << i), 0);
-      if (mask & rowMask) continue;
-      
-      const newMask = mask | rowMask;
-      const isFinalRow = newMask === fullMask;
-      
-      const rowHeight = Math.max(...row.map(i => tables[i]!.height));
-      const newHeight = current.height + rowHeight + (current.rows.length > 0 ? GAP : 0);
-      const badness = calculateRowBadness(row, tables, containerWidth, isFinalRow);
-      const newBadness = current.badness + badness;
-      
-      const existing = dp.get(newMask);
-      const isBetter = !existing || 
-        newHeight < existing.height ||
-        (newHeight === existing.height && newBadness < existing.badness);
-      
-      if (isBetter) {
-        dp.set(newMask, {
-          height: newHeight,
-          badness: newBadness,
-          rows: [...current.rows, row],
-        });
-      }
+  return columnSet.map(i => {
+    const t = tables[i]!;
+    if (totalMax <= availableForTables) {
+      return t.maxWidth;
+    } else if (totalMin >= availableForTables) {
+      return t.minWidth;
     }
-  }
-  
-  const result = dp.get(fullMask);
-  if (!result) {
-    return tables.map((_, i) => [i]);
-  }
-  
-  return result.rows;
+    const stretchFactor = (availableForTables - totalMin) / (totalMax - totalMin);
+    return Math.round(t.minWidth + (t.maxWidth - t.minWidth) * stretchFactor);
+  });
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -372,39 +265,13 @@ function distributeColumnWidths(
 /**
  * Column-based masonry layout.
  * Places tables in columns, utilizing vertical space when tables have different heights.
- * 
- * Algorithm:
- * 1. Determine column structure from first row
- * 2. Place subsequent tables in the column with the shortest height
- * 3. Tables expand to fill their column width
  */
 function assignPositionsMasonry(
-  rows: number[][],
   tables: TableWithDims[],
-  containerWidth: number
+  columnWidths: number[],
+  tableOrder: number[]
 ): TableLayout[] {
-  if (rows.length === 0) return [];
-  
-  // First, calculate widths for the first row (defines column structure)
-  const firstRow = rows[0]!;
-  const gapsWidth = (firstRow.length - 1) * GAP;
-  const availableForTables = containerWidth - gapsWidth;
-  
-  const totalMin = firstRow.reduce((sum, i) => sum + tables[i]!.minWidth, 0);
-  const totalMax = firstRow.reduce((sum, i) => sum + tables[i]!.maxWidth, 0);
-  
-  // Calculate column widths from first row
-  const columnWidths: number[] = firstRow.map(i => {
-    const t = tables[i]!;
-    if (totalMax <= availableForTables) {
-      return t.maxWidth;
-    } else if (totalMin >= availableForTables) {
-      return t.minWidth;
-    } else {
-      const stretchFactor = (availableForTables - totalMin) / (totalMax - totalMin);
-      return Math.round(t.minWidth + (t.maxWidth - t.minWidth) * stretchFactor);
-    }
-  });
+  if (columnWidths.length === 0 || tableOrder.length === 0) return [];
   
   // Calculate column X positions
   const columnXs: number[] = [];
@@ -419,118 +286,48 @@ function assignPositionsMasonry(
   
   const layouts: TableLayout[] = [];
   
-  // Place all tables
-  for (const row of rows) {
-    for (const tableIndex of row) {
-      const t = tables[tableIndex]!;
+  for (const tableIndex of tableOrder) {
+    const t = tables[tableIndex]!;
+    
+    // Find the best column for this table (shortest column that can fit the table width)
+    let bestCol = -1;
+    let bestY = Infinity;
+    
+    for (let col = 0; col < columnWidths.length; col++) {
+      const colWidth = columnWidths[col]!;
+      const colY = columnBottoms[col]!;
       
-      // Find the best column for this table (shortest column that can fit the table width)
-      let bestCol = 0;
-      let bestY = columnBottoms[0]!;
-      
-      for (let col = 0; col < columnWidths.length; col++) {
-        const colWidth = columnWidths[col]!;
-        const colY = columnBottoms[col]!;
-        
-        // Check if table can fit in this column (within reasonable range)
-        if (t.minWidth <= colWidth && colY < bestY) {
-          bestCol = col;
-          bestY = colY;
-        }
+      if (t.minWidth <= colWidth && colY < bestY) {
+        bestCol = col;
+        bestY = colY;
       }
-      
-      // If no column fits well, find the one with least height
-      if (bestY === columnBottoms[0]) {
-        for (let col = 0; col < columnWidths.length; col++) {
-          if (columnBottoms[col]! < bestY) {
-            bestCol = col;
-            bestY = columnBottoms[col]!;
-          }
-        }
-      }
-      
-      const allocatedWidth = columnWidths[bestCol]!;
-      const colWidths = t.isChart ? [] : distributeColumnWidths(t.columnRanges, allocatedWidth);
-      
-      layouts.push({
-        name: t.name,
-        x: columnXs[bestCol]!,
-        y: bestY > 0 ? bestY + GAP : 0,
-        width: allocatedWidth,
-        height: t.height,
-        columnWidths: colWidths,
-        isChart: t.isChart,
-      });
-      
-      // Update column bottom
-      columnBottoms[bestCol] = (bestY > 0 ? bestY + GAP : 0) + t.height;
     }
+    
+    // If no column fits, this layout is invalid
+    if (bestCol === -1) {
+      return [];
+    }
+    
+    const allocatedWidth = columnWidths[bestCol]!;
+    const colWidths = t.isChart ? [] : distributeColumnWidths(t.columnRanges, allocatedWidth);
+    
+    layouts.push({
+      name: t.name,
+      x: columnXs[bestCol]!,
+      y: bestY > 0 ? bestY + GAP : 0,
+      width: allocatedWidth,
+      height: t.height,
+      columnWidths: colWidths,
+      isChart: t.isChart,
+    });
+    
+    // Update column bottom
+    columnBottoms[bestCol] = (bestY > 0 ? bestY + GAP : 0) + t.height;
   }
   
   return layouts;
 }
 
-/**
- * Convert row assignments to absolute positions (legacy row-based).
- * Expands tables to fill available row width.
- */
-function assignPositionsRowBased(
-  rows: number[][],
-  tables: TableWithDims[],
-  containerWidth: number
-): TableLayout[] {
-  const layouts: TableLayout[] = [];
-  let y = 0;
-  
-  for (const row of rows) {
-    const rowHeight = Math.max(...row.map(i => tables[i]!.height));
-    const gapsWidth = (row.length - 1) * GAP;
-    const availableForTables = containerWidth - gapsWidth;
-    
-    // Calculate how to distribute width among tables in this row
-    const totalMin = row.reduce((sum, i) => sum + tables[i]!.minWidth, 0);
-    const totalMax = row.reduce((sum, i) => sum + tables[i]!.maxWidth, 0);
-    
-    // Calculate each table's allocated width
-    const tableWidths: number[] = row.map(i => {
-      const t = tables[i]!;
-      if (totalMax <= availableForTables) {
-        // Room for everyone at max
-        return t.maxWidth;
-      } else if (totalMin >= availableForTables) {
-        // Must use mins
-        return t.minWidth;
-      } else {
-        // Proportional distribution
-        const stretchFactor = (availableForTables - totalMin) / (totalMax - totalMin);
-        return Math.round(t.minWidth + (t.maxWidth - t.minWidth) * stretchFactor);
-      }
-    });
-    
-    let x = 0;
-    for (let idx = 0; idx < row.length; idx++) {
-      const tableIndex = row[idx]!;
-      const t = tables[tableIndex]!;
-      const allocatedWidth = tableWidths[idx]!;
-      const columnWidths = t.isChart ? [] : distributeColumnWidths(t.columnRanges, allocatedWidth);
-      
-      layouts.push({
-        name: t.name,
-        x,
-        y,
-        width: allocatedWidth,
-        height: t.height,
-        columnWidths,
-        isChart: t.isChart,
-      });
-      x += allocatedWidth + GAP;
-    }
-    
-    y += rowHeight + GAP;
-  }
-  
-  return layouts;
-}
 
 /**
  * Main entry point: compute optimal layout for tables
@@ -557,16 +354,94 @@ export function computeLayout(
     };
   });
   
-  // Step 2: Find optimal row assignment (uses min widths for packing)
-  const rows = findOptimalAssignment(tablesWithDims, containerWidth);
+  // Step 2: Choose column set that minimizes height, then badness, then prefers more columns
+  const n = tablesWithDims.length;
+  const maxMask = 1 << n;
+  const tableOrder = [...tablesWithDims]
+    .map(t => t.index)
+    .sort((a, b) => {
+      const ta = tablesWithDims[a]!;
+      const tb = tablesWithDims[b]!;
+      if (tb.height !== ta.height) return tb.height - ta.height;
+      if (tb.minWidth !== ta.minWidth) return tb.minWidth - ta.minWidth;
+      return ta.index - tb.index;
+    });
   
-  // Step 3: Compute positions using true masonry layout (utilizes vertical space)
-  const layouts = assignPositionsMasonry(rows, tablesWithDims, containerWidth);
+  let bestLayouts: TableLayout[] = [];
+  let bestHeight = Infinity;
+  let bestBadness = Infinity;
+  let bestColumns = 0;
   
-  // Step 4: Calculate total height
-  const totalHeight = layouts.length > 0
-    ? Math.max(...layouts.map(l => l.y + l.height))
-    : 0;
+  const canEnumerate = n <= 10;
+  if (canEnumerate) {
+    for (let mask = 1; mask < maxMask; mask++) {
+      const columnSet: number[] = [];
+      for (let i = 0; i < n; i++) {
+        if (mask & (1 << i)) columnSet.push(i);
+      }
+      
+      const columnWidths = computeColumnWidthsForSet(columnSet, tablesWithDims, containerWidth);
+      if (!columnWidths) continue;
+      
+      const maxColWidth = Math.max(...columnWidths);
+      const anyTooWide = tablesWithDims.some(t => t.minWidth > maxColWidth);
+      if (anyTooWide) continue;
+      
+      const layouts = assignPositionsMasonry(tablesWithDims, columnWidths, tableOrder);
+      if (layouts.length === 0) continue;
+      
+      const height = Math.max(...layouts.map(l => l.y + l.height));
+      const badness = calculateRowBadness(columnSet, tablesWithDims, containerWidth, true);
+      
+      const isBetter =
+        height < bestHeight ||
+        (height === bestHeight && badness < bestBadness) ||
+        (height === bestHeight && badness === bestBadness && columnSet.length > bestColumns);
+      
+      if (isBetter) {
+        bestLayouts = layouts;
+        bestHeight = height;
+        bestBadness = badness;
+        bestColumns = columnSet.length;
+      }
+    }
+  }
   
-  return { tables: layouts, totalHeight };
+  if (bestLayouts.length === 0) {
+    // Heuristic fallback: maximize columns using minimum widths
+    const indices = tablesWithDims.map(t => t.index);
+    indices.sort((a, b) => {
+      const ta = tablesWithDims[a]!;
+      const tb = tablesWithDims[b]!;
+      if (ta.minWidth !== tb.minWidth) return ta.minWidth - tb.minWidth;
+      return ta.index - tb.index;
+    });
+    
+    const columnSet: number[] = [];
+    let usedWidth = 0;
+    for (const idx of indices) {
+      const t = tablesWithDims[idx]!;
+      const nextWidth = usedWidth === 0 ? t.minWidth : usedWidth + GAP + t.minWidth;
+      if (nextWidth <= containerWidth) {
+        columnSet.push(idx);
+        usedWidth = nextWidth;
+      }
+    }
+    
+    if (columnSet.length === 0) {
+      columnSet.push(indices[0]!);
+    }
+    
+    let columnWidths = computeColumnWidthsForSet(columnSet, tablesWithDims, containerWidth) ?? [containerWidth];
+    bestLayouts = assignPositionsMasonry(tablesWithDims, columnWidths, tableOrder);
+    if (bestLayouts.length === 0) {
+      columnWidths = [containerWidth];
+      bestLayouts = assignPositionsMasonry(tablesWithDims, columnWidths, tableOrder);
+    }
+    bestHeight = bestLayouts.length > 0
+      ? Math.max(...bestLayouts.map(l => l.y + l.height))
+      : 0;
+  }
+  
+  return { tables: bestLayouts, totalHeight: bestHeight === Infinity ? 0 : bestHeight };
 }

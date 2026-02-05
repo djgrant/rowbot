@@ -255,4 +255,34 @@ describe('computeLayout', () => {
     // With masonry, short tables should stack in the shorter column
     // rather than all waiting for the tall table to finish
   });
+
+  test('header width can exceed max column width without breaking layout', () => {
+    const longHeader = 'x'.repeat(200);
+    const tables = [makeTable('long_header', [longHeader], 2)];
+    
+    const result = computeLayout(tables, 1000);
+    const layout = result.tables[0]!;
+    
+    expect(layout.width).toBeGreaterThan(400);
+    expect(result.totalHeight).toBe(layout.height);
+  });
+
+  test('tables are never placed in columns narrower than their minimum width', () => {
+    const tables = [
+      makeTable('wide', ['this_is_a_very_long_header_name_to_force_width'], 2),
+      makeTable('narrow1', ['id'], 2),
+      makeTable('narrow2', ['id'], 2),
+    ];
+    
+    const result = computeLayout(tables, 400);
+    
+    for (const layout of result.tables) {
+      const table = tables.find(t => t.name === layout.name)!;
+      const minWidth = table.schema.reduce((sum, col) => {
+        return sum + Math.ceil(col.name.length * 7.2 + 30 + 16);
+      }, 0) + 2;
+      
+      expect(layout.width).toBeGreaterThanOrEqual(minWidth);
+    }
+  });
 });
