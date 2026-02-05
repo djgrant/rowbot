@@ -448,46 +448,80 @@ export function computeLayout(
   let bestTruncation = Infinity;
   let bestColumns = 0;
   
-  const canEnumerate = n <= 10;
-  if (canEnumerate) {
+  const columnSets: number[][] = [];
+
+  if (n <= 10) {
     for (let mask = 1; mask < maxMask; mask++) {
       const columnSet: number[] = [];
       for (let i = 0; i < n; i++) {
         if (mask & (1 << i)) columnSet.push(i);
       }
-      
-      const columnWidthsRaw = computeColumnWidthsForSet(columnSet, tablesWithDims, containerWidth);
-      const columnWidths = columnWidthsRaw ? sortColumnsForPlacement(columnWidthsRaw) : null;
-      if (!columnWidths) continue;
-      
-      const maxColWidth = Math.max(...columnWidths);
-      const anyTooWide = tablesWithDims.some(t => t.minWidth > maxColWidth);
-      if (anyTooWide) continue;
-      
-      const layouts = assignPositionsMasonry(tablesWithDims, columnWidths, tableOrder);
-      if (layouts.length === 0) continue;
-      
-      const height = Math.max(...layouts.map(l => l.y + l.height));
-      const badness = calculateRowBadness(columnSet, tablesWithDims, containerWidth, true);
-      const truncation = tablesWithDims.reduce((sum, t) => {
-        const ideal = t.contentWeight;
-        if (ideal <= maxColWidth) return sum;
-        return sum + (ideal - maxColWidth) / ideal;
-      }, 0);
-      
-      const isBetter =
-        height < bestHeight ||
-        (height === bestHeight && truncation < bestTruncation) ||
-        (height === bestHeight && truncation === bestTruncation && badness < bestBadness) ||
-        (height === bestHeight && truncation === bestTruncation && badness === bestBadness && columnSet.length > bestColumns);
-      
-      if (isBetter) {
-        bestLayouts = layouts;
-        bestHeight = height;
-        bestBadness = badness;
-        bestTruncation = truncation;
-        bestColumns = columnSet.length;
+      columnSets.push(columnSet);
+    }
+  } else {
+    // Greedy column candidates: scales to unlimited tables without exponential search.
+    const indices = tablesWithDims.map(t => t.index);
+    indices.sort((a, b) => {
+      const ta = tablesWithDims[a]!;
+      const tb = tablesWithDims[b]!;
+      if (ta.minWidth !== tb.minWidth) return ta.minWidth - tb.minWidth;
+      return ta.index - tb.index;
+    });
+
+    const maxSet: number[] = [];
+    let usedWidth = 0;
+    for (const idx of indices) {
+      const t = tablesWithDims[idx]!;
+      const nextWidth = usedWidth === 0 ? t.minWidth : usedWidth + GAP + t.minWidth;
+      if (nextWidth <= containerWidth) {
+        maxSet.push(idx);
+        usedWidth = nextWidth;
+      } else {
+        break;
       }
+    }
+
+    if (maxSet.length === 0) {
+      maxSet.push(indices[0]!);
+    }
+
+    for (let k = 1; k <= maxSet.length; k++) {
+      columnSets.push(maxSet.slice(0, k));
+    }
+  }
+
+  for (const columnSet of columnSets) {
+    const columnWidthsRaw = computeColumnWidthsForSet(columnSet, tablesWithDims, containerWidth);
+    const columnWidths = columnWidthsRaw ? sortColumnsForPlacement(columnWidthsRaw) : null;
+    if (!columnWidths) continue;
+    
+    const maxColWidth = Math.max(...columnWidths);
+    const anyTooWide = tablesWithDims.some(t => t.minWidth > maxColWidth);
+    if (anyTooWide) continue;
+    
+    const layouts = assignPositionsMasonry(tablesWithDims, columnWidths, tableOrder);
+    if (layouts.length === 0) continue;
+    
+    const height = Math.max(...layouts.map(l => l.y + l.height));
+    const badness = calculateRowBadness(columnSet, tablesWithDims, containerWidth, true);
+    const truncation = tablesWithDims.reduce((sum, t) => {
+      const ideal = t.contentWeight;
+      if (ideal <= maxColWidth) return sum;
+      return sum + (ideal - maxColWidth) / ideal;
+    }, 0);
+    
+    const isBetter =
+      height < bestHeight ||
+      (height === bestHeight && truncation < bestTruncation) ||
+      (height === bestHeight && truncation === bestTruncation && badness < bestBadness) ||
+      (height === bestHeight && truncation === bestTruncation && badness === bestBadness && columnSet.length > bestColumns);
+    
+    if (isBetter) {
+      bestLayouts = layouts;
+      bestHeight = height;
+      bestBadness = badness;
+      bestTruncation = truncation;
+      bestColumns = columnSet.length;
     }
   }
   
