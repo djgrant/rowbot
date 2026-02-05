@@ -472,6 +472,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  height: 100%;
   max-width: 100%;
   min-width: 0;
 }
@@ -604,9 +605,10 @@ body {
   border-radius: 6px;
   overflow: auto;
   box-sizing: border-box;
+  flex: 1 1 auto;
+  min-height: 0;
   width: 100%;
   max-width: 100%;
-  max-height: 500px;
 }
 
 .data-table {
@@ -685,6 +687,10 @@ body {
 
 .data-table tbody tr:last-child td {
   border-bottom: none;
+}
+
+.data-table tbody tr.filler-row td {
+  color: transparent;
 }
 
 .data-table tr:hover td {

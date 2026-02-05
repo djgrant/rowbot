@@ -28,6 +28,14 @@ import RefChip from './RefChip';
 
 declare const Chart: any;
 
+const TABLE_HEADER_HEIGHT = 28;
+const TABLE_WRAPPER_GAP = 6;
+const TH_HEIGHT = 41;
+const TD_HEIGHT = 41;
+const TABLE_BOX_BORDER = 2;
+const TABLE_CHROME_HEIGHT =
+  TABLE_HEADER_HEIGHT + TABLE_WRAPPER_GAP + TH_HEIGHT + TABLE_BOX_BORDER;
+
 // Track which wrapper is being hovered for pin icon swap
 const [localHoveredWrapper, setLocalHoveredWrapper] = createSignal<string | null>(null);
 
@@ -397,6 +405,13 @@ const TableViewer: Component<{ showTabs: boolean }> = (props) => {
       const l = layout();
       return l?.columnWidths[colIndex];
     };
+    const fillerRowCount = () => {
+      const l = layout();
+      if (!l) return 0;
+      const visibleBodyPx = Math.max(0, l.height - TABLE_CHROME_HEIGHT);
+      const slotRows = Math.floor(visibleBodyPx / TD_HEIGHT);
+      return Math.max(0, slotRows - sortedRows().length);
+    };
 
     return (
       <div class="masonry-item" style={layoutStyle()}>
@@ -526,6 +541,15 @@ const TableViewer: Component<{ showTabs: boolean }> = (props) => {
                       </tr>
                     );
                   }}
+                </For>
+                <For each={Array.from({ length: fillerRowCount() })}>
+                  {(_, idx) => (
+                    <tr class="filler-row" aria-hidden="true">
+                      <For each={columns}>
+                        {() => <td>&nbsp;</td>}
+                      </For>
+                    </tr>
+                  )}
                 </For>
               </tbody>
             </table>

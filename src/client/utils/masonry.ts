@@ -159,8 +159,8 @@ function calculateTableWidthRange(
   const weight =
     columnRanges.reduce((sum, r) => sum + r.weight, 0) + TABLE_BOX_BORDER;
 
-  // Height: table-header + th row + td rows + wrapper gap + table-box border
-  const rowCount = Math.min(table.rows.length, 12);
+  // Height baseline: show up to 6 body rows before scrolling/expansion logic.
+  const rowCount = Math.min(table.rows.length, 6);
   const height =
     TABLE_HEADER_HEIGHT +
     TABLE_WRAPPER_GAP +
@@ -672,5 +672,35 @@ export function computeLayout(
       ? 0
       : Math.max(...layouts.map((t) => t.y + t.height));
 
-  return { tables: layouts, totalHeight };
+  // Vertical fill optimization for tables:
+  // If there is a gap before the next overlapping table, expand table height
+  // by whole row increments so the space can be consumed with filler rows.
+  for (const layout of layouts) {
+    if (layout.isChart) continue;
+
+    const bottom = layout.y + layout.height;
+    let nextY = Number.POSITIVE_INFINITY;
+    for (const other of layouts) {
+      if (other.name === layout.name) continue;
+      if (other.y < bottom) continue;
+      const overlapX =
+        layout.x < other.x + other.width && layout.x + layout.width > other.x;
+      if (!overlapX) continue;
+      nextY = Math.min(nextY, other.y);
+    }
+
+    if (!Number.isFinite(nextY)) continue;
+    const available = nextY - GAP - bottom;
+    if (available <= 0) continue;
+    const extraRows = Math.floor(available / TD_HEIGHT);
+    if (extraRows <= 0) continue;
+    layout.height += extraRows * TD_HEIGHT;
+  }
+
+  const adjustedTotalHeight =
+    layouts.length === 0
+      ? 0
+      : Math.max(...layouts.map((t) => t.y + t.height));
+
+  return { tables: layouts, totalHeight: adjustedTotalHeight };
 }
