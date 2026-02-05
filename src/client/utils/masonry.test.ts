@@ -285,4 +285,15 @@ describe('computeLayout', () => {
       expect(layout.width).toBeGreaterThanOrEqual(minWidth);
     }
   });
+
+  test('handles large number of tables without failing', () => {
+    const tables = Array.from({ length: 200 }, (_, i) =>
+      makeTable(`t${i}`, ['id', 'name'], 3)
+    );
+
+    const result = computeLayout(tables, 1200);
+
+    expect(result.tables.length).toBe(200);
+    expect(result.totalHeight).toBeGreaterThan(0);
+  });
 });

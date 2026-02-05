@@ -198,9 +198,10 @@ const ChatPanel: Component = () => {
                         classList={{ active: isActive, 'greyed-out': isGreyedOut }}
                         data-snapshot-id={message().snapshotId}
                         data-msg-index={idx()}
-                        onClick={() =>
-                          message().snapshotId && handleMessageClick(message().snapshotId, idx())
-                        }
+                        onClick={() => {
+                          const snapshotId = message().snapshotId;
+                          if (snapshotId) handleMessageClick(snapshotId, idx());
+                        }}
                       >
                         <div class="snapshot-card">
                           <Show when={!snapshot()}>

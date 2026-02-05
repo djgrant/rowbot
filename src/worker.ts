@@ -6,7 +6,9 @@ import type { ChatRequest, ResetRequest, RestoreRequest, DatabaseAdapter } from 
 
 export { SqlSessionV2 };
 
-interface Env extends DurableObjectEnv {}
+interface Env extends DurableObjectEnv {
+  TURNSTILE_DISABLED?: string;
+}
 
 const app = new Hono<{ Bindings: Env }>();
 

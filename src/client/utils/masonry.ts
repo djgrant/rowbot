@@ -311,91 +311,129 @@ function distributeColumnWidths(
 }
 
 /**
- * Column-based masonry layout.
- * Places tables in columns, utilizing vertical space when tables have different heights.
+ * Row-based packing with variable widths (no holes).
+ * Preserves order and expands within/beyond max to fully fill each row.
  */
-function assignPositionsMasonry(
+interface RowEntry {
+  layoutIndex: number;
+  tableIndex: number;
+}
+
+function assignPositionsFreeform(
   tables: TableWithDims[],
-  columnWidths: number[],
+  containerWidth: number,
   tableOrder: number[]
 ): TableLayout[] {
-  if (columnWidths.length === 0 || tableOrder.length === 0) return [];
-  
-  // Calculate column X positions
-  const columnXs: number[] = [];
-  let x = 0;
-  for (const w of columnWidths) {
-    columnXs.push(x);
-    x += w + GAP;
-  }
-  
-  // Track the bottom Y of each column
-  const columnBottoms: number[] = new Array(columnWidths.length).fill(0);
-  
+  if (tableOrder.length === 0 || containerWidth <= 0) return [];
+
   const layouts: TableLayout[] = [];
-  
-  const centerIndex = (columnWidths.length - 1) / 2;
-  const widthBias = 0.1;
-  const centerBias = 8;
-  
-  for (const tableIndex of tableOrder) {
-    const t = tables[tableIndex]!;
-    
-    // Find the best column for this table (shortest column that can fit the table width)
-    let bestCol = -1;
-    let bestScore = Infinity;
-    let bestY = 0;
-    
-    for (let col = 0; col < columnWidths.length; col++) {
-      const colWidth = columnWidths[col]!;
-      const colY = columnBottoms[col]!;
-      
-      if (t.minWidth <= colWidth) {
-        let score = colY - colWidth * widthBias;
-        if (t.isJunction) {
-          score += Math.abs(col - centerIndex) * centerBias;
+
+  let rowY = 0;
+  let rowHeight = 0;
+  let rowUsed = 0;
+  let rowEntries: RowEntry[] = [];
+
+  const finalizeRow = () => {
+    if (rowEntries.length === 0) return;
+    const remaining = containerWidth - rowUsed;
+    if (remaining > 0) {
+      // Expand within max first, then beyond max (minimize expansion).
+      let remainingExtra = remaining;
+
+      // Fill slack toward max.
+      while (remainingExtra > 0) {
+        let bestSlack = 0;
+        let bestIdx = -1;
+        for (const entry of rowEntries) {
+          const layout = layouts[entry.layoutIndex]!;
+          const t = tables[entry.tableIndex]!;
+          const slack = Math.max(0, t.maxWidth - layout.width);
+          if (slack > bestSlack) {
+            bestSlack = slack;
+            bestIdx = entry.layoutIndex;
+          }
         }
-        if (score < bestScore) {
-          bestCol = col;
-          bestScore = score;
-          bestY = colY;
+        if (bestSlack <= 0 || bestIdx === -1) break;
+        const add = Math.min(bestSlack, remainingExtra);
+        layouts[bestIdx]!.width += add;
+        remainingExtra -= add;
+      }
+
+      // If still remaining, expand the table with the largest max width / weight.
+      if (remainingExtra > 0) {
+        let bestIdx = rowEntries[0]!.layoutIndex;
+        let bestScore = -Infinity;
+        for (const entry of rowEntries) {
+          const t = tables[entry.tableIndex]!;
+          const score = Math.max(t.maxWidth, t.contentWeight);
+          if (score > bestScore) {
+            bestScore = score;
+            bestIdx = entry.layoutIndex;
+          }
+        }
+        layouts[bestIdx]!.width += remainingExtra;
+      }
+
+      // Recompute column widths for resized tables in this row.
+      for (const entry of rowEntries) {
+        const layout = layouts[entry.layoutIndex]!;
+        const t = tables[entry.tableIndex]!;
+        if (!t.isChart) {
+          layout.columnWidths = distributeColumnWidths(t.columnRanges, layout.width);
         }
       }
     }
-    
-    // If no column fits, this layout is invalid
-    if (bestCol === -1) {
-      return [];
+
+    // Reflow x positions to avoid gaps.
+    let cursor = 0;
+    for (const entry of rowEntries) {
+      const layout = layouts[entry.layoutIndex]!;
+      layout.x = cursor;
+      layout.y = rowY;
+      cursor += layout.width + GAP;
     }
-    
-    const allocatedWidth = columnWidths[bestCol]!;
-    const colWidths = t.isChart ? [] : distributeColumnWidths(t.columnRanges, allocatedWidth);
-    
+
+    // Next row
+    rowY += rowHeight + GAP;
+    rowHeight = 0;
+    rowUsed = 0;
+    rowEntries = [];
+  };
+
+  for (const tableIndex of tableOrder) {
+    const t = tables[tableIndex]!;
+    const minW = Math.min(t.minWidth, containerWidth);
+    const maxW = Math.min(t.maxWidth, containerWidth);
+
+    const gap = rowEntries.length > 0 ? GAP : 0;
+    const required = gap + minW;
+    if (rowUsed + required > containerWidth) {
+      finalizeRow();
+    }
+
+    const newGap = rowEntries.length > 0 ? GAP : 0;
+    const remaining = containerWidth - rowUsed - newGap;
+    const width = Math.min(maxW, remaining);
+
+    const layoutIndex = layouts.length;
     layouts.push({
       name: t.name,
-      x: columnXs[bestCol]!,
-      y: bestY > 0 ? bestY + GAP : 0,
-      width: allocatedWidth,
+      x: rowUsed + newGap,
+      y: rowY,
+      width,
       height: t.height,
-      columnWidths: colWidths,
+      columnWidths: t.isChart ? [] : distributeColumnWidths(t.columnRanges, width),
       isChart: t.isChart,
     });
-    
-    // Update column bottom
-    columnBottoms[bestCol] = (bestY > 0 ? bestY + GAP : 0) + t.height;
-  }
-  
-  return layouts;
-}
 
-function sortColumnsForPlacement(columnWidths: number[]): number[] {
-  return columnWidths
-    .map((width, index) => ({ width, index }))
-    .sort((a, b) => {
-      if (b.width !== a.width) return b.width - a.width;
-      return a.index - b.index;
-    })
-    .map(c => c.width);
+    rowEntries.push({ layoutIndex, tableIndex });
+    rowUsed += newGap + width;
+    rowHeight = Math.max(rowHeight, t.height);
+  }
+
+  finalizeRow();
+
+  return layouts;
 }
 
 
@@ -442,126 +480,10 @@ export function computeLayout(
       return ta.index - tb.index;
     });
   
-  let bestLayouts: TableLayout[] = [];
-  let bestHeight = Infinity;
-  let bestBadness = Infinity;
-  let bestTruncation = Infinity;
-  let bestColumns = 0;
+  const layouts = assignPositionsFreeform(tablesWithDims, containerWidth, tableOrder);
+  const height = layouts.length > 0
+    ? Math.max(...layouts.map(l => l.y + l.height))
+    : 0;
   
-  const columnSets: number[][] = [];
-
-  if (n <= 10) {
-    for (let mask = 1; mask < maxMask; mask++) {
-      const columnSet: number[] = [];
-      for (let i = 0; i < n; i++) {
-        if (mask & (1 << i)) columnSet.push(i);
-      }
-      columnSets.push(columnSet);
-    }
-  } else {
-    // Greedy column candidates: scales to unlimited tables without exponential search.
-    const indices = tablesWithDims.map(t => t.index);
-    indices.sort((a, b) => {
-      const ta = tablesWithDims[a]!;
-      const tb = tablesWithDims[b]!;
-      if (ta.minWidth !== tb.minWidth) return ta.minWidth - tb.minWidth;
-      return ta.index - tb.index;
-    });
-
-    const maxSet: number[] = [];
-    let usedWidth = 0;
-    for (const idx of indices) {
-      const t = tablesWithDims[idx]!;
-      const nextWidth = usedWidth === 0 ? t.minWidth : usedWidth + GAP + t.minWidth;
-      if (nextWidth <= containerWidth) {
-        maxSet.push(idx);
-        usedWidth = nextWidth;
-      } else {
-        break;
-      }
-    }
-
-    if (maxSet.length === 0) {
-      maxSet.push(indices[0]!);
-    }
-
-    for (let k = 1; k <= maxSet.length; k++) {
-      columnSets.push(maxSet.slice(0, k));
-    }
-  }
-
-  for (const columnSet of columnSets) {
-    const columnWidthsRaw = computeColumnWidthsForSet(columnSet, tablesWithDims, containerWidth);
-    const columnWidths = columnWidthsRaw ? sortColumnsForPlacement(columnWidthsRaw) : null;
-    if (!columnWidths) continue;
-    
-    const maxColWidth = Math.max(...columnWidths);
-    const anyTooWide = tablesWithDims.some(t => t.minWidth > maxColWidth);
-    if (anyTooWide) continue;
-    
-    const layouts = assignPositionsMasonry(tablesWithDims, columnWidths, tableOrder);
-    if (layouts.length === 0) continue;
-    
-    const height = Math.max(...layouts.map(l => l.y + l.height));
-    const badness = calculateRowBadness(columnSet, tablesWithDims, containerWidth, true);
-    const truncation = tablesWithDims.reduce((sum, t) => {
-      const ideal = t.contentWeight;
-      if (ideal <= maxColWidth) return sum;
-      return sum + (ideal - maxColWidth) / ideal;
-    }, 0);
-    
-    const isBetter =
-      height < bestHeight ||
-      (height === bestHeight && truncation < bestTruncation) ||
-      (height === bestHeight && truncation === bestTruncation && badness < bestBadness) ||
-      (height === bestHeight && truncation === bestTruncation && badness === bestBadness && columnSet.length > bestColumns);
-    
-    if (isBetter) {
-      bestLayouts = layouts;
-      bestHeight = height;
-      bestBadness = badness;
-      bestTruncation = truncation;
-      bestColumns = columnSet.length;
-    }
-  }
-  
-  if (bestLayouts.length === 0) {
-    // Heuristic fallback: maximize columns using minimum widths
-    const indices = tablesWithDims.map(t => t.index);
-    indices.sort((a, b) => {
-      const ta = tablesWithDims[a]!;
-      const tb = tablesWithDims[b]!;
-      if (ta.minWidth !== tb.minWidth) return ta.minWidth - tb.minWidth;
-      return ta.index - tb.index;
-    });
-    
-    const columnSet: number[] = [];
-    let usedWidth = 0;
-    for (const idx of indices) {
-      const t = tablesWithDims[idx]!;
-      const nextWidth = usedWidth === 0 ? t.minWidth : usedWidth + GAP + t.minWidth;
-      if (nextWidth <= containerWidth) {
-        columnSet.push(idx);
-        usedWidth = nextWidth;
-      }
-    }
-    
-    if (columnSet.length === 0) {
-      columnSet.push(indices[0]!);
-    }
-    
-    let columnWidths = computeColumnWidthsForSet(columnSet, tablesWithDims, containerWidth) ?? [containerWidth];
-    columnWidths = sortColumnsForPlacement(columnWidths);
-    bestLayouts = assignPositionsMasonry(tablesWithDims, columnWidths, tableOrder);
-    if (bestLayouts.length === 0) {
-      columnWidths = [containerWidth];
-      columnWidths = sortColumnsForPlacement(columnWidths);
-      bestLayouts = assignPositionsMasonry(tablesWithDims, columnWidths, tableOrder);
-    }
-    bestHeight = bestLayouts.length > 0
-      ? Math.max(...bestLayouts.map(l => l.y + l.height))
-      : 0;
-  }
-  
-  return { tables: bestLayouts, totalHeight: bestHeight === Infinity ? 0 : bestHeight };
+  return { tables: layouts, totalHeight: height };
 }
