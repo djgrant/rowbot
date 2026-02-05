@@ -72,6 +72,7 @@ export interface LayoutResult {
 interface ColumnWidthRange {
   min: number;  // Minimum usable width (header + sort icon)
   max: number;  // Maximum useful width (fits all content)
+  weight: number; // Unclamped content width for expansion weighting
 }
 
 interface TableWidthRange {
@@ -79,6 +80,7 @@ interface TableWidthRange {
   max: number;           // Sum of column maxes + chrome
   preferred: number;     // Natural width based on content
   columnRanges: ColumnWidthRange[];
+  weight: number;        // Unclamped content width for expansion weighting
 }
 
 function calculateColumnWidthRange(
@@ -104,7 +106,8 @@ function calculateColumnWidthRange(
   // This ensures tables don't scroll horizontally to see headers
   const min = headerMin;
   
-  return { min, max };
+  const weight = Math.max(headerWidth, contentWidth);
+  return { min, max, weight };
 }
 
 function calculateTableWidthRange(table: TableData): TableWidthRange & { height: number; isChart: boolean } {
@@ -115,6 +118,7 @@ function calculateTableWidthRange(table: TableData): TableWidthRange & { height:
       max: CHART_MAX_WIDTH,
       preferred: CHART_MAX_WIDTH,
       columnRanges: [], // No columns for charts
+      weight: CHART_MAX_WIDTH,
       height: CHART_HEIGHT,
       isChart: true,
     };
@@ -127,12 +131,13 @@ function calculateTableWidthRange(table: TableData): TableWidthRange & { height:
   const min = columnRanges.reduce((sum, r) => sum + r.min, 0) + TABLE_BOX_BORDER;
   const max = columnRanges.reduce((sum, r) => sum + r.max, 0) + TABLE_BOX_BORDER;
   const preferred = max; // Natural width is max (show all content)
+  const weight = columnRanges.reduce((sum, r) => sum + r.weight, 0) + TABLE_BOX_BORDER;
   
   // Height: table-header + th row + td rows + wrapper gap + table-box border
   const rowCount = Math.min(table.rows.length, 12);
   const height = TABLE_HEADER_HEIGHT + TABLE_WRAPPER_GAP + TH_HEIGHT + (rowCount * TD_HEIGHT) + TABLE_BOX_BORDER;
   
-  return { min, max, preferred, columnRanges, height, isChart: false };
+  return { min, max, preferred, columnRanges, weight, height, isChart: false };
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -146,6 +151,7 @@ interface TableWithDims {
   maxWidth: number;        // Maximum table width  
   height: number;
   columnRanges: ColumnWidthRange[];
+  contentWeight: number;   // Unclamped content width for expansion weighting
   isChart: boolean;
 }
 
@@ -220,7 +226,7 @@ function computeColumnWidthsForSet(
   if (baseTotal >= availableForTables) return baseWidths;
   
   const extra = availableForTables - baseTotal;
-  const weights = columnSet.map((i, idx) => Math.max(1, baseWidths[idx] ?? tables[i]!.maxWidth));
+  const weights = columnSet.map(i => Math.max(1, tables[i]!.contentWeight));
   const weightTotal = weights.reduce((sum, w) => sum + w, 0);
   
   const expanded = baseWidths.map((w, idx) => w + Math.floor((extra * weights[idx]!) / weightTotal));
@@ -267,7 +273,7 @@ function distributeColumnWidths(
     const extra = availableForColumns - baseTotal;
     if (extra <= 0) return base;
     
-    const weights = base.map(w => Math.max(1, w));
+    const weights = base.map((_, idx) => Math.max(1, columnRanges[idx]!.weight));
     const weightTotal = weights.reduce((sum, w) => sum + w, 0);
     const expanded = base.map((w, idx) => w + Math.floor((extra * weights[idx]!) / weightTotal));
     let distributed = expanded.reduce((sum, w) => sum + w, 0);
@@ -380,6 +386,7 @@ export function computeLayout(
       maxWidth: Math.min(range.max, containerWidth),
       height: range.height,
       columnRanges: range.columnRanges,
+      contentWeight: range.weight,
       isChart: range.isChart,
     };
   });
@@ -393,6 +400,7 @@ export function computeLayout(
       const ta = tablesWithDims[a]!;
       const tb = tablesWithDims[b]!;
       if (tb.height !== ta.height) return tb.height - ta.height;
+      if (tb.contentWeight !== ta.contentWeight) return tb.contentWeight - ta.contentWeight;
       if (tb.minWidth !== ta.minWidth) return tb.minWidth - ta.minWidth;
       return ta.index - tb.index;
     });
@@ -400,6 +408,7 @@ export function computeLayout(
   let bestLayouts: TableLayout[] = [];
   let bestHeight = Infinity;
   let bestBadness = Infinity;
+  let bestTruncation = Infinity;
   let bestColumns = 0;
   
   const canEnumerate = n <= 10;
@@ -422,16 +431,23 @@ export function computeLayout(
       
       const height = Math.max(...layouts.map(l => l.y + l.height));
       const badness = calculateRowBadness(columnSet, tablesWithDims, containerWidth, true);
+      const truncation = tablesWithDims.reduce((sum, t) => {
+        const ideal = t.contentWeight;
+        if (ideal <= maxColWidth) return sum;
+        return sum + (ideal - maxColWidth) / ideal;
+      }, 0);
       
       const isBetter =
         height < bestHeight ||
-        (height === bestHeight && badness < bestBadness) ||
-        (height === bestHeight && badness === bestBadness && columnSet.length > bestColumns);
+        (height === bestHeight && truncation < bestTruncation) ||
+        (height === bestHeight && truncation === bestTruncation && badness < bestBadness) ||
+        (height === bestHeight && truncation === bestTruncation && badness === bestBadness && columnSet.length > bestColumns);
       
       if (isBetter) {
         bestLayouts = layouts;
         bestHeight = height;
         bestBadness = badness;
+        bestTruncation = truncation;
         bestColumns = columnSet.length;
       }
     }
