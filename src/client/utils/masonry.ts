@@ -1,46 +1,34 @@
-/**
- * Masonry Layout Engine (Spec-driven)
- *
- * Objective:
- * - Implement the bin-packing + upside-down skyline layout from docs/layout-spec.md.
- * - Precompute sizes from content (no DOM measurement), then pack globally.
- * - Use a heuristic, multi-pass search: rank + sort tables, greedily place into
- *   the skyline, score the result, and retry with alternate orders.
- *
- * This file intentionally keeps the packing logic self-contained so future
- * contributors can evolve the heuristic without touching rendering code.
- */
-
 // ═══════════════════════════════════════════════════════════════════════════
 // CSS-derived constants (must match styles.css)
 // ═══════════════════════════════════════════════════════════════════════════
 
 // Column constraints
-const MIN_COL_WIDTH = 52;    // .data-table th/td min-width
-const MAX_COL_WIDTH = 400;   // .data-table td max-width
+const MIN_COL_WIDTH = 52; // .data-table th/td min-width
+const MAX_COL_WIDTH = 400; // .data-table td max-width
 
 // Typography
-const CHAR_WIDTH = 7.2;      // Monospace char width at 13px font-size
-const CELL_H_PADDING = 30;   // th/td padding: 15px * 2
-const SORT_ICON_WIDTH = 16;  // .sort-icon margin-left + icon width
+const CHAR_WIDTH = 7.2; // Monospace char width at 13px font-size
+const CELL_H_PADDING = 30; // th/td padding: 15px * 2
+const SORT_ICON_WIDTH = 16; // .sort-icon margin-left + icon width
 
 // Heights
-const TH_HEIGHT = 41;        // th: padding 10px*2 + font 12px + border 1px + line-height
-const TD_HEIGHT = 41;        // td: padding 10px*2 + content ~20px + border 1px
+const TH_HEIGHT = 41; // th: padding 10px*2 + font 12px + border 1px + line-height
+const TD_HEIGHT = 41; // td: padding 10px*2 + content ~20px + border 1px
 const TABLE_HEADER_HEIGHT = 28; // .table-header: button height + padding
 
 // Table chrome
-const TABLE_BOX_BORDER = 2;  // .table-box border: 1px * 2
+const TABLE_BOX_BORDER = 2; // .table-box border: 1px * 2
 const TABLE_WRAPPER_GAP = 6; // .table-wrapper gap
 
 // Chart dimensions
 const CHART_MIN_WIDTH = 300;
 const CHART_MAX_WIDTH = 500;
 const CHART_CONTAINER_HEIGHT = 250; // .chart-container height
-const CHART_HEIGHT = TABLE_HEADER_HEIGHT + TABLE_WRAPPER_GAP + CHART_CONTAINER_HEIGHT;
+const CHART_HEIGHT =
+  TABLE_HEADER_HEIGHT + TABLE_WRAPPER_GAP + CHART_CONTAINER_HEIGHT;
 
 // Layout
-const GAP = 16;              // Gap between tables
+const GAP = 16; // Gap between tables
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Types
@@ -50,7 +38,7 @@ export interface TableData {
   name: string;
   schema: Array<{ name: string; type?: string }>;
   rows: Array<Record<string, any>>;
-  isChart?: boolean;  // If true, uses fixed chart dimensions
+  isChart?: boolean; // If true, uses fixed chart dimensions
 }
 
 export interface TableLayout {
@@ -73,40 +61,44 @@ export interface LayoutResult {
 // ═══════════════════════════════════════════════════════════════════════════
 
 interface ColumnWidthRange {
-  min: number;  // Minimum usable width (clamped at 240px per column)
-  max: number;  // Natural width (clamped at 400px per column)
+  min: number; // Minimum usable width (clamped at 240px per column)
+  max: number; // Natural width (clamped at 400px per column)
   weight: number; // Unclamped content width for expansion weighting
   headerWidth: number; // Header-only width (never truncated)
   maxContentWidth: number; // Widest content width (unclamped)
 }
 
 interface TableWidthRange {
-  min: number;           // Sum of column mins + chrome (240px clamp)
-  max: number;           // Sum of natural widths + chrome (400px clamp)
-  preferred: number;     // Natural width based on content (400px clamp)
-  minTable: number;      // Explicit min-table size (240px clamp)
-  naturalTable: number;  // Explicit natural-table size (400px clamp)
-  maxTable: number;      // Explicit max-table size (natural + 40px/col)
+  min: number; // Sum of column mins + chrome (240px clamp)
+  max: number; // Sum of natural widths + chrome (400px clamp)
+  preferred: number; // Natural width based on content (400px clamp)
+  minTable: number; // Explicit min-table size (240px clamp)
+  naturalTable: number; // Explicit natural-table size (400px clamp)
+  maxTable: number; // Explicit max-table size (natural + 40px/col)
   columnRanges: ColumnWidthRange[];
-  weight: number;        // Unclamped content width for expansion weighting
+  weight: number; // Unclamped content width for expansion weighting
 }
 
 function calculateColumnWidthRange(
   columnName: string,
-  rows: Array<Record<string, any>>
+  rows: Array<Record<string, any>>,
 ): ColumnWidthRange {
   // Header width (headers must always be fully visible without truncation)
-  const headerWidth = Math.ceil(columnName.length * CHAR_WIDTH + CELL_H_PADDING + SORT_ICON_WIDTH);
+  const headerWidth = Math.ceil(
+    columnName.length * CHAR_WIDTH + CELL_H_PADDING + SORT_ICON_WIDTH,
+  );
   const headerMin = Math.max(MIN_COL_WIDTH, headerWidth);
 
   // Widest content in column (unclamped)
   let maxChars = columnName.length;
   for (const row of rows) {
     const value = row[columnName];
-    const strValue = value == null ? '' : String(value);
+    const strValue = value == null ? "" : String(value);
     maxChars = Math.max(maxChars, strValue.length);
   }
-  const maxContentWidth = Math.ceil(maxChars * CHAR_WIDTH + CELL_H_PADDING + SORT_ICON_WIDTH);
+  const maxContentWidth = Math.ceil(
+    maxChars * CHAR_WIDTH + CELL_H_PADDING + SORT_ICON_WIDTH,
+  );
 
   // Column width bands
   const min = Math.max(headerMin, Math.min(240, maxContentWidth));
@@ -116,7 +108,9 @@ function calculateColumnWidthRange(
   return { min, max, weight, headerWidth, maxContentWidth };
 }
 
-function calculateTableWidthRange(table: TableData): TableWidthRange & { height: number; isChart: boolean } {
+function calculateTableWidthRange(
+  table: TableData,
+): TableWidthRange & { height: number; isChart: boolean } {
   // Charts have fixed dimensions
   if (table.isChart) {
     return {
@@ -130,19 +124,28 @@ function calculateTableWidthRange(table: TableData): TableWidthRange & { height:
     };
   }
 
-  const columnRanges = table.schema.map(col =>
-    calculateColumnWidthRange(col.name, table.rows)
+  const columnRanges = table.schema.map((col) =>
+    calculateColumnWidthRange(col.name, table.rows),
   );
 
-  const minTable = columnRanges.reduce((sum, r) => sum + r.min, 0) + TABLE_BOX_BORDER;
-  const naturalTable = columnRanges.reduce((sum, r) => sum + r.max, 0) + TABLE_BOX_BORDER;
-  const maxTable = columnRanges.reduce((sum, r) => sum + (r.max + 40), 0) + TABLE_BOX_BORDER;
+  const minTable =
+    columnRanges.reduce((sum, r) => sum + r.min, 0) + TABLE_BOX_BORDER;
+  const naturalTable =
+    columnRanges.reduce((sum, r) => sum + r.max, 0) + TABLE_BOX_BORDER;
+  const maxTable =
+    columnRanges.reduce((sum, r) => sum + (r.max + 40), 0) + TABLE_BOX_BORDER;
   const preferred = naturalTable; // Natural width is max (show all content)
-  const weight = columnRanges.reduce((sum, r) => sum + r.weight, 0) + TABLE_BOX_BORDER;
+  const weight =
+    columnRanges.reduce((sum, r) => sum + r.weight, 0) + TABLE_BOX_BORDER;
 
   // Height: table-header + th row + td rows + wrapper gap + table-box border
   const rowCount = Math.min(table.rows.length, 12);
-  const height = TABLE_HEADER_HEIGHT + TABLE_WRAPPER_GAP + TH_HEIGHT + (rowCount * TD_HEIGHT) + TABLE_BOX_BORDER;
+  const height =
+    TABLE_HEADER_HEIGHT +
+    TABLE_WRAPPER_GAP +
+    TH_HEIGHT +
+    rowCount * TD_HEIGHT +
+    TABLE_BOX_BORDER;
 
   return {
     min: minTable,
@@ -168,7 +171,7 @@ function calculateTableWidthRange(table: TableData): TableWidthRange & { height:
  */
 function distributeColumnWidths(
   columnRanges: ColumnWidthRange[],
-  targetTableWidth: number
+  targetTableWidth: number,
 ): number[] {
   const tableChrome = TABLE_BOX_BORDER;
   const availableForColumns = targetTableWidth - tableChrome;
@@ -178,20 +181,24 @@ function distributeColumnWidths(
 
   if (availableForColumns <= totalMin) {
     // Can't shrink below min, use mins
-    return columnRanges.map(r => r.min);
+    return columnRanges.map((r) => r.min);
   }
 
   if (availableForColumns >= totalMax) {
     // Have room for max, expand proportionally beyond max to fill
-    const base = columnRanges.map(r => r.max);
+    const base = columnRanges.map((r) => r.max);
     const baseTotal = base.reduce((sum, w) => sum + w, 0);
     if (baseTotal === 0) return base;
     const extra = availableForColumns - baseTotal;
     if (extra <= 0) return base;
 
-    const weights = base.map((_, idx) => Math.max(1, columnRanges[idx]!.weight));
+    const weights = base.map((_, idx) =>
+      Math.max(1, columnRanges[idx]!.weight),
+    );
     const weightTotal = weights.reduce((sum, w) => sum + w, 0);
-    const expanded = base.map((w, idx) => w + Math.floor((extra * weights[idx]!) / weightTotal));
+    const expanded = base.map(
+      (w, idx) => w + Math.floor((extra * weights[idx]!) / weightTotal),
+    );
     let distributed = expanded.reduce((sum, w) => sum + w, 0);
     let remaining = availableForColumns - distributed;
     let cursor = 0;
@@ -208,7 +215,7 @@ function distributeColumnWidths(
   const totalStretch = totalMax - totalMin;
   const stretchFactor = (availableForColumns - totalMin) / totalStretch;
 
-  return columnRanges.map(r => {
+  return columnRanges.map((r) => {
     const stretch = (r.max - r.min) * stretchFactor;
     return Math.round(r.min + stretch);
   });
@@ -243,23 +250,9 @@ function buildTableSpecs(tables: TableData[]): TableSpec[] {
   });
 }
 
-/**
- * Main entry point: compute layout for tables.
- *
- * Objectives (per spec):
- * - Maximize packing density (minimize total height and unused area).
- * - Use an upside-down skyline: place each table at the lowest possible y.
- * - Respect min/max widths and preserve content where possible.
- *
- * This implementation is a heuristic global packer:
- * 1) Precompute table sizes from content (no DOM measurement).
- * 2) Generate multiple ranked orders (size-based + seeded shuffles).
- * 3) For each order, greedily place into the skyline and score the result.
- * 4) Keep the best score; stop early if we hit a perfect score.
- */
 export function computeLayout(
- tables: TableData[],
-  containerWidth: number
+  tables: TableData[],
+  containerWidth: number,
 ): LayoutResult {
   /**
    * NOTE FOR FUTURE IMPLEMENTERS
