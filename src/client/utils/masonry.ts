@@ -19,16 +19,21 @@ const TABLE_HEADER_HEIGHT = 28; // .table-header: button height + padding
 // Table chrome
 const TABLE_BOX_BORDER = 2; // .table-box border: 1px * 2
 const TABLE_WRAPPER_GAP = 6; // .table-wrapper gap
+const TABLE_CHROME_HEIGHT =
+  TABLE_HEADER_HEIGHT + TABLE_WRAPPER_GAP + TH_HEIGHT + TABLE_BOX_BORDER;
 
-// Chart dimensions
-const CHART_MIN_WIDTH = 300;
-const CHART_MAX_WIDTH = 500;
-const CHART_CONTAINER_HEIGHT = 250; // .chart-container height
-const CHART_HEIGHT =
-  TABLE_HEADER_HEIGHT + TABLE_WRAPPER_GAP + CHART_CONTAINER_HEIGHT;
+// Chart dimensions (responsive)
+const CHART_MIN_WIDTH = 220;
+const CHART_MAX_WIDTH = 900;
+const CHART_MIN_CONTAINER_HEIGHT = 180;
+const CHART_MAX_CONTAINER_HEIGHT = 420;
+const CHART_ASPECT_RATIO = 9 / 16; // height = width * ratio
+const CHART_BASE_HEIGHT =
+  TABLE_HEADER_HEIGHT + TABLE_WRAPPER_GAP + CHART_MIN_CONTAINER_HEIGHT;
 
 // Layout
 const GAP = 16; // Gap between tables
+const RESERVE_GAP = 24; // Safety gutter reserved in skyline updates
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Types
@@ -125,7 +130,7 @@ function calculateTableWidthRange(
       maxTable,
       columnRanges: [], // No columns for charts
       weight: CHART_MAX_WIDTH,
-      height: CHART_HEIGHT,
+      height: CHART_BASE_HEIGHT,
       isChart: true,
     };
   }
@@ -261,6 +266,7 @@ interface TableSpec {
   // - height: fixed height based on row count.
   min: number;
   max: number;
+  preferred: number;
   height: number;
   columnRanges: ColumnWidthRange[];
   isChart: boolean;
@@ -274,6 +280,7 @@ function buildTableSpecs(tables: TableData[]): TableSpec[] {
       index,
       min: range.minTable,
       max: range.maxTable,
+      preferred: range.naturalTable,
       height: range.height,
       columnRanges: range.columnRanges,
       isChart: range.isChart,
@@ -407,6 +414,19 @@ export function computeLayout(
     );
   };
 
+  const chartHeightForWidth = (width: number) => {
+    const containerHeight = Math.max(
+      CHART_MIN_CONTAINER_HEIGHT,
+      Math.min(CHART_MAX_CONTAINER_HEIGHT, Math.round(width * CHART_ASPECT_RATIO)),
+    );
+    const rawTotal = TABLE_HEADER_HEIGHT + TABLE_WRAPPER_GAP + containerHeight;
+    const rowSlots = Math.max(
+      1,
+      Math.round((rawTotal - TABLE_CHROME_HEIGHT) / TD_HEIGHT),
+    );
+    return TABLE_CHROME_HEIGHT + rowSlots * TD_HEIGHT;
+  };
+
   const distributeRowWidths = (
     rowSpecs: TableSpec[],
     availableWidth: number,
@@ -417,14 +437,20 @@ export function computeLayout(
     const naturalMaxWidths = rowSpecs.map((spec) =>
       Math.max(Math.min(spec.min, containerWidth), Math.min(spec.max, containerWidth)),
     );
+    const preferredWidths = rowSpecs.map((spec) =>
+      Math.max(
+        Math.min(spec.min, containerWidth),
+        Math.min(spec.preferred, containerWidth),
+      ),
+    );
     const gaps = GAP * Math.max(0, rowSpecs.length - 1);
     const totalMin = minWidths.reduce((sum, value) => sum + value, 0);
     const totalMax = naturalMaxWidths.reduce((sum, value) => sum + value, 0);
 
     if (rowSpecs.length === 1) {
       const min = minWidths[0]!;
-      const natural = naturalMaxWidths[0]!;
-      return [Math.min(availableWidth, Math.max(min, natural))];
+      const max = naturalMaxWidths[0]!;
+      return [Math.min(availableWidth, Math.max(min, max))];
     }
 
     if (availableWidth <= totalMin + gaps) {
@@ -520,6 +546,12 @@ export function computeLayout(
         (placement.y === bestPlacement.y && placement.x < bestPlacement.x) ||
         (placement.y === bestPlacement.y &&
           placement.x === bestPlacement.x &&
+          Math.min(candidate.min, containerWidth) <
+            Math.min(pending[bestIdx]!.min, containerWidth)) ||
+        (placement.y === bestPlacement.y &&
+          placement.x === bestPlacement.x &&
+          Math.min(candidate.min, containerWidth) ===
+            Math.min(pending[bestIdx]!.min, containerWidth) &&
           candidate.index < pending[bestIdx]!.index)
       ) {
         bestIdx = i;
@@ -563,7 +595,28 @@ export function computeLayout(
 
     const rowWidths = distributeRowWidths(rowSpecs, rowAvailableWidth);
     if (rowSpecs.length === 1 && pending.length > 0) {
-      rowWidths[0] = Math.max(1, rowAvailableWidth);
+      const spec = rowSpecs[0]!;
+      const ownMin = Math.min(spec.min, containerWidth);
+      const ownMax = Math.max(ownMin, Math.min(spec.max, rowAvailableWidth));
+      const current = ownMax;
+      const minPending = pending.reduce(
+        (min, p) => Math.min(min, Math.min(p.min, containerWidth)),
+        Number.POSITIVE_INFINITY,
+      );
+      const canReserveSibling =
+        Number.isFinite(minPending) &&
+        rowAvailableWidth >= ownMin + GAP + minPending;
+      if (canReserveSibling) {
+        const maxWithoutBlocking = Math.max(0, rowAvailableWidth - (minPending + GAP));
+        rowWidths[0] = Math.max(ownMin, Math.min(current, maxWithoutBlocking));
+      } else {
+        // No pending table can share this row span; consume the full edge-to-edge slot.
+        rowWidths[0] = Math.max(ownMin, rowAvailableWidth);
+      }
+    } else if (rowSpecs.length === 1 && pending.length === 0 && layouts.length > 0) {
+      const spec = rowSpecs[0]!;
+      const ownMin = Math.min(spec.min, containerWidth);
+      rowWidths[0] = Math.max(ownMin, rowAvailableWidth);
     }
     debugLog("row", {
       pass,
@@ -586,7 +639,8 @@ export function computeLayout(
       const spec = rowSpecs[i]!;
       const unclampedWidth = rowWidths[i] ?? Math.min(spec.min, containerWidth);
       const width = Math.max(1, Math.min(unclampedWidth, containerWidth - x));
-      const occY = rowY + spec.height + GAP;
+      const height = spec.isChart ? chartHeightForWidth(width) : spec.height;
+      const occY = rowY + height + GAP;
       debugLog("place", {
         name: spec.data.name,
         x,
@@ -595,7 +649,7 @@ export function computeLayout(
         width,
         min: spec.min,
         max: spec.max,
-        height: spec.height,
+        height,
         clampedMin: Math.min(spec.min, containerWidth),
       });
 
@@ -604,15 +658,15 @@ export function computeLayout(
         x,
         y: rowY,
         width,
-        height: spec.height,
+        height,
         columnWidths: spec.isChart
           ? []
           : distributeColumnWidths(spec.columnRanges, width),
         isChart: spec.isChart,
       });
 
-      const leftGutter = x > 0 ? GAP : 0;
-      const rightGutter = x + width < containerWidth ? GAP : 0;
+      const leftGutter = x > 0 ? RESERVE_GAP : 0;
+      const rightGutter = x + width < containerWidth ? RESERVE_GAP : 0;
       const reservedStart = Math.max(0, x - leftGutter);
       const reservedEnd = Math.min(containerWidth, x + width + rightGutter);
       const reservedWidth = Math.max(1, reservedEnd - reservedStart);
@@ -676,8 +730,6 @@ export function computeLayout(
   // If there is a gap before the next overlapping table, expand table height
   // by whole row increments so the space can be consumed with filler rows.
   for (const layout of layouts) {
-    if (layout.isChart) continue;
-
     const bottom = layout.y + layout.height;
     let nextY = Number.POSITIVE_INFINITY;
     for (const other of layouts) {
