@@ -140,6 +140,17 @@ function calculateTableWidthRange(table: TableData): TableWidthRange & { height:
   return { min, max, preferred, columnRanges, weight, height, isChart: false };
 }
 
+function isJunctionTable(schema: Array<{ name: string; type?: string }>): boolean {
+  const columns = schema.map(c => c.name);
+  if (columns.length < 2 || columns.length > 4) return false;
+  
+  const idColumns = columns.filter(c => c.toLowerCase().endsWith('_id'));
+  if (idColumns.length < 2) return false;
+  
+  const nonIdColumns = columns.filter(c => !c.toLowerCase().endsWith('_id'));
+  return nonIdColumns.length <= 1;
+}
+
 // ═══════════════════════════════════════════════════════════════════════════
 // Masonry Column Selection (optimize height + density)
 // ═══════════════════════════════════════════════════════════════════════════
@@ -152,6 +163,7 @@ interface TableWithDims {
   height: number;
   columnRanges: ColumnWidthRange[];
   contentWeight: number;   // Unclamped content width for expansion weighting
+  isJunction: boolean;
   isChart: boolean;
 }
 
@@ -322,20 +334,32 @@ function assignPositionsMasonry(
   
   const layouts: TableLayout[] = [];
   
+  const centerIndex = (columnWidths.length - 1) / 2;
+  const widthBias = 0.1;
+  const centerBias = 8;
+  
   for (const tableIndex of tableOrder) {
     const t = tables[tableIndex]!;
     
     // Find the best column for this table (shortest column that can fit the table width)
     let bestCol = -1;
-    let bestY = Infinity;
+    let bestScore = Infinity;
+    let bestY = 0;
     
     for (let col = 0; col < columnWidths.length; col++) {
       const colWidth = columnWidths[col]!;
       const colY = columnBottoms[col]!;
       
-      if (t.minWidth <= colWidth && colY < bestY) {
-        bestCol = col;
-        bestY = colY;
+      if (t.minWidth <= colWidth) {
+        let score = colY - colWidth * widthBias;
+        if (t.isJunction) {
+          score += Math.abs(col - centerIndex) * centerBias;
+        }
+        if (score < bestScore) {
+          bestCol = col;
+          bestScore = score;
+          bestY = colY;
+        }
       }
     }
     
@@ -364,6 +388,16 @@ function assignPositionsMasonry(
   return layouts;
 }
 
+function sortColumnsForPlacement(columnWidths: number[]): number[] {
+  return columnWidths
+    .map((width, index) => ({ width, index }))
+    .sort((a, b) => {
+      if (b.width !== a.width) return b.width - a.width;
+      return a.index - b.index;
+    })
+    .map(c => c.width);
+}
+
 
 /**
  * Main entry point: compute optimal layout for tables
@@ -387,6 +421,7 @@ export function computeLayout(
       height: range.height,
       columnRanges: range.columnRanges,
       contentWeight: range.weight,
+      isJunction: !range.isChart && isJunctionTable(t.schema),
       isChart: range.isChart,
     };
   });
@@ -399,8 +434,10 @@ export function computeLayout(
     .sort((a, b) => {
       const ta = tablesWithDims[a]!;
       const tb = tablesWithDims[b]!;
+      const weightDiff = tb.contentWeight - ta.contentWeight;
+      const weightTol = Math.max(tb.contentWeight, ta.contentWeight) * 0.05;
+      if (Math.abs(weightDiff) > weightTol) return weightDiff;
       if (tb.height !== ta.height) return tb.height - ta.height;
-      if (tb.contentWeight !== ta.contentWeight) return tb.contentWeight - ta.contentWeight;
       if (tb.minWidth !== ta.minWidth) return tb.minWidth - ta.minWidth;
       return ta.index - tb.index;
     });
@@ -419,7 +456,8 @@ export function computeLayout(
         if (mask & (1 << i)) columnSet.push(i);
       }
       
-      const columnWidths = computeColumnWidthsForSet(columnSet, tablesWithDims, containerWidth);
+      const columnWidthsRaw = computeColumnWidthsForSet(columnSet, tablesWithDims, containerWidth);
+      const columnWidths = columnWidthsRaw ? sortColumnsForPlacement(columnWidthsRaw) : null;
       if (!columnWidths) continue;
       
       const maxColWidth = Math.max(...columnWidths);
@@ -479,9 +517,11 @@ export function computeLayout(
     }
     
     let columnWidths = computeColumnWidthsForSet(columnSet, tablesWithDims, containerWidth) ?? [containerWidth];
+    columnWidths = sortColumnsForPlacement(columnWidths);
     bestLayouts = assignPositionsMasonry(tablesWithDims, columnWidths, tableOrder);
     if (bestLayouts.length === 0) {
       columnWidths = [containerWidth];
+      columnWidths = sortColumnsForPlacement(columnWidths);
       bestLayouts = assignPositionsMasonry(tablesWithDims, columnWidths, tableOrder);
     }
     bestHeight = bestLayouts.length > 0
