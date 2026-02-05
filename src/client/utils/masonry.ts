@@ -26,14 +26,15 @@ const TH_HEIGHT = 41;        // th: padding 10px*2 + font 12px + border 1px + li
 const TD_HEIGHT = 41;        // td: padding 10px*2 + content ~20px + border 1px
 const TABLE_HEADER_HEIGHT = 28; // .table-header: button height + padding
 
-// Chart dimensions
-const CHART_MIN_WIDTH = 300;
-const CHART_MAX_WIDTH = 500;
-const CHART_HEIGHT = 250;    // .chart-container height + header
-
 // Table chrome
 const TABLE_BOX_BORDER = 2;  // .table-box border: 1px * 2
 const TABLE_WRAPPER_GAP = 6; // .table-wrapper gap
+
+// Chart dimensions
+const CHART_MIN_WIDTH = 300;
+const CHART_MAX_WIDTH = 500;
+const CHART_CONTAINER_HEIGHT = 250; // .chart-container height
+const CHART_HEIGHT = TABLE_HEADER_HEIGHT + TABLE_WRAPPER_GAP + CHART_CONTAINER_HEIGHT;
 
 // Layout
 const GAP = 16;              // Gap between tables
@@ -178,17 +179,9 @@ function calculateRowBadness(
   
   // Row doesn't fill 100% (tables at max width still have space)
   if (totalMax < availableForTables) {
-    const fillRatio = totalMax / availableForTables;
-    const wastedRatio = 1 - fillRatio;
-    
-    // Final row exception: single small table (<50%) is OK
-    if (isFinalRow && rowIndices.length === 1 && fillRatio < 0.5) {
-      return 5;
-    }
-    
-    // Penalize unfilled space, but not as harshly as before
-    // This allows packing when it's the best option
-    return wastedRatio * 100;
+    // We allow expansion beyond max widths to fill the row,
+    // so treat this as a good fit.
+    return 0;
   }
   
   return 1000;
@@ -212,7 +205,7 @@ function computeColumnWidthsForSet(
     return null;
   }
   
-  return columnSet.map(i => {
+  const baseWidths = columnSet.map(i => {
     const t = tables[i]!;
     if (totalMax <= availableForTables) {
       return t.maxWidth;
@@ -222,6 +215,25 @@ function computeColumnWidthsForSet(
     const stretchFactor = (availableForTables - totalMin) / (totalMax - totalMin);
     return Math.round(t.minWidth + (t.maxWidth - t.minWidth) * stretchFactor);
   });
+  
+  const baseTotal = baseWidths.reduce((sum, w) => sum + w, 0);
+  if (baseTotal >= availableForTables) return baseWidths;
+  
+  const extra = availableForTables - baseTotal;
+  const weights = columnSet.map((i, idx) => Math.max(1, baseWidths[idx] ?? tables[i]!.maxWidth));
+  const weightTotal = weights.reduce((sum, w) => sum + w, 0);
+  
+  const expanded = baseWidths.map((w, idx) => w + Math.floor((extra * weights[idx]!) / weightTotal));
+  let distributed = expanded.reduce((sum, w) => sum + w, 0);
+  let remaining = availableForTables - distributed;
+  let cursor = 0;
+  while (remaining > 0) {
+    expanded[cursor] = (expanded[cursor] ?? 0) + 1;
+    remaining -= 1;
+    cursor = (cursor + 1) % expanded.length;
+  }
+  
+  return expanded;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -248,8 +260,26 @@ function distributeColumnWidths(
   }
   
   if (availableForColumns >= totalMax) {
-    // Have room for max, use maxes
-    return columnRanges.map(r => r.max);
+    // Have room for max, expand proportionally beyond max to fill
+    const base = columnRanges.map(r => r.max);
+    const baseTotal = base.reduce((sum, w) => sum + w, 0);
+    if (baseTotal === 0) return base;
+    const extra = availableForColumns - baseTotal;
+    if (extra <= 0) return base;
+    
+    const weights = base.map(w => Math.max(1, w));
+    const weightTotal = weights.reduce((sum, w) => sum + w, 0);
+    const expanded = base.map((w, idx) => w + Math.floor((extra * weights[idx]!) / weightTotal));
+    let distributed = expanded.reduce((sum, w) => sum + w, 0);
+    let remaining = availableForColumns - distributed;
+    let cursor = 0;
+    while (remaining > 0) {
+      expanded[cursor] = (expanded[cursor] ?? 0) + 1;
+      remaining -= 1;
+      cursor = (cursor + 1) % expanded.length;
+    }
+    
+    return expanded;
   }
   
   // Distribute proportionally between min and max
