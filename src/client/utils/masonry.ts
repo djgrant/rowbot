@@ -70,6 +70,94 @@ export interface LayoutResult {
   totalHeight: number;
 }
 
+function totalHeightOf(layouts: TableLayout[]): number {
+  return layouts.length === 0 ? 0 : Math.max(...layouts.map((t) => t.y + t.height));
+}
+
+function compactVertical(layouts: TableLayout[]): TableLayout[] {
+  if (layouts.length <= 1) return layouts.map((layout) => ({ ...layout }));
+
+  const sorted = layouts
+    .map((layout) => ({ ...layout }))
+    .sort((a, b) => (a.y - b.y) || (a.x - b.x));
+  const placed: TableLayout[] = [];
+
+  for (const item of sorted) {
+    let minY = 0;
+    for (const prev of placed) {
+      const overlapX = item.x < prev.x + prev.width && item.x + item.width > prev.x;
+      if (!overlapX) continue;
+      minY = Math.max(minY, prev.y + prev.height + V_GAP);
+    }
+    item.y = minY;
+    placed.push(item);
+  }
+
+  return placed;
+}
+
+function chartHeightForWidthScaled(width: number, chartScale: number): number {
+  const minChartHeight = Math.round(CHART_MIN_CONTAINER_HEIGHT * chartScale);
+  const maxChartHeight = Math.round(CHART_MAX_CONTAINER_HEIGHT * chartScale);
+  const containerHeight = Math.max(
+    minChartHeight,
+    Math.min(maxChartHeight, Math.round(width * CHART_ASPECT_RATIO)),
+  );
+  const rawTotal =
+    TABLE_HEADER_MARGIN_TOP +
+    TABLE_HEADER_HEIGHT +
+    TABLE_WRAPPER_GAP +
+    containerHeight;
+  const rowSlots = Math.max(
+    1,
+    Math.round((rawTotal - TABLE_CHROME_HEIGHT) / TD_HEIGHT),
+  );
+  return TABLE_CHROME_HEIGHT + rowSlots * TD_HEIGHT;
+}
+
+function applyVerticalExpansion(layouts: TableLayout[], tables: TableData[]): TableLayout[] {
+  const rowCountByName = new Map(tables.map((table) => [table.name, table.rows.length]));
+  const expanded = layouts.map((layout) => ({ ...layout }));
+
+  // Vertical fill optimization:
+  // - Charts may expand freely to consume gaps.
+  // - Tables may expand only by whole-row steps that can be rendered as filler rows,
+  //   capped at 40% of the table's current row count.
+  for (const layout of expanded) {
+    const bottom = layout.y + layout.height;
+    let nextY = Number.POSITIVE_INFINITY;
+    for (const other of expanded) {
+      if (other.name === layout.name) continue;
+      if (other.y < bottom) continue;
+      const overlapX =
+        layout.x < other.x + other.width && layout.x + layout.width > other.x;
+      if (!overlapX) continue;
+      nextY = Math.min(nextY, other.y);
+    }
+
+    if (!Number.isFinite(nextY)) continue;
+    const available = nextY - V_GAP - bottom;
+    if (available <= 0) continue;
+    const extraRows = Math.floor(available / TD_HEIGHT);
+    if (extraRows <= 0) continue;
+
+    if (layout.isChart) {
+      layout.height += extraRows * TD_HEIGHT;
+      continue;
+    }
+
+    const currentRows = rowCountByName.get(layout.name) ?? 0;
+    if (currentRows <= 0) continue;
+    const maxExtraRows = Math.floor(currentRows * 0.4);
+    if (maxExtraRows <= 0) continue;
+    const allowedExtraRows = Math.min(extraRows, maxExtraRows);
+    if (allowedExtraRows <= 0) continue;
+    layout.height += allowedExtraRows * TD_HEIGHT;
+  }
+
+  return expanded;
+}
+
 // ═══════════════════════════════════════════════════════════════════════════
 // Width Calculation (with ranges for flexible layout)
 // ═══════════════════════════════════════════════════════════════════════════
@@ -124,12 +212,13 @@ function calculateColumnWidthRange(
 
 function calculateTableWidthRange(
   table: TableData,
+  chartScale: number,
 ): TableWidthRange & { height: number; isChart: boolean } {
   // Charts have fixed dimensions
   if (table.isChart) {
-    const minTable = CHART_MIN_WIDTH;
-    const naturalTable = CHART_MAX_WIDTH;
-    const maxTable = CHART_MAX_WIDTH;
+    const minTable = Math.round(CHART_MIN_WIDTH * chartScale);
+    const naturalTable = Math.round(CHART_MAX_WIDTH * chartScale);
+    const maxTable = Math.round(CHART_MAX_WIDTH * chartScale);
     return {
       min: minTable,
       max: naturalTable,
@@ -138,8 +227,8 @@ function calculateTableWidthRange(
       naturalTable,
       maxTable,
       columnRanges: [], // No columns for charts
-      weight: CHART_MAX_WIDTH,
-      height: CHART_BASE_HEIGHT,
+      weight: Math.round(CHART_MAX_WIDTH * chartScale),
+      height: Math.round(CHART_BASE_HEIGHT * chartScale),
       isChart: true,
     };
   }
@@ -282,9 +371,9 @@ interface TableSpec {
   isChart: boolean;
 }
 
-function buildTableSpecs(tables: TableData[]): TableSpec[] {
+function buildTableSpecs(tables: TableData[], chartScale: number): TableSpec[] {
   return tables.map((table, index) => {
-    const range = calculateTableWidthRange(table);
+    const range = calculateTableWidthRange(table, chartScale);
     return {
       data: table,
       index,
@@ -301,7 +390,90 @@ function buildTableSpecs(tables: TableData[]): TableSpec[] {
 export function computeLayout(
   tables: TableData[],
   containerWidth: number,
+  options?: {
+    singlePass?: boolean;
+    chartScale?: number;
+    skipPostExpansion?: boolean;
+    fixedOrder?: boolean;
+  },
 ): LayoutResult {
+  const singlePass = options?.singlePass === true;
+  const chartScale = options?.chartScale ?? 1;
+  const skipPostExpansion = options?.skipPostExpansion === true;
+  const fixedOrder = options?.fixedOrder === true;
+  const hasCharts = tables.some((table) => table.isChart);
+
+  if (!singlePass && hasCharts) {
+    const probeScales = [1, 1.1, 1.2, 1.3, 1.4, 1.5];
+    const probes = probeScales.map((scale) => ({
+      scale,
+      layout: computeLayout(tables, containerWidth, {
+        singlePass: true,
+        chartScale: scale,
+        skipPostExpansion: true,
+      }),
+    }));
+
+    const gapScore = (layout: LayoutResult) => {
+      const usedArea = layout.tables.reduce(
+        (sum, table) => sum + table.width * table.height,
+        0,
+      );
+      const boundsArea = containerWidth * layout.totalHeight;
+      return Math.max(0, boundsArea - usedArea);
+    };
+
+    let winner = probes[0]!;
+    for (const probe of probes.slice(1)) {
+      const probeScore = gapScore(probe.layout);
+      const winnerScore = gapScore(winner.layout);
+      if (probeScore < winnerScore - 0.5) {
+        winner = probe;
+      }
+    }
+
+    if (winner.scale === 1) {
+      return computeLayout(tables, containerWidth, {
+        singlePass: true,
+        chartScale: 1,
+      });
+    }
+
+    // Use winning probe only to derive a better placement order, then rebuild
+    // fully at 100% scale so chart dimensions are never oversized.
+    const order = winner.layout.tables
+      .slice()
+      .sort((a, b) => (a.y - b.y) || (a.x - b.x))
+      .map((item) => item.name);
+    const tableByName = new Map(tables.map((table) => [table.name, table]));
+    const orderedTables: TableData[] = [];
+    const seen = new Set<string>();
+    for (const name of order) {
+      const table = tableByName.get(name);
+      if (!table || seen.has(name)) continue;
+      orderedTables.push(table);
+      seen.add(name);
+    }
+    for (const table of tables) {
+      if (seen.has(table.name)) continue;
+      orderedTables.push(table);
+      seen.add(table.name);
+    }
+
+    return computeLayout(orderedTables, containerWidth, {
+      singlePass: true,
+      chartScale: 1,
+      fixedOrder: true,
+    });
+  }
+
+  if (!singlePass && !hasCharts) {
+    return computeLayout(tables, containerWidth, {
+      singlePass: true,
+      chartScale: 1,
+    });
+  }
+
   const debugEnabled =
     typeof window !== "undefined" &&
     (window as unknown as { __MASONRY_DEBUG__?: boolean }).__MASONRY_DEBUG__ ===
@@ -316,7 +488,7 @@ export function computeLayout(
     return { tables: [], totalHeight: 0 };
   }
 
-  const specs = buildTableSpecs(tables);
+  const specs = buildTableSpecs(tables, chartScale);
   debugLog("start", {
     containerWidth,
     tableCount: tables.length,
@@ -421,26 +593,6 @@ export function computeLayout(
     );
   };
 
-  const chartHeightForWidth = (width: number) => {
-    const containerHeight = Math.max(
-      CHART_MIN_CONTAINER_HEIGHT,
-      Math.min(
-        CHART_MAX_CONTAINER_HEIGHT,
-        Math.round(width * CHART_ASPECT_RATIO),
-      ),
-    );
-    const rawTotal =
-      TABLE_HEADER_MARGIN_TOP +
-      TABLE_HEADER_HEIGHT +
-      TABLE_WRAPPER_GAP +
-      containerHeight;
-    const rowSlots = Math.max(
-      1,
-      Math.round((rawTotal - TABLE_CHROME_HEIGHT) / TD_HEIGHT),
-    );
-    return TABLE_CHROME_HEIGHT + rowSlots * TD_HEIGHT;
-  };
-
   const distributeRowWidths = (
     rowSpecs: TableSpec[],
     availableWidth: number,
@@ -540,6 +692,13 @@ export function computeLayout(
   let pass = 0;
 
   const pickAnchor = () => {
+    if (fixedOrder) {
+      return {
+        anchorIndex: 0,
+        placement: findBottomLeftPlacement(Math.min(pending[0]!.min, containerWidth)),
+      };
+    }
+
     if (skyline.length === 1) {
       const fullSpanIndex = pending.findIndex(
         (spec) => Math.min(spec.min, containerWidth) >= containerWidth - 0.5,
@@ -633,8 +792,9 @@ export function computeLayout(
         );
         rowWidths[0] = Math.max(ownMin, Math.min(current, maxWithoutBlocking));
       } else {
-        // No pending table can share this row span; consume the full edge-to-edge slot.
-        rowWidths[0] = Math.max(ownMin, rowAvailableWidth);
+        // Keep singleton rows at natural width when more items are pending.
+        // Over-expanding to full span often creates avoidable downstream holes.
+        rowWidths[0] = ownMax;
       }
     } else if (
       rowSpecs.length === 1 &&
@@ -666,7 +826,9 @@ export function computeLayout(
       const spec = rowSpecs[i]!;
       const unclampedWidth = rowWidths[i] ?? Math.min(spec.min, containerWidth);
       const width = Math.max(1, Math.min(unclampedWidth, containerWidth - x));
-      const height = spec.isChart ? chartHeightForWidth(width) : spec.height;
+      const height = spec.isChart
+        ? chartHeightForWidthScaled(width, chartScale)
+        : spec.height;
       const occY = rowY + height + V_GAP;
       debugLog("place", {
         name: spec.data.name,
@@ -748,34 +910,12 @@ export function computeLayout(
     });
   }
 
-  const totalHeight =
-    layouts.length === 0 ? 0 : Math.max(...layouts.map((t) => t.y + t.height));
-
-  // Vertical fill optimization for tables:
-  // If there is a gap before the next overlapping table, expand table height
-  // by whole row increments so the space can be consumed with filler rows.
-  for (const layout of layouts) {
-    const bottom = layout.y + layout.height;
-    let nextY = Number.POSITIVE_INFINITY;
-    for (const other of layouts) {
-      if (other.name === layout.name) continue;
-      if (other.y < bottom) continue;
-      const overlapX =
-        layout.x < other.x + other.width && layout.x + layout.width > other.x;
-      if (!overlapX) continue;
-      nextY = Math.min(nextY, other.y);
-    }
-
-    if (!Number.isFinite(nextY)) continue;
-    const available = nextY - V_GAP - bottom;
-    if (available <= 0) continue;
-    const extraRows = Math.floor(available / TD_HEIGHT);
-    if (extraRows <= 0) continue;
-    layout.height += extraRows * TD_HEIGHT;
+  if (skipPostExpansion) {
+    const compacted = compactVertical(layouts);
+    return { tables: compacted, totalHeight: totalHeightOf(compacted) };
   }
 
-  const adjustedTotalHeight =
-    layouts.length === 0 ? 0 : Math.max(...layouts.map((t) => t.y + t.height));
-
-  return { tables: layouts, totalHeight: adjustedTotalHeight };
+  const expanded = applyVerticalExpansion(layouts, tables);
+  const compacted = compactVertical(expanded);
+  return { tables: compacted, totalHeight: totalHeightOf(compacted) };
 }

@@ -415,7 +415,11 @@ const TableViewer: Component<{ showTabs: boolean }> = (props) => {
       if (!l) return 0;
       const visibleBodyPx = Math.max(0, l.height - TABLE_CHROME_HEIGHT);
       const slotRows = Math.floor(visibleBodyPx / TD_HEIGHT);
-      return Math.max(0, slotRows - sortedRows().length);
+      const currentRows = sortedRows().length;
+      if (currentRows <= 0) return 0;
+      const computedFillers = Math.max(0, slotRows - currentRows);
+      const maxFillers = Math.floor(currentRows * 0.4);
+      return Math.min(computedFillers, maxFillers);
     };
 
     return (
