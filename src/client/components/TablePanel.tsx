@@ -136,7 +136,6 @@ const TablePanel: Component = () => {
   };
 
   const [expandedSql, setExpandedSql] = createSignal<Set<number>>(new Set());
-  const [expandedUser, setExpandedUser] = createSignal<Set<number>>(new Set());
   const [tablesPanelSize, setTablesPanelSize] = createSignal(38);
   const [isResizing, setIsResizing] = createSignal(false);
   const [sidebarWidth, setSidebarWidth] = createSignal(getInitialSidebarWidth());
@@ -195,7 +194,7 @@ const TablePanel: Component = () => {
     moveHandler = (event: MouseEvent) => {
       if (!sidebarDockRef) return;
       const rect = sidebarDockRef.getBoundingClientRect();
-      const raw = ((event.clientY - rect.top) / rect.height) * 100;
+      const raw = ((rect.bottom - event.clientY) / rect.height) * 100;
       const clamped = Math.max(20, Math.min(75, raw));
       setTablesPanelSize(clamped);
     };
@@ -243,18 +242,6 @@ const TablePanel: Component = () => {
     });
   };
 
-  const toggleUserExpand = (idx: number) => {
-    setExpandedUser((prev) => {
-      const next = new Set(prev);
-      if (next.has(idx)) {
-        next.delete(idx);
-      } else {
-        next.add(idx);
-      }
-      return next;
-    });
-  };
-
   return (
     <div
       id="table-panel"
@@ -289,6 +276,23 @@ const TablePanel: Component = () => {
           >
             <div class="dock-panel-heading">
               <div class="dock-panel-title">Tables</div>
+              <div
+                class="table-hint"
+                classList={{
+                  visible: hintState.hover,
+                  "show-click": hintState.hover && !hintState.cmd,
+                  "show-cmd": hintState.hover && hintState.cmd,
+                }}
+              >
+                <span class="hint-group" data-hint="click">
+                  <kbd>click</kbd>
+                  <span class="hint-action">toggle</span>
+                </span>
+                <span class="hint-group" data-hint="cmd">
+                  <kbd>⌘ click</kbd>
+                  <span class="hint-action">spotlight</span>
+                </span>
+              </div>
             </div>
 
             <div
@@ -363,7 +367,10 @@ const TablePanel: Component = () => {
                   id="blank-slate-btn"
                   onClick={startNewConversation}
                 >
-                  <span>empty database</span>
+                  <span class="history-reset-icon" aria-hidden="true">
+                    <SVG_ICONS.dbIcon />
+                  </span>
+                  <span class="history-reset-capsule">empty database</span>
                 </button>
 
                 <Show when={!hasSnapshotHistory()}>
@@ -380,41 +387,24 @@ const TablePanel: Component = () => {
                       idx() > selectedMessageIndex();
 
                     if (message().role === "user") {
-                      const lineCount = message().content.split("\n").length;
-                      const charCount = message().content.length;
-                      const needsExpand = lineCount > 5 || charCount > 300;
-                      const isExpanded = () => expandedUser().has(idx());
-
                       return (
                         <div
-                          class="message user"
+                          class="chat-bubble-entry"
                           classList={{ "greyed-out": isGreyedOut }}
                         >
                           <div class="user-message-row">
                             <div
                               class="user-text"
-                              classList={{ expanded: isExpanded() }}
                               data-msg-idx={idx()}
                               innerHTML={escapeHtml(message().content)}
                             />
-                            <span class="message-role-icon user-message-icon" aria-hidden="true">
+                            <span
+                              class="message-role-icon user-message-icon"
+                              aria-hidden="true"
+                            >
                               <SVG_ICONS.messageIcon />
                             </span>
                           </div>
-                          <Show when={needsExpand}>
-                            <button
-                              class="expand-btn expand-user"
-                              data-msg-idx={idx()}
-                              title="Expand"
-                              onClick={() => toggleUserExpand(idx())}
-                            >
-                              {isExpanded() ? (
-                                <SVG_ICONS.collapse />
-                              ) : (
-                                <SVG_ICONS.expand />
-                              )}
-                            </button>
-                          </Show>
                         </div>
                       );
                     }
@@ -501,7 +491,7 @@ const TablePanel: Component = () => {
                       when={isPending()}
                       fallback={
                         <div
-                          class="message assistant"
+                          class="snapshot-entry"
                           classList={{
                             active: isActive,
                             "greyed-out": isGreyedOut,
@@ -513,13 +503,32 @@ const TablePanel: Component = () => {
                             if (snapshotId) selectSnapshot(snapshotId, idx());
                           }}
                         >
-                          <span
-                            class="message-role-icon snapshot-message-icon"
-                            aria-hidden="true"
-                          >
-                            <SVG_ICONS.dbIcon />
-                          </span>
+                          <div class="snapshot-meta">
+                            <span
+                              class="message-role-icon snapshot-message-icon"
+                              aria-hidden="true"
+                            >
+                              <SVG_ICONS.dbIcon />
+                            </span>
+                          </div>
                           <div class="snapshot-card">
+                            <Show when={filteredSql()}>
+                              <button
+                                class="expand-btn expand-sql"
+                                data-msg-idx={idx()}
+                                title={isSqlExpanded() ? "Hide SQL" : "Show SQL"}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  toggleSqlExpand(idx());
+                                }}
+                              >
+                                {isSqlExpanded() ? (
+                                  <SVG_ICONS.chevronDown />
+                                ) : (
+                                  <SVG_ICONS.chevronRight />
+                                )}
+                              </button>
+                            </Show>
                             <Show when={!snapshot()}>
                               <div class="error">
                                 Snapshot missing for {message().snapshotId}
@@ -571,21 +580,6 @@ const TablePanel: Component = () => {
                                 data-msg-idx={idx()}
                                 innerHTML={escapeHtml(filteredSql())}
                               />
-                              <button
-                                class="expand-btn expand-sql"
-                                data-msg-idx={idx()}
-                                title={isSqlExpanded() ? "Hide SQL" : "Show SQL"}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  toggleSqlExpand(idx());
-                                }}
-                              >
-                                {isSqlExpanded() ? (
-                                  <SVG_ICONS.collapse />
-                                ) : (
-                                  <SVG_ICONS.expand />
-                                )}
-                              </button>
                             </Show>
 
                             <Show
@@ -626,28 +620,6 @@ const TablePanel: Component = () => {
             </div>
           </section>
         </div>
-
-        <section class="dock-panel hints-panel">
-          <div class="dock-panel-body">
-            <div
-              class="table-hint"
-              classList={{
-                visible: hintState.hover,
-                "show-click": hintState.hover && !hintState.cmd,
-                "show-cmd": hintState.hover && hintState.cmd,
-              }}
-            >
-              <span class="hint-group" data-hint="click">
-                <kbd>click</kbd>
-                <span class="hint-action">toggle</span>
-              </span>
-              <span class="hint-group" data-hint="cmd">
-                <kbd>⌘ click</kbd>
-                <span class="hint-action">spotlight</span>
-              </span>
-            </div>
-          </div>
-        </section>
       </div>
     </div>
   );

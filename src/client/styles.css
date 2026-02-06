@@ -43,6 +43,7 @@
   --accent-highlight: rgba(74, 222, 128, 0.3);
   --sidebar-panel-gutter: 8px;
   --sidebar-item-gutter: 10px;
+  --sidebar-content-gutter: 16px;
   --layout-gutter: 24px;
   --desktop-toggle-group-width: 72px;
   --right-sidebar-width: 360px;
@@ -164,7 +165,7 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 20px var(--layout-gutter) 12px;
+  padding: 16px var(--layout-gutter);
   flex-shrink: 0;
   position: sticky;
   top: 0;
@@ -361,12 +362,12 @@ body {
 
 .dock-panel.snapshots-panel {
   flex: 1;
-  order: 3;
+  order: 1;
 }
 
 .dock-panel.tables-panel {
   flex: 0 0 auto;
-  order: 1;
+  order: 3;
 }
 
 .dock-panel.hints-panel {
@@ -404,8 +405,7 @@ body.resize-in-progress * {
 }
 
 .dock-panel-heading {
-  padding: 20px calc(var(--sidebar-panel-gutter) + var(--sidebar-item-gutter))
-    12px;
+  padding: 20px var(--sidebar-content-gutter) 12px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -413,11 +413,11 @@ body.resize-in-progress * {
 }
 
 .dock-panel.tables-panel .dock-panel-heading {
-  padding-top: 22px;
+  padding-top: 12px;
 }
 
 .dock-panel.snapshots-panel .dock-panel-heading {
-  padding-top: 12px;
+  padding-top: 22px;
 }
 
 .sidebar-resizable.history-hidden .dock-panel.tables-panel .dock-panel-heading,
@@ -426,9 +426,8 @@ body.resize-in-progress * {
 }
 
 @media (min-width: 769px) {
-  .dock-panel.tables-panel .dock-panel-heading {
-    padding-top: 32px;
-  }
+  .dock-panel.tables-panel .dock-panel-heading { padding-top: 12px; }
+  .dock-panel.snapshots-panel .dock-panel-heading { padding-top: 32px; }
 
   .sidebar-resizable.history-hidden .dock-panel.tables-panel .dock-panel-heading,
   .sidebar-resizable.tables-hidden .dock-panel.snapshots-panel .dock-panel-heading {
@@ -454,14 +453,14 @@ body.resize-in-progress * {
   flex: 1;
   overflow: auto;
   background: transparent;
-  padding: 0 var(--sidebar-panel-gutter);
+  padding: 0;
 }
 
 .hints-panel .dock-panel-body {
   flex: 0 0 auto;
   min-height: 0;
   overflow: visible;
-  padding: 12px calc(var(--sidebar-panel-gutter) + var(--sidebar-item-gutter));
+  padding: 12px var(--sidebar-content-gutter);
   display: flex;
   justify-content: flex-start;
 }
@@ -505,9 +504,9 @@ body.resize-in-progress * {
 }
 
 .table-item {
-  padding: 12px 10px 11px;
+  padding: 12px var(--sidebar-content-gutter) 11px;
   margin: 0;
-  border-radius: 5px;
+  border-radius: 0;
   margin-bottom: 1px;
   cursor: pointer;
   font-size: 11px;
@@ -619,7 +618,10 @@ body.resize-in-progress * {
   background: transparent;
   min-height: 14px;
   min-width: 110px;
+  margin-left: auto;
+  flex: 0 0 110px;
   position: relative;
+  text-align: right;
   border-top: 0;
 }
 
@@ -632,7 +634,7 @@ body.resize-in-progress * {
   align-items: center;
   gap: 4px;
   position: absolute;
-  left: 0;
+  right: 0;
   top: 50%;
   transform: translateY(-50%);
   opacity: 0;
@@ -1142,12 +1144,31 @@ body.resize-in-progress * {
 
 /* Snapshots Dock Panel */
 #snapshots-list {
+  --snapshot-timeline-x: 22px;
   padding: 0 0 8px;
   display: flex;
   flex-direction: column;
   gap: 0;
   min-height: 0;
   overflow: auto;
+  position: relative;
+}
+
+#snapshots-list::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--snapshot-timeline-x);
+  width: 1px;
+  background: var(--border);
+  pointer-events: none;
+  z-index: 1;
+}
+
+#snapshots-list > * {
+  position: relative;
+  z-index: 2;
 }
 
 #messages {
@@ -1158,17 +1179,43 @@ body.resize-in-progress * {
 .history-reset-btn {
   margin: 0;
   width: 100%;
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
   text-align: left;
   background: transparent;
   border: 0;
   cursor: pointer;
-  padding: 12px 10px 11px;
-  border-radius: 5px;
+  padding: 12px var(--sidebar-content-gutter) 11px;
+  border-radius: 0;
   font-size: 11px;
   text-transform: none;
   letter-spacing: 0;
   color: var(--text-dim);
+}
+
+.history-reset-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-dim);
+  background: var(--surface);
+  border-radius: 999px;
+  padding: 1px;
+}
+
+.history-reset-icon svg {
+  width: 13px;
+  height: 13px;
+}
+
+.history-reset-capsule {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: rgba(136, 136, 136, 0.2);
+  color: #888;
 }
 
 .history-reset-btn:hover {
@@ -1184,60 +1231,66 @@ body.resize-in-progress * {
   font-size: 11px;
 }
 
-.message.user {
+#snapshots-list .chat-bubble-entry {
   background: transparent;
-  margin-left: auto;
-  margin-top: 6px;
-  margin-bottom: 6px;
-  max-width: 80%;
+  margin-left: 0;
+  margin-top: 12px;
+  margin-bottom: 24px;
+  width: 100%;
+  max-width: 100%;
+  padding: 0 var(--sidebar-content-gutter) 0 34px;
   display: flex;
-  flex-direction: column;
+  justify-content: flex-end;
+  font-size: 11px;
   font-family:
     -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
 
-.user-message-row {
-  display: flex;
+#snapshots-list .chat-bubble-entry .user-message-row {
+  position: relative;
+  display: inline-flex;
   align-items: flex-start;
-  justify-content: flex-end;
   gap: 8px;
+  background: transparent;
+  border-radius: 0;
+  padding: 0;
+  max-width: calc(100% - 20px);
+  word-break: break-word;
 }
 
-.message.user .user-text {
-  flex: 1;
-  min-width: 0;
-  display: -webkit-box;
-  -webkit-line-clamp: 5;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+#snapshots-list .chat-bubble-entry .user-text {
+  display: block;
   white-space: pre-wrap;
-  width: 100%;
+  width: auto;
+  max-width: 100%;
   text-align: left;
   font-style: normal;
 }
 
-.message.user .user-text.expanded {
-  -webkit-line-clamp: initial;
-  -webkit-box-orient: initial;
-  overflow: visible;
-  display: block;
-  max-height: none;
+#snapshots-list .chat-bubble-entry .user-message-icon {
+  margin-top: 1px;
 }
 
-.message.assistant {
+#snapshots-list .chat-bubble-entry .user-message-icon svg {
+  transform: none;
+}
+
+#snapshots-list .snapshot-entry {
   display: flex;
   align-items: flex-start;
   gap: 8px;
   background: transparent;
   cursor: pointer;
   transition: background 0.2s;
+  padding: 12px var(--sidebar-content-gutter) 4px;
+  border-radius: 0;
 }
 
-.message.assistant:hover {
-  background: transparent;
+#snapshots-list .snapshot-entry:hover {
+  background: var(--surface2);
 }
 
-.message.assistant.active {
+#snapshots-list .snapshot-entry.active {
   background: var(--surface2);
 }
 
@@ -1260,14 +1313,29 @@ body.resize-in-progress * {
 .snapshot-message-icon {
   flex: 0 0 auto;
   margin-top: 1px;
+  background: var(--surface);
+  border-radius: 999px;
+  padding: 1px;
+}
+
+.snapshot-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  min-width: 14px;
 }
 
 .snapshot-card {
   flex: 1;
   min-width: 0;
+  position: relative;
+  padding-right: 20px;
 }
 
-.message.greyed-out {
+#snapshots-list .chat-bubble-entry.greyed-out,
+#snapshots-list .snapshot-entry.greyed-out {
   opacity: 0.35;
 }
 
@@ -1320,7 +1388,8 @@ body.resize-in-progress * {
   max-height: none;
   max-width: 600px;
   word-break: break-word;
-  margin-bottom: 6px;
+  margin-top: 16px;
+  margin-bottom: 16px;
 }
 
 .expand-btn {
@@ -1342,10 +1411,25 @@ body.resize-in-progress * {
   font-weight: 500;
 }
 
-.expand-btn.expand-user {
-  align-self: flex-start;
-  margin-top: 4px;
-  padding: 4px;
+.expand-btn.expand-sql {
+  margin: 2px 0;
+  padding: 2px 0;
+}
+
+#snapshots-list .snapshot-entry .expand-btn.expand-sql {
+  position: absolute;
+  top: 0;
+  right: 0;
+  opacity: 0;
+  pointer-events: none;
+  margin: 0;
+  padding: 0;
+}
+
+#snapshots-list .snapshot-entry:hover .expand-btn.expand-sql,
+#snapshots-list .snapshot-entry.active .expand-btn.expand-sql {
+  opacity: 0.6;
+  pointer-events: auto;
 }
 
 .expand-btn svg {
@@ -1900,7 +1984,7 @@ body.resize-in-progress * {
     height: 38px;
     position: fixed;
     right: var(--layout-gutter);
-    top: 20px;
+    top: 16px;
     z-index: 80;
     transition:
       top 0.4s ease,
@@ -1908,7 +1992,7 @@ body.resize-in-progress * {
   }
 
   body:has(#table-panel:not(.hidden-initially)) .desktop-panel-toggles {
-    right: 8px;
+    right: var(--layout-gutter);
   }
 }
 

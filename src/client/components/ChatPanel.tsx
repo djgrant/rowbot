@@ -112,7 +112,7 @@ const ChatPanel: Component = () => {
               if (message().role === "user") {
                 const lineCount = message().content.split("\n").length;
                 const charCount = message().content.length;
-                const needsExpand = lineCount > 5 || charCount > 300;
+                const needsExpand = lineCount > 4 || charCount > 220;
                 const isExpanded = () => expandedUser().has(idx());
 
                 return (
