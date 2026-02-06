@@ -1159,7 +1159,7 @@ body.resize-in-progress * {
 }
 
 /* Snapshots Dock Panel */
-#snapshots-list {
+.history-list {
   --snapshot-timeline-x: 22px;
   padding: 10px 0 8px;
   display: flex;
@@ -1170,7 +1170,7 @@ body.resize-in-progress * {
   position: relative;
 }
 
-#snapshots-list::before {
+.history-list::before {
   content: "";
   position: absolute;
   top: 0;
@@ -1182,14 +1182,9 @@ body.resize-in-progress * {
   z-index: 1;
 }
 
-#snapshots-list > * {
+.history-list > * {
   position: relative;
   z-index: 2;
-}
-
-#messages {
-  min-height: 0;
-  overflow: auto;
 }
 
 .history-reset-btn {
@@ -1254,7 +1249,7 @@ body.resize-in-progress * {
   font-size: 11px;
 }
 
-#snapshots-list .chat-bubble-entry {
+.history-list .chat-bubble-entry {
   background: transparent;
   margin-left: 0;
   margin-top: 16px;
@@ -1264,12 +1259,13 @@ body.resize-in-progress * {
   padding: 0 var(--sidebar-content-gutter) 0 34px;
   display: flex;
   justify-content: flex-end;
+  position: relative;
   font-size: 11px;
   font-family:
     -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
 
-#snapshots-list .chat-bubble-entry .user-message-row {
+.history-list .chat-bubble-entry .user-message-row {
   position: relative;
   display: inline-flex;
   align-items: flex-start;
@@ -1281,9 +1277,31 @@ body.resize-in-progress * {
   word-break: break-word;
 }
 
-#snapshots-list .chat-bubble-entry .user-text {
-  display: block;
-  white-space: pre-wrap;
+.history-list .chat-bubble-entry .user-message-row.truncated::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 24px;
+  background: linear-gradient(
+    to bottom,
+    rgba(20, 20, 20, 0) 0%,
+    rgba(20, 20, 20, 0.88) 100%
+  );
+  pointer-events: none;
+  border-bottom-left-radius: 5px;
+  border-bottom-right-radius: 5px;
+}
+
+.history-list .chat-bubble-entry .user-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: normal;
   width: auto;
   max-width: 100%;
   text-align: left;
@@ -1291,7 +1309,26 @@ body.resize-in-progress * {
   padding: 12px 16px 14px 18px;
 }
 
-#snapshots-list .snapshot-entry {
+.history-list .chat-bubble-entry .expand-btn.expand-user {
+  position: absolute;
+  top: 8px;
+  right: calc(var(--sidebar-content-gutter) + 6px);
+  margin: 0;
+  padding: 0;
+  opacity: 0.65;
+  z-index: 3;
+}
+
+.history-list .chat-bubble-entry .user-text.expanded {
+  display: block;
+  -webkit-line-clamp: unset;
+  line-clamp: unset;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: pre-wrap;
+}
+
+.history-list .snapshot-entry {
   display: flex;
   align-items: flex-start;
   gap: 8px;
@@ -1305,30 +1342,30 @@ body.resize-in-progress * {
   border-radius: 0;
 }
 
-#snapshots-list .snapshot-entry:hover {
+.history-list .snapshot-entry:hover {
   background: rgba(255, 255, 255, 0.03);
   opacity: 1;
 }
 
-#snapshots-list .snapshot-entry.active {
+.history-list .snapshot-entry.active {
   background: transparent;
   opacity: 1;
 }
 
-#snapshots-list .snapshot-entry.active:hover {
+.history-list .snapshot-entry.active:hover {
   background: rgba(255, 255, 255, 0.03);
 }
 
-#snapshots-list .snapshot-entry.pending {
+.history-list .snapshot-entry.pending {
   opacity: 1;
   cursor: default;
 }
 
-#snapshots-list .snapshot-entry.pending:hover {
+.history-list .snapshot-entry.pending:hover {
   background: transparent;
 }
 
-#snapshots-list .snapshot-entry.active .snapshot-message-icon {
+.history-list .snapshot-entry.active .snapshot-message-icon {
   color: #34d399;
 }
 
@@ -1372,16 +1409,15 @@ body.resize-in-progress * {
   padding-right: 20px;
 }
 
-#snapshots-list .chat-bubble-entry.greyed-out {
+.history-list .chat-bubble-entry.greyed-out {
   opacity: 1;
 }
 
-#snapshots-list .chat-bubble-entry.greyed-out .user-text,
-#messages .message.user.greyed-out .user-text {
+.history-list .chat-bubble-entry.greyed-out .user-text {
   opacity: 0.35;
 }
 
-#snapshots-list .snapshot-entry.greyed-out {
+.history-list .snapshot-entry.greyed-out {
   opacity: 0.35;
 }
 
@@ -1462,7 +1498,7 @@ body.resize-in-progress * {
   padding: 2px 0;
 }
 
-#snapshots-list .snapshot-entry .expand-btn.expand-sql {
+.history-list .snapshot-entry .expand-btn.expand-sql {
   position: absolute;
   top: -1px;
   right: 4px;
@@ -1472,8 +1508,8 @@ body.resize-in-progress * {
   padding: 0;
 }
 
-#snapshots-list .snapshot-entry:hover .expand-btn.expand-sql,
-#snapshots-list .snapshot-entry.active .expand-btn.expand-sql {
+.history-list .snapshot-entry:hover .expand-btn.expand-sql,
+.history-list .snapshot-entry.active .expand-btn.expand-sql {
   opacity: 0.6;
   pointer-events: auto;
 }
@@ -1624,11 +1660,13 @@ body.resize-in-progress * {
   #table-panel {
     position: fixed;
     top: 0;
+    bottom: 0;
     right: 0;
     width: min(88%, 360px);
     min-width: 0;
     max-width: 360px;
-    height: 100vh;
+    height: auto;
+    min-height: 0;
     z-index: 100;
     transform: translateX(100%);
     box-shadow: -3px 0 10px rgba(0, 0, 0, 0.3);
@@ -1651,11 +1689,13 @@ body.resize-in-progress * {
   #chat-panel {
     position: fixed;
     top: 0;
+    bottom: 0;
     right: 0;
     width: min(88%, 360px);
     min-width: 0;
     max-width: 360px;
-    height: 100vh;
+    height: auto;
+    min-height: 0;
     z-index: 100;
     transform: translateX(100%);
     box-shadow: -3px 0 10px rgba(0, 0, 0, 0.3);
@@ -1683,17 +1723,22 @@ body.resize-in-progress * {
     display: none;
   }
 
-  #chat-panel .panel-content {
-    background: var(--surface);
+  #table-panel .dock-panel.tables-panel {
+    flex: 1 1 auto !important;
   }
 
-  #chat-panel #messages {
-    padding: 0 8px 8px;
-    display: flex;
-    flex-direction: column;
-    gap: 0;
-    overflow: auto;
-    min-height: 0;
+  #chat-panel .panel-content {
+    background: var(--surface);
+    padding-top: 8px;
+  }
+
+  #chat-panel .history-list {
+    padding-top: 18px;
+    padding-bottom: calc(14px + var(--safe-area-inset-bottom));
+  }
+
+  #chat-panel .expand-btn.expand-sql {
+    display: none;
   }
 
   .sidebar-width-resizer {
@@ -1844,7 +1889,8 @@ body.resize-in-progress * {
 
   /* Remove top padding from table-list on mobile */
   #table-list {
-    padding-top: 0;
+    padding-top: 10px;
+    padding-bottom: calc(10px + var(--safe-area-inset-bottom));
   }
 
   /* Mobile table viewer adjustments */
