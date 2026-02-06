@@ -32,17 +32,6 @@ function isChatPanelVisible(): boolean {
 const ChatPanel: Component = () => {
   let messagesContainerRef: HTMLDivElement | undefined;
 
-  const activeIndex = () => {
-    if (selectedMessageIndex() !== -1) return selectedMessageIndex();
-    for (let i = messages.length - 1; i >= 0; i--) {
-      const msg = messages[i];
-      if (msg && msg.role === "assistant" && msg.snapshotId) {
-        return i;
-      }
-    }
-    return -1;
-  };
-
   const scrollToBottom = () => {
     if (!isChatPanelVisible()) return;
     const container = messagesContainerRef?.parentElement;
@@ -108,7 +97,7 @@ const ChatPanel: Component = () => {
       <div class="panel-content">
         <div id="messages" ref={messagesContainerRef}>
           <button
-            class="blank-slate-btn"
+            class="blank-slate-btn history-reset-btn"
             id="blank-slate-btn"
             onClick={startNewConversation}
           >
@@ -131,12 +120,17 @@ const ChatPanel: Component = () => {
                     class="message user"
                     classList={{ "greyed-out": isGreyedOut }}
                   >
-                    <div
-                      class="user-text"
-                      classList={{ expanded: isExpanded() }}
-                      data-msg-idx={idx()}
-                      innerHTML={escapeHtml(message().content)}
-                    />
+                    <div class="user-message-row">
+                      <div
+                        class="user-text"
+                        classList={{ expanded: isExpanded() }}
+                        data-msg-idx={idx()}
+                        innerHTML={escapeHtml(message().content)}
+                      />
+                      <span class="message-role-icon user-message-icon" aria-hidden="true">
+                        <SVG_ICONS.messageIcon />
+                      </span>
+                    </div>
                     <Show when={needsExpand}>
                       <button
                         class="expand-btn expand-user"
@@ -222,7 +216,9 @@ const ChatPanel: Component = () => {
                   };
                 });
 
-                const isActive = idx() === activeIndex();
+                const isActive =
+                  !!message().snapshotId &&
+                  message().snapshotId === currentSnapshotId();
 
                 const filteredSql = createMemo(() =>
                   filterDropStatements(getMessageSql(message(), snapshots)),
@@ -246,6 +242,12 @@ const ChatPanel: Component = () => {
                           if (snapshotId) handleMessageClick(snapshotId, idx());
                         }}
                       >
+                        <span
+                          class="message-role-icon snapshot-message-icon"
+                          aria-hidden="true"
+                        >
+                          <SVG_ICONS.dbIcon />
+                        </span>
                         <div class="snapshot-card">
                           <Show when={!snapshot()}>
                             <div class="error">

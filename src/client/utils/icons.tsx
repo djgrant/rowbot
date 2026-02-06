@@ -55,6 +55,25 @@ export const SVG_ICONS = {
       <line x1="8" y1="12" x2="14" y2="12"/>
     </svg>
   ),
+  historyIcon: () => (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 3v5h5" />
+      <path d="M3.5 8.5A9 9 0 1 0 12 3a9.1 9.1 0 0 0-6.5 2.7" />
+      <path d="M12 7v5l3 2" />
+    </svg>
+  ),
+  messageIcon: () => (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M21 12a8 8 0 0 1-8 8H7l-4 3V12a8 8 0 0 1 8-8h2a8 8 0 0 1 8 8z"/>
+    </svg>
+  ),
+  dbIcon: () => (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <ellipse cx="12" cy="5" rx="8" ry="3"/>
+      <path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/>
+      <path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>
+    </svg>
+  ),
   graph: () => (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
       <circle cx="6" cy="6" r="3" />

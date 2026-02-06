@@ -57,17 +57,6 @@ const TablePanel: Component = () => {
     return snap ? Object.entries(snap.tables) : [];
   };
 
-  const activeSnapshotIndex = () => {
-    if (selectedMessageIndex() !== -1) return selectedMessageIndex();
-    for (let i = messages.length - 1; i >= 0; i--) {
-      const msg = messages[i];
-      if (msg && msg.role === "assistant" && msg.snapshotId) {
-        return i;
-      }
-    }
-    return -1;
-  };
-
   const hasSnapshotHistory = createMemo(() =>
     messages.some((msg) => msg.role === "assistant" && !!msg.snapshotId),
   );
@@ -275,7 +264,7 @@ const TablePanel: Component = () => {
         classList={{ active: isSidebarWidthResizing() }}
         onMouseDown={startSidebarWidthResizing}
       />
-      <div class="mobile-panel-heading"></div>
+      <div class="mobile-panel-heading">Tables</div>
 
       <div class="panel-content sidebar-dock">
         <div class="sidebar-resizable" ref={sidebarDockRef}>
@@ -380,12 +369,17 @@ const TablePanel: Component = () => {
                           class="message user"
                           classList={{ "greyed-out": isGreyedOut }}
                         >
-                          <div
-                            class="user-text"
-                            classList={{ expanded: isExpanded() }}
-                            data-msg-idx={idx()}
-                            innerHTML={escapeHtml(message().content)}
-                          />
+                          <div class="user-message-row">
+                            <div
+                              class="user-text"
+                              classList={{ expanded: isExpanded() }}
+                              data-msg-idx={idx()}
+                              innerHTML={escapeHtml(message().content)}
+                            />
+                            <span class="message-role-icon user-message-icon" aria-hidden="true">
+                              <SVG_ICONS.messageIcon />
+                            </span>
+                          </div>
                           <Show when={needsExpand}>
                             <button
                               class="expand-btn expand-user"
@@ -473,7 +467,9 @@ const TablePanel: Component = () => {
                     };
                   });
 
-                  const isActive = idx() === activeSnapshotIndex();
+                  const isActive =
+                    !!message().snapshotId &&
+                    message().snapshotId === currentSnapshotId();
                   const filteredSql = createMemo(() =>
                     filterDropStatements(getMessageSql(message(), snapshots)),
                   );
@@ -496,83 +492,91 @@ const TablePanel: Component = () => {
                             if (snapshotId) selectSnapshot(snapshotId, idx());
                           }}
                         >
-                          <Show when={!snapshot()}>
-                            <div class="error">
-                              Snapshot missing for {message().snapshotId}
-                            </div>
-                          </Show>
-
-                          <Show
-                            when={
-                              tableState().newTables.length > 0 ||
-                              tableState().updatedTables.length > 0 ||
-                              tableState().existingTables.length > 0 ||
-                              tableState().removedTables.length > 0
-                            }
+                          <span
+                            class="message-role-icon snapshot-message-icon"
+                            aria-hidden="true"
                           >
-                            <div class="snapshot-tables">
-                              <For each={tableState().newTables}>
-                                {(t) => (
-                                  <span class="table-badge new-table">{t}</span>
-                                )}
-                              </For>
-                              <For each={tableState().updatedTables}>
-                                {(t) => (
-                                  <span class="table-badge updated-table">
-                                    {t}
-                                  </span>
-                                )}
-                              </For>
-                              <For each={tableState().existingTables}>
-                                {(t) => (
-                                  <span class="table-badge existing-table">
-                                    {t}
-                                  </span>
-                                )}
-                              </For>
-                              <For each={tableState().removedTables}>
-                                {(t) => (
-                                  <span class="table-badge removed-table">
-                                    {t}
-                                  </span>
-                                )}
-                              </For>
-                            </div>
-                          </Show>
+                            <SVG_ICONS.dbIcon />
+                          </span>
+                          <div class="snapshot-card">
+                            <Show when={!snapshot()}>
+                              <div class="error">
+                                Snapshot missing for {message().snapshotId}
+                              </div>
+                            </Show>
 
-                          <Show when={filteredSql()}>
-                            <div
-                              class="snapshot-sql"
-                              classList={{ expanded: isSqlExpanded() }}
-                              data-msg-idx={idx()}
-                              innerHTML={escapeHtml(filteredSql())}
-                            />
-                            <button
-                              class="expand-btn expand-sql"
-                              data-msg-idx={idx()}
-                              title={isSqlExpanded() ? "Hide SQL" : "Show SQL"}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                toggleSqlExpand(idx());
-                              }}
+                            <Show
+                              when={
+                                tableState().newTables.length > 0 ||
+                                tableState().updatedTables.length > 0 ||
+                                tableState().existingTables.length > 0 ||
+                                tableState().removedTables.length > 0
+                              }
                             >
-                              {isSqlExpanded() ? (
-                                <SVG_ICONS.collapse />
-                              ) : (
-                                <SVG_ICONS.expand />
-                              )}
-                            </button>
-                          </Show>
+                              <div class="snapshot-tables">
+                                <For each={tableState().newTables}>
+                                  {(t) => (
+                                    <span class="table-badge new-table">{t}</span>
+                                  )}
+                                </For>
+                                <For each={tableState().updatedTables}>
+                                  {(t) => (
+                                    <span class="table-badge updated-table">
+                                      {t}
+                                    </span>
+                                  )}
+                                </For>
+                                <For each={tableState().existingTables}>
+                                  {(t) => (
+                                    <span class="table-badge existing-table">
+                                      {t}
+                                    </span>
+                                  )}
+                                </For>
+                                <For each={tableState().removedTables}>
+                                  {(t) => (
+                                    <span class="table-badge removed-table">
+                                      {t}
+                                    </span>
+                                  )}
+                                </For>
+                              </div>
+                            </Show>
 
-                          <Show
-                            when={
-                              message().error || snapshot()?.execution?.error
-                            }
-                          >
-                            <div class="error">
-                              {message().error || snapshot()?.execution?.error}
-                            </div>
-                          </Show>
+                            <Show when={filteredSql()}>
+                              <div
+                                class="snapshot-sql"
+                                classList={{ expanded: isSqlExpanded() }}
+                                data-msg-idx={idx()}
+                                innerHTML={escapeHtml(filteredSql())}
+                              />
+                              <button
+                                class="expand-btn expand-sql"
+                                data-msg-idx={idx()}
+                                title={isSqlExpanded() ? "Hide SQL" : "Show SQL"}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  toggleSqlExpand(idx());
+                                }}
+                              >
+                                {isSqlExpanded() ? (
+                                  <SVG_ICONS.collapse />
+                                ) : (
+                                  <SVG_ICONS.expand />
+                                )}
+                              </button>
+                            </Show>
+
+                            <Show
+                              when={
+                                message().error || snapshot()?.execution?.error
+                              }
+                            >
+                              <div class="error">
+                                {message().error || snapshot()?.execution?.error}
+                              </div>
+                            </Show>
+                          </div>
                         </div>
                       }
                     >

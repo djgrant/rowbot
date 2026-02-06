@@ -1,7 +1,8 @@
 import { type Component, onMount, onCleanup } from 'solid-js';
-import { hasShownPanels, setHasShownPanels, setMobileTablePanelOpen, mobileTablePanelOpen, setCmdActive, setMobileInputOpen, setHintState, adjustTableViewerPadding, rememberedInputState, setRememberedInputState, inputAreaClass, setInputAreaClass, currentSnapshotId, SIDEBAR_AUTO_OPEN_BREAKPOINT } from './stores/appStore';
+import { hasShownPanels, setHasShownPanels, setMobileTablePanelOpen, mobileTablePanelOpen, setCmdActive, setMobileInputOpen, setHintState, adjustTableViewerPadding, rememberedInputState, setRememberedInputState, inputAreaClass, setInputAreaClass, currentSnapshotId, SIDEBAR_AUTO_OPEN_BREAKPOINT, mobileChatPanelOpen, setMobileChatPanelOpen } from './stores/appStore';
 import MobileNav from './components/MobileNav';
 import TablePanel from './components/TablePanel';
+import ChatPanel from './components/ChatPanel';
 import ViewerPanel from './components/ViewerPanel';
 import './styles.css';
 
@@ -45,6 +46,7 @@ const App: Component = () => {
     if (crossedIntoDesktop && currentSnapshotId()) {
       setHasShownPanels(true);
       setMobileTablePanelOpen(false);
+      setMobileChatPanelOpen(false);
     }
 
     previousWidth = window.innerWidth;
@@ -79,6 +81,7 @@ const App: Component = () => {
 
   const handleOverlayClick = () => {
     setMobileTablePanelOpen(false);
+    setMobileChatPanelOpen(false);
   };
 
   return (
@@ -88,12 +91,13 @@ const App: Component = () => {
 
       <div
         class="mobile-overlay"
-        classList={{ active: mobileTablePanelOpen() }}
+        classList={{ active: mobileTablePanelOpen() || mobileChatPanelOpen() }}
         onClick={handleOverlayClick}
       />
 
       <ViewerPanel />
       <TablePanel />
+      <ChatPanel />
     </>
   );
 };

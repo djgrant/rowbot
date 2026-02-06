@@ -1,10 +1,18 @@
 import { type Component } from 'solid-js';
-import { setMobileTablePanelOpen, mobileTablePanelOpen, viewMode, setViewMode } from '../stores/appStore';
+import { setMobileTablePanelOpen, mobileTablePanelOpen, viewMode, setViewMode, setMobileChatPanelOpen, mobileChatPanelOpen } from '../stores/appStore';
 import { SVG_ICONS } from '../utils/icons';
 
 const MobileNav: Component = () => {
   const toggleTablesPanel = () => {
-    setMobileTablePanelOpen(!mobileTablePanelOpen());
+    const next = !mobileTablePanelOpen();
+    setMobileTablePanelOpen(next);
+    if (next) setMobileChatPanelOpen(false);
+  };
+
+  const toggleHistoryPanel = () => {
+    const next = !mobileChatPanelOpen();
+    setMobileChatPanelOpen(next);
+    if (next) setMobileTablePanelOpen(false);
   };
 
   const toggleViewMode = () => {
@@ -24,11 +32,20 @@ const MobileNav: Component = () => {
       <button
         class="mobile-nav-btn drawer-btn"
         id="tables-nav-btn"
-        title="Toggle drawer"
+        title="Toggle tables"
         classList={{ active: mobileTablePanelOpen() }}
         onClick={toggleTablesPanel}
       >
         <SVG_ICONS.tablesIcon />
+      </button>
+      <button
+        class="mobile-nav-btn drawer-btn"
+        id="history-nav-btn"
+        title="Toggle history"
+        classList={{ active: mobileChatPanelOpen() }}
+        onClick={toggleHistoryPanel}
+      >
+        <SVG_ICONS.historyIcon />
       </button>
     </div>
   );

@@ -91,6 +91,7 @@ body {
 
 .panel-content {
   flex: 1;
+  min-height: 0;
   overflow: hidden;
   overscroll-behavior: contain;
   display: flex;
@@ -237,9 +238,12 @@ body {
 .mobile-panel-heading {
   display: flex;
   align-items: center;
-  height: 44px;
-  color: var(--text);
+  color: #a8a8a8;
   background: var(--surface);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
 .mobile-panel-heading svg {
@@ -332,7 +336,7 @@ body.resize-in-progress * {
 
 @media (min-width: 769px) {
   .dock-panel.tables-panel .dock-panel-heading {
-    padding-top: 30px;
+    padding-top: 32px;
   }
 }
 
@@ -921,11 +925,6 @@ body.resize-in-progress * {
 }
 
 @media (min-width: 1200px) {
-  #input-form {
-    max-width: 620px;
-    margin: 0 auto;
-  }
-
   /* Hide table panel header on desktop (left sidebar is always visible) */
   #table-panel .mobile-panel-heading {
     display: none;
@@ -961,6 +960,18 @@ body.resize-in-progress * {
   body:has(#table-panel:not(.hidden-initially)) #input-area.centered,
   body:has(#table-panel:not(.hidden-initially)) #input-area.bottom {
     right: calc(24px + var(--right-sidebar-width, 360px));
+  }
+}
+
+@media (min-width: 1081px) {
+  #input-form {
+    max-width: 620px;
+    margin: 0 auto;
+  }
+
+  .viewer-empty-center #input-area.centered #input-form {
+    max-width: 620px;
+    margin: 0 auto;
   }
 }
 
@@ -1041,10 +1052,23 @@ body.resize-in-progress * {
   display: flex;
   flex-direction: column;
   gap: 0;
+  min-height: 0;
+  overflow: auto;
+}
+
+#messages {
+  min-height: 0;
+  overflow: auto;
 }
 
 .history-reset-btn {
   margin: 0;
+  width: 100%;
+  display: block;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
   padding: 12px 10px 11px;
   border-radius: 5px;
   font-size: 11px;
@@ -1068,23 +1092,34 @@ body.resize-in-progress * {
 
 .message.user {
   background: transparent;
-  align-self: stretch;
-  max-width: 100%;
+  margin-left: auto;
+  margin-top: 6px;
+  margin-bottom: 6px;
+  max-width: 80%;
   display: flex;
   flex-direction: column;
   font-family:
     -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
 
+.user-message-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
 .message.user .user-text {
+  flex: 1;
+  min-width: 0;
   display: -webkit-box;
   -webkit-line-clamp: 5;
   -webkit-box-orient: vertical;
   overflow: hidden;
   white-space: pre-wrap;
   width: 100%;
-  text-align: right;
-  font-style: italic;
+  text-align: left;
+  font-style: normal;
 }
 
 .message.user .user-text.expanded {
@@ -1096,17 +1131,46 @@ body.resize-in-progress * {
 }
 
 .message.assistant {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
   background: transparent;
   cursor: pointer;
   transition: background 0.2s;
 }
 
 .message.assistant:hover {
-  background: var(--surface2);
+  background: transparent;
 }
 
 .message.assistant.active {
   background: var(--surface2);
+}
+
+.message-role-icon {
+  display: inline-flex;
+  color: var(--text-dim);
+  opacity: 0.9;
+}
+
+.message-role-icon svg {
+  width: 13px;
+  height: 13px;
+}
+
+.user-message-icon {
+  flex: 0 0 auto;
+  margin-top: 1px;
+}
+
+.snapshot-message-icon {
+  flex: 0 0 auto;
+  margin-top: 1px;
+}
+
+.snapshot-card {
+  flex: 1;
+  min-width: 0;
 }
 
 .message.greyed-out {
@@ -1286,7 +1350,7 @@ body.resize-in-progress * {
   }
 
   #input-area.centered #input-form {
-    max-width: 620px;
+    max-width: none;
     margin: 0 auto;
   }
 
@@ -1306,13 +1370,20 @@ body.resize-in-progress * {
   }
 
   #input-area.bottom #input-form {
-    max-width: 620px;
+    max-width: none;
     margin: 0 auto;
   }
 
   body:has(#table-panel:not(.hidden-initially)) #input-area.centered,
   body:has(#table-panel:not(.hidden-initially)) #input-area.bottom {
     right: calc(24px + var(--right-sidebar-width, 360px));
+  }
+}
+
+@media (min-width: 1081px) and (max-width: 1199px) {
+  #input-area.centered #input-form,
+  #input-area.bottom #input-form {
+    max-width: 620px;
   }
 }
 
@@ -1336,6 +1407,7 @@ body.resize-in-progress * {
     z-index: 100;
     transform: translateX(100%);
     box-shadow: -3px 0 10px rgba(0, 0, 0, 0.3);
+    border-left: 1px solid var(--border);
     display: flex;
     margin-right: 0 !important;
     opacity: 1;
@@ -1349,6 +1421,54 @@ body.resize-in-progress * {
 
   #table-panel.mobile-open {
     transform: translateX(0);
+  }
+
+  #chat-panel {
+    position: fixed;
+    top: 0;
+    right: 0;
+    width: min(88%, 360px);
+    min-width: 0;
+    max-width: 360px;
+    height: 100vh;
+    z-index: 100;
+    transform: translateX(100%);
+    box-shadow: -3px 0 10px rgba(0, 0, 0, 0.3);
+    border-left: 1px solid var(--border);
+    display: flex;
+    opacity: 1;
+    background: var(--surface);
+  }
+
+  #chat-panel.hidden-initially {
+    transform: translateX(100%);
+    opacity: 1;
+  }
+
+  #chat-panel.mobile-open {
+    transform: translateX(0);
+  }
+
+  #table-panel .dock-panel.snapshots-panel,
+  #table-panel .dock-resizer {
+    display: none;
+  }
+
+  #table-panel .dock-panel.tables-panel .dock-panel-heading {
+    display: none;
+  }
+
+  #chat-panel .panel-content {
+    background: var(--surface);
+  }
+
+  #chat-panel #messages {
+    padding: 0 8px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    overflow: auto;
+    min-height: 0;
   }
 
   .sidebar-width-resizer {
@@ -1373,6 +1493,12 @@ body.resize-in-progress * {
 
   .mobile-overlay.active {
     display: block;
+  }
+}
+
+@media (min-width: 769px) {
+  #chat-panel {
+    display: none;
   }
 }
 
@@ -1478,10 +1604,12 @@ body.resize-in-progress * {
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 18px 20px 17px;
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--text);
+    padding: 19px 20px 19px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #a8a8a8;
     border-bottom: 1px solid var(--border);
   }
 
@@ -2012,7 +2140,7 @@ tr.ref-highlight {
 }
 
 .viewer-empty-center #input-area.centered #input-form {
-  max-width: 620px;
+  max-width: none;
   margin: 0 auto;
 }
 
