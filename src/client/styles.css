@@ -318,7 +318,8 @@ body.resize-in-progress * {
 }
 
 .dock-panel-heading {
-  padding: 20px calc(var(--sidebar-panel-gutter) + var(--sidebar-item-gutter)) 12px;
+  padding: 20px calc(var(--sidebar-panel-gutter) + var(--sidebar-item-gutter))
+    12px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -326,7 +327,13 @@ body.resize-in-progress * {
 }
 
 .dock-panel.tables-panel .dock-panel-heading {
-  padding-top: 20px;
+  padding-top: 22px;
+}
+
+@media (min-width: 769px) {
+  .dock-panel.tables-panel .dock-panel-heading {
+    padding-top: 30px;
+  }
 }
 
 .dock-panel.snapshots-panel .dock-panel-heading {
@@ -1388,18 +1395,6 @@ body.resize-in-progress * {
     min-height: 100vh;
     height: auto;
     overflow-y: auto;
-  }
-
-  .mobile-header-bg {
-    display: block;
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 52px;
-    background: var(--bg);
-    border-bottom: 1px solid var(--border);
-    z-index: 98;
   }
 
   .sidebar-dock {
