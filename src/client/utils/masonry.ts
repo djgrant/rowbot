@@ -792,9 +792,9 @@ export function computeLayout(
         );
         rowWidths[0] = Math.max(ownMin, Math.min(current, maxWithoutBlocking));
       } else {
-        // Keep singleton rows at natural width when more items are pending.
-        // Over-expanding to full span often creates avoidable downstream holes.
-        rowWidths[0] = ownMax;
+        // No sibling can fit in this row span even if this table were at minimum
+        // width, so consume the full available span to avoid dead space.
+        rowWidths[0] = Math.max(ownMin, rowAvailableWidth);
       }
     } else if (
       rowSpecs.length === 1 &&

@@ -1,4 +1,4 @@
-import { type Component, For, Show, onMount, onCleanup, createEffect, createSignal, createMemo } from 'solid-js';
+import { type Component, For, Show, onCleanup, createEffect, createSignal, createMemo, untrack } from 'solid-js';
 import {
   snapshots,
   currentSnapshotId,
@@ -134,6 +134,13 @@ const TableViewer: Component<{ showTabs: boolean }> = (props) => {
   const [layoutResult, setLayoutResult] = createSignal<Map<string, TableLayout>>(new Map());
   const [totalHeight, setTotalHeight] = createSignal(0);
 
+  const destroyChartForTable = (tableName: string) => {
+    const chart = untrack(() => chartInstances[tableName]);
+    if (!chart) return;
+    chart.destroy();
+    setChartInstances(tableName, undefined as any);
+  };
+
   // Ref callback - called when grid element is created/attached
   const setGridRef = (el: HTMLDivElement) => {
     // Clean up old observer
@@ -184,21 +191,34 @@ const TableViewer: Component<{ showTabs: boolean }> = (props) => {
 
   onCleanup(() => {
     resizeObserver?.disconnect();
+    for (const tableName of untrack(() => Object.keys(chartInstances))) {
+      destroyChartForTable(tableName);
+    }
   });
 
   // Initialize charts after render and adjust padding
   createEffect(() => {
     const tables = tablesToRender();
+    const chartTableNames = new Set(
+      tables
+        .filter(([_, { schema, rows }]) => isChartTable(schema, rows))
+        .map(([name]) => name),
+    );
+
+    // Remove chart instances that no longer have a rendered chart table.
+    for (const existingName of untrack(() => Object.keys(chartInstances))) {
+      if (!chartTableNames.has(existingName)) {
+        destroyChartForTable(existingName);
+      }
+    }
+
     // Small delay to ensure DOM is ready
-    setTimeout(() => {
+    const timer = window.setTimeout(() => {
       for (const [tableName, { schema, rows }] of tables) {
         if (isChartTable(schema, rows)) {
           const canvas = document.getElementById(`canvas-${tableName}`) as HTMLCanvasElement;
           if (canvas) {
-            // Destroy existing chart if present
-            if (chartInstances[tableName]) {
-              chartInstances[tableName].destroy();
-            }
+            destroyChartForTable(tableName);
             
             const firstRow = rows[0] as Record<string, any> | undefined;
             const chartType = firstRow?._chart_type || 'bar';
@@ -236,6 +256,10 @@ const TableViewer: Component<{ showTabs: boolean }> = (props) => {
       // Adjust padding after rendering
       adjustTableViewerPadding();
     }, 50);
+
+    onCleanup(() => {
+      window.clearTimeout(timer);
+    });
   });
 
   // Column resizer handler

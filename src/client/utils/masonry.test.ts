@@ -1,6 +1,8 @@
 import { describe, test, expect } from 'bun:test';
 import { computeLayout, type TableData } from './masonry';
 
+const H_GAP = 38;
+
 // Helper to create test tables
 function makeTable(name: string, columns: string[], rowCount: number): TableData {
   const schema = columns.map(col => ({ name: col }));
@@ -192,8 +194,9 @@ describe('computeLayout', () => {
     expect(t2.y).toBe(0);
     
     // Sum of widths + gap should equal container width
-    const totalUsed = t1.width + t2.width + 41; // 41 = horizontal gap
+    const totalUsed = t1.width + t2.width + H_GAP;
     console.log('Total width used:', totalUsed, 'of 500');
+    expect(totalUsed).toBe(500);
     
     // Tables should expand (not stay at minimum)
     expect(t1.width).toBeGreaterThan(52); // MIN_COL_WIDTH
