@@ -53,6 +53,7 @@ const Logo: Component = () => {
 
   return (
     <div class="logo" id="logo" style={{ cursor: 'pointer' }} onClick={startNewConversation}>
+      <span>RowBot</span>
       <svg
         ref={logoSvg}
         id="logo-svg"
@@ -65,10 +66,7 @@ const Logo: Component = () => {
         {/* Right eye */}
         <circle cx="73" cy="46" r="14" fill="white" />
         <circle ref={rightPupil} id="right-pupil" cx="75" cy="46" r="12" fill="var(--bg)" />
-        {/* Mouth */}
-        <rect x="0" y="74.6" width="100" height="5.24" fill="white" />
       </svg>
-      <span>RowBot</span>
     </div>
   );
 };
