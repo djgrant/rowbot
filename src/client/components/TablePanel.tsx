@@ -33,6 +33,23 @@ import {
 } from "../utils/helpers";
 
 const TablePanel: Component = () => {
+  const SIDEBAR_WIDTH_KEY = "rowbot-right-sidebar-width";
+  const DEFAULT_SIDEBAR_WIDTH = 360;
+  const MIN_SIDEBAR_WIDTH = 280;
+  const MAX_SIDEBAR_WIDTH = 640;
+
+  const clampSidebarWidth = (width: number) =>
+    Math.max(MIN_SIDEBAR_WIDTH, Math.min(MAX_SIDEBAR_WIDTH, width));
+
+  const getInitialSidebarWidth = () => {
+    if (typeof window === "undefined") return DEFAULT_SIDEBAR_WIDTH;
+    const stored = window.localStorage.getItem(SIDEBAR_WIDTH_KEY);
+    if (!stored) return DEFAULT_SIDEBAR_WIDTH;
+    const parsed = Number.parseInt(stored, 10);
+    if (!Number.isFinite(parsed)) return DEFAULT_SIDEBAR_WIDTH;
+    return clampSidebarWidth(parsed);
+  };
+
   const snapshot = () => snapshots[currentSnapshotId()!];
   const tables = () => {
     const snap = snapshot();
@@ -97,10 +114,12 @@ const TablePanel: Component = () => {
   };
 
   const handleMouseOver = () => {
+    if (isResizing() || isSidebarWidthResizing()) return;
     setHintState("hover", true);
   };
 
   const handleMouseOut = (e: MouseEvent) => {
+    if (isResizing() || isSidebarWidthResizing()) return;
     if (
       !e.relatedTarget ||
       !(e.relatedTarget as HTMLElement).closest(".table-item")
@@ -123,22 +142,51 @@ const TablePanel: Component = () => {
   const [expandedSql, setExpandedSql] = createSignal<Set<number>>(new Set());
   const [expandedUser, setExpandedUser] = createSignal<Set<number>>(new Set());
   const [tablesPanelSize, setTablesPanelSize] = createSignal(38);
+  const [isResizing, setIsResizing] = createSignal(false);
+  const [sidebarWidth, setSidebarWidth] = createSignal(getInitialSidebarWidth());
+  const [isSidebarWidthResizing, setIsSidebarWidthResizing] = createSignal(false);
   let sidebarDockRef: HTMLDivElement | undefined;
   let moveHandler: ((e: MouseEvent) => void) | undefined;
   let upHandler: ((e: MouseEvent) => void) | undefined;
+  let widthMoveHandler: ((e: MouseEvent) => void) | undefined;
+  let widthUpHandler: ((e: MouseEvent) => void) | undefined;
 
   const stopResizing = () => {
     if (moveHandler) window.removeEventListener("mousemove", moveHandler);
     if (upHandler) window.removeEventListener("mouseup", upHandler);
     moveHandler = undefined;
     upHandler = undefined;
+    setIsResizing(false);
+    document.body.style.cursor = "";
+    document.body.style.userSelect = "";
+    document.body.classList.remove("resize-in-progress");
   };
 
-  onCleanup(stopResizing);
+  const stopSidebarWidthResizing = () => {
+    if (widthMoveHandler)
+      window.removeEventListener("mousemove", widthMoveHandler);
+    if (widthUpHandler) window.removeEventListener("mouseup", widthUpHandler);
+    widthMoveHandler = undefined;
+    widthUpHandler = undefined;
+    setIsSidebarWidthResizing(false);
+    document.body.style.cursor = "";
+    document.body.style.userSelect = "";
+    document.body.classList.remove("resize-in-progress");
+  };
+
+  onCleanup(() => {
+    stopResizing();
+    stopSidebarWidthResizing();
+  });
 
   const startResizing = (e: MouseEvent) => {
     if (!sidebarDockRef || window.innerWidth <= 768) return;
     e.preventDefault();
+    setIsResizing(true);
+    setHintState("hover", false);
+    document.body.classList.add("resize-in-progress");
+    document.body.style.cursor = "row-resize";
+    document.body.style.userSelect = "none";
 
     moveHandler = (event: MouseEvent) => {
       if (!sidebarDockRef) return;
@@ -154,6 +202,29 @@ const TablePanel: Component = () => {
 
     window.addEventListener("mousemove", moveHandler);
     window.addEventListener("mouseup", upHandler);
+  };
+
+  const startSidebarWidthResizing = (e: MouseEvent) => {
+    if (window.innerWidth <= 768) return;
+    e.preventDefault();
+    setHintState("hover", false);
+    setIsSidebarWidthResizing(true);
+    document.body.classList.add("resize-in-progress");
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+
+    widthMoveHandler = (event: MouseEvent) => {
+      const rawWidth = window.innerWidth - event.clientX;
+      setSidebarWidth(clampSidebarWidth(rawWidth));
+    };
+
+    widthUpHandler = () => {
+      stopSidebarWidthResizing();
+      window.localStorage.setItem(SIDEBAR_WIDTH_KEY, `${sidebarWidth()}`);
+    };
+
+    window.addEventListener("mousemove", widthMoveHandler);
+    window.addEventListener("mouseup", widthUpHandler);
   };
 
   const toggleSqlExpand = (idx: number) => {
@@ -184,76 +255,145 @@ const TablePanel: Component = () => {
     <div
       id="table-panel"
       class="panel side-panel"
+      style={{ "--right-sidebar-width": `${sidebarWidth()}px` }}
       classList={{
         "hidden-initially": !hasShownPanels(),
         "mobile-open": mobileTablePanelOpen(),
       }}
     >
+      <div
+        class="sidebar-width-resizer"
+        classList={{ active: isSidebarWidthResizing() }}
+        onMouseDown={startSidebarWidthResizing}
+      />
       <div class="mobile-panel-heading"></div>
 
-      <div class="panel-content sidebar-dock" ref={sidebarDockRef}>
-        <section class="dock-panel snapshots-panel">
-          <div class="dock-panel-heading">
-            <div class="dock-panel-title">History</div>
-          </div>
+      <div class="panel-content sidebar-dock">
+        <div class="sidebar-resizable" ref={sidebarDockRef}>
+          <section
+            class="dock-panel tables-panel"
+            style={{ flex: `0 0 ${tablesPanelSize()}%` }}
+          >
+            <div class="dock-panel-heading">
+              <div class="dock-panel-title">Tables</div>
+            </div>
 
-          <div class="dock-panel-body">
-            <div id="snapshots-list">
-              <button
-                class="blank-slate-btn history-reset-btn"
-                id="blank-slate-btn"
-                onClick={startNewConversation}
-              >
-                <span>empty database</span>
-              </button>
+            <div
+              class="dock-panel-body"
+              onMouseOver={handleMouseOver}
+              onMouseOut={handleMouseOut}
+            >
+              <div id="table-list">
+                <Show when={tables().length === 0}>
+                  <div class="no-tables-message">No tables loaded</div>
+                </Show>
 
-              <Show when={!hasSnapshotHistory()}>
-                <div class="empty-state">
-                  Snapshots will appear after each SQL response.
-                </div>
-              </Show>
-
-              <For each={messages}>
-                {(msg, idx) => {
-                  const message = createMemo(() => messages[idx()] ?? msg);
-                  const isGreyedOut =
-                    selectedMessageIndex() !== -1 &&
-                    idx() > selectedMessageIndex();
-
-                  if (message().role === "user") {
-                    const lineCount = message().content.split("\n").length;
-                    const charCount = message().content.length;
-                    const needsExpand = lineCount > 5 || charCount > 300;
-                    const isExpanded = () => expandedUser().has(idx());
-
+                <For each={tables()}>
+                  {([name, { rows }]) => {
+                    const isVisible = () => visibleTables().has(name);
+                    const tableNames = () => tables().map(([n]) => n);
+                    const color = () => getTableColor(tableNames(), name);
                     return (
                       <div
-                        class="message user"
-                        classList={{ "greyed-out": isGreyedOut }}
+                        class="table-item"
+                        classList={{
+                          visible: isVisible(),
+                          "hidden-table": !isVisible(),
+                        }}
+                        data-table={name}
+                        onClick={(e) => handleTableClick(e, name)}
                       >
-                        <div
-                          class="user-text"
-                          classList={{ expanded: isExpanded() }}
-                          data-msg-idx={idx()}
-                          innerHTML={escapeHtml(message().content)}
+                        <span
+                          class="table-color-dot"
+                          style={{ background: color() }}
                         />
-                        <Show when={needsExpand}>
-                          <button
-                            class="expand-btn expand-user"
-                            data-msg-idx={idx()}
-                            title="Expand"
-                            onClick={() => toggleUserExpand(idx())}
-                          >
-                            {isExpanded() ? (
-                              <SVG_ICONS.collapse />
-                            ) : (
-                              <SVG_ICONS.expand />
-                            )}
-                          </button>
-                        </Show>
+                        <span class="table-name" title={name}>
+                          {name}
+                        </span>
+                        <button
+                          class={getTrashBtnClass(name)}
+                          data-table={name}
+                          title="Drop table"
+                          onClick={(e) => handleTrashClick(e, name)}
+                        >
+                          <SVG_ICONS.trash />
+                        </button>
                       </div>
                     );
-                  }
+                  }}
+                </For>
+              </div>
+            </div>
+          </section>
+
+          <div
+            class="dock-resizer"
+            classList={{ active: isResizing() }}
+            onMouseDown={startResizing}
+          />
+
+          <section class="dock-panel snapshots-panel">
+            <div class="dock-panel-heading">
+              <div class="dock-panel-title">History</div>
+            </div>
+
+            <div class="dock-panel-body">
+              <div id="snapshots-list">
+                <button
+                  class="blank-slate-btn history-reset-btn"
+                  id="blank-slate-btn"
+                  onClick={startNewConversation}
+                >
+                  <span>empty database</span>
+                </button>
+
+                <Show when={!hasSnapshotHistory()}>
+                  <div class="empty-state">
+                    Snapshots will appear after each SQL response.
+                  </div>
+                </Show>
+
+                <For each={messages}>
+                  {(msg, idx) => {
+                    const message = createMemo(() => messages[idx()] ?? msg);
+                    const isGreyedOut =
+                      selectedMessageIndex() !== -1 &&
+                      idx() > selectedMessageIndex();
+
+                    if (message().role === "user") {
+                      const lineCount = message().content.split("\n").length;
+                      const charCount = message().content.length;
+                      const needsExpand = lineCount > 5 || charCount > 300;
+                      const isExpanded = () => expandedUser().has(idx());
+
+                      return (
+                        <div
+                          class="message user"
+                          classList={{ "greyed-out": isGreyedOut }}
+                        >
+                          <div
+                            class="user-text"
+                            classList={{ expanded: isExpanded() }}
+                            data-msg-idx={idx()}
+                            innerHTML={escapeHtml(message().content)}
+                          />
+                          <Show when={needsExpand}>
+                            <button
+                              class="expand-btn expand-user"
+                              data-msg-idx={idx()}
+                              title="Expand"
+                              onClick={() => toggleUserExpand(idx())}
+                            >
+                              {isExpanded() ? (
+                                <SVG_ICONS.collapse />
+                              ) : (
+                                <SVG_ICONS.expand />
+                              )}
+                            </button>
+                          </Show>
+                        </div>
+                      );
+                    }
 
                   const snapshot = createMemo(() => {
                     const snapshotId = message().snapshotId;
@@ -447,87 +587,33 @@ const TablePanel: Component = () => {
                     </Show>
                   );
                 }}
-              </For>
+                </For>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <section class="dock-panel hints-panel">
+          <div class="dock-panel-body">
+            <div
+              class="table-hint"
+              classList={{
+                visible: hintState.hover,
+                "show-click": hintState.hover && !hintState.cmd,
+                "show-cmd": hintState.hover && hintState.cmd,
+              }}
+            >
+              <span class="hint-group" data-hint="click">
+                <kbd>click</kbd>
+                <span class="hint-action">toggle</span>
+              </span>
+              <span class="hint-group" data-hint="cmd">
+                <kbd>⌘ click</kbd>
+                <span class="hint-action">spotlight</span>
+              </span>
             </div>
           </div>
         </section>
-
-        <section
-          class="dock-panel tables-panel"
-          style={{ flex: `0 0 ${tablesPanelSize()}%` }}
-        >
-          <div class="dock-panel-heading">
-            <div class="dock-panel-title">Tables</div>
-          </div>
-
-          <div
-            class="dock-panel-body"
-            onMouseOver={handleMouseOver}
-            onMouseOut={handleMouseOut}
-          >
-            <div id="table-list">
-              <Show when={tables().length === 0}>
-                <div class="no-tables-message">No tables loaded</div>
-              </Show>
-
-              <For each={tables()}>
-                {([name, { rows }]) => {
-                  const isVisible = () => visibleTables().has(name);
-                  const tableNames = () => tables().map(([n]) => n);
-                  const color = () => getTableColor(tableNames(), name);
-                  return (
-                    <div
-                      class="table-item"
-                      classList={{
-                        visible: isVisible(),
-                        "hidden-table": !isVisible(),
-                      }}
-                      data-table={name}
-                      onClick={(e) => handleTableClick(e, name)}
-                    >
-                      <span
-                        class="table-color-dot"
-                        style={{ background: color() }}
-                      />
-                      <span class="table-name" title={name}>
-                        {name}
-                      </span>
-                      <span class="row-count">{rows.length}</span>
-                      <button
-                        class={getTrashBtnClass(name)}
-                        data-table={name}
-                        title="Drop table"
-                        onClick={(e) => handleTrashClick(e, name)}
-                      >
-                        <SVG_ICONS.trash />
-                      </button>
-                    </div>
-                  );
-                }}
-              </For>
-            </div>
-          </div>
-
-          <div
-            class="table-hint"
-            classList={{
-              visible: hintState.hover,
-              "show-click": hintState.hover && !hintState.cmd,
-              "show-cmd": hintState.hover && hintState.cmd,
-            }}
-          >
-            <span class="hint-group" data-hint="click">
-              <kbd>click</kbd>
-              <span class="hint-action">toggle</span>
-            </span>
-            <span class="hint-group" data-hint="cmd">
-              <kbd>⌘ click</kbd>
-              <span class="hint-action">spotlight</span>
-            </span>
-          </div>
-        </section>
-
-        <div class="dock-resizer" onMouseDown={startResizing} />
       </div>
     </div>
   );
