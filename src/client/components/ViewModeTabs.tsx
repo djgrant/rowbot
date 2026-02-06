@@ -1,5 +1,5 @@
 import { type Component, Show } from 'solid-js';
-import { viewMode, setViewMode, hasShownPanels, setHasShownPanels } from '../stores/appStore';
+import { viewMode, setViewMode } from '../stores/appStore';
 import { SVG_ICONS } from '../utils/icons';
 
 const ViewModeTabs: Component<{ show: boolean; variant?: 'desktop' | 'mobile' }> = (props) => {
@@ -22,14 +22,6 @@ const ViewModeTabs: Component<{ show: boolean; variant?: 'desktop' | 'mobile' }>
         >
           <SVG_ICONS.graph />
           <span>Graph</span>
-        </button>
-        <button
-          class="view-mode-drawer-btn"
-          classList={{ active: hasShownPanels() }}
-          onClick={() => setHasShownPanels(!hasShownPanels())}
-          title="Toggle drawer"
-        >
-          <SVG_ICONS.tablesIcon />
         </button>
       </div>
     </Show>

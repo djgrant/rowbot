@@ -42,6 +42,10 @@ export const [sortState, setSortState] = createStore<Record<string, { column: st
 export const [isLoading, setIsLoading] = createSignal(false);
 export const [selectedMessageIndex, setSelectedMessageIndex] = createSignal(-1);
 export const [hasShownPanels, setHasShownPanels] = createSignal(false);
+export const [desktopTablesPanelVisible, setDesktopTablesPanelVisible] =
+  createSignal(true);
+export const [desktopHistoryPanelVisible, setDesktopHistoryPanelVisible] =
+  createSignal(true);
 export const [chartInstances, setChartInstances] = createStore<Record<string, any>>({});
 
 // UI state
@@ -101,7 +105,7 @@ export function startNewConversation() {
   setSortState({});
   setChartInstances({});
   setSelectedMessageIndex(-1);
-  setHasShownPanels(false);
+  setDesktopPanelVisibility(false, false);
   setMobileTablePanelOpen(false);
   setMobileChatPanelOpen(false);
   setInputAreaClass('centered');
@@ -117,13 +121,23 @@ export function startNewConversation() {
   }
 }
 
+export function setDesktopPanelVisibility(
+  tablesVisible: boolean,
+  historyVisible: boolean,
+) {
+  setDesktopTablesPanelVisible(tablesVisible);
+  setDesktopHistoryPanelVisible(historyVisible);
+  setHasShownPanels(tablesVisible || historyVisible);
+}
+
 export function showSidePanels() {
-  if (typeof window !== 'undefined' && window.innerWidth < SIDEBAR_AUTO_OPEN_BREAKPOINT) {
+  if (
+    typeof window !== "undefined" &&
+    window.innerWidth < SIDEBAR_AUTO_OPEN_BREAKPOINT
+  ) {
     return;
   }
-  if (!hasShownPanels()) {
-    setHasShownPanels(true);
-  }
+  setDesktopPanelVisibility(true, true);
 }
 
 export function adjustTableViewerPadding() {

@@ -7,6 +7,7 @@ import GraphView from './GraphView';
 import ViewModeTabs from './ViewModeTabs';
 import WelcomeScreen from './WelcomeScreen';
 import CenteredContainer from './CenteredContainer';
+import DesktopPanelToggles from './DesktopPanelToggles';
 
 const ViewerPanel: Component = () => {
   const snapshot = () => snapshots[currentSnapshotId()!];
@@ -25,8 +26,11 @@ const ViewerPanel: Component = () => {
     >
       <div class="viewer-header">
         <Logo />
-        <div class="viewer-tabs-slot" classList={{ hidden: !hasTables() }}>
-          <ViewModeTabs show={true} variant="desktop" />
+        <div class="viewer-header-controls">
+          <div class="viewer-tabs-slot" classList={{ hidden: !hasTables() }}>
+            <ViewModeTabs show={true} variant="desktop" />
+          </div>
+          <DesktopPanelToggles />
         </div>
       </div>
       <Show

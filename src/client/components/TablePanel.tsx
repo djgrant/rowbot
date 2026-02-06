@@ -14,6 +14,8 @@ import {
   visibleTables,
   setVisibleTables,
   hasShownPanels,
+  desktopTablesPanelVisible,
+  desktopHistoryPanelVisible,
   mobileTablePanelOpen,
   setHintState,
   hintState,
@@ -32,6 +34,7 @@ import {
   getTableColor,
   hashTableData,
 } from "../utils/helpers";
+
 
 const TablePanel: Component = () => {
   const SIDEBAR_WIDTH_KEY = "rowbot-right-sidebar-width";
@@ -52,6 +55,9 @@ const TablePanel: Component = () => {
   };
 
   const snapshot = () => snapshots[currentSnapshotId()!];
+  const bothPanelsVisible = createMemo(
+    () => desktopTablesPanelVisible() && desktopHistoryPanelVisible(),
+  );
   const tables = () => {
     const snap = snapshot();
     return snap ? Object.entries(snap.tables) : [];
@@ -178,7 +184,7 @@ const TablePanel: Component = () => {
   });
 
   const startResizing = (e: MouseEvent) => {
-    if (!sidebarDockRef || window.innerWidth <= 768) return;
+    if (!sidebarDockRef || window.innerWidth <= 768 || !bothPanelsVisible()) return;
     e.preventDefault();
     setIsResizing(true);
     setHintState("hover", false);
@@ -267,10 +273,19 @@ const TablePanel: Component = () => {
       <div class="mobile-panel-heading">Tables</div>
 
       <div class="panel-content sidebar-dock">
-        <div class="sidebar-resizable" ref={sidebarDockRef}>
+        <div
+          class="sidebar-resizable"
+          classList={{
+            "tables-hidden": !desktopTablesPanelVisible(),
+            "history-hidden": !desktopHistoryPanelVisible(),
+            "single-panel": !bothPanelsVisible(),
+          }}
+          ref={sidebarDockRef}
+        >
           <section
             class="dock-panel tables-panel"
-            style={{ flex: `0 0 ${tablesPanelSize()}%` }}
+            classList={{ hidden: !desktopTablesPanelVisible() }}
+            style={{ flex: bothPanelsVisible() ? `0 0 ${tablesPanelSize()}%` : "1 1 auto" }}
           >
             <div class="dock-panel-heading">
               <div class="dock-panel-title">Tables</div>
@@ -324,13 +339,19 @@ const TablePanel: Component = () => {
             </div>
           </section>
 
-          <div
-            class="dock-resizer"
-            classList={{ active: isResizing() }}
-            onMouseDown={startResizing}
-          />
+          <Show when={bothPanelsVisible()}>
+            <div
+              class="dock-resizer"
+              classList={{ active: isResizing() }}
+              onMouseDown={startResizing}
+            />
+          </Show>
 
-          <section class="dock-panel snapshots-panel">
+          <section
+            class="dock-panel snapshots-panel"
+            classList={{ hidden: !desktopHistoryPanelVisible() }}
+            style={{ flex: bothPanelsVisible() ? undefined : "1 1 auto" }}
+          >
             <div class="dock-panel-heading">
               <div class="dock-panel-title">History</div>
             </div>

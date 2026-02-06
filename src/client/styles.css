@@ -60,6 +60,13 @@ body {
   overflow-y: auto;
 }
 
+@media (min-width: 769px) {
+  body {
+    height: 100vh;
+    overflow: hidden;
+  }
+}
+
 #root {
   display: contents;
 }
@@ -103,8 +110,8 @@ body {
 #table-panel {
   width: var(--right-sidebar-width, 360px);
   min-width: var(--right-sidebar-width, 360px);
-  height: auto;
-  min-height: 100vh;
+  height: 100vh;
+  min-height: 0;
   border-left: 1px solid var(--border-subtle);
   background: var(--surface);
   padding: 0;
@@ -167,6 +174,74 @@ body {
 .viewer-tabs-slot.hidden {
   visibility: hidden;
   pointer-events: none;
+}
+
+.viewer-header-controls {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) max-content;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  min-width: 0;
+  flex-shrink: 0;
+}
+
+.viewer-tabs-slot {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+/* Desktop Panel Toggles - positioned in header */
+.desktop-panel-toggles {
+  display: none;
+  flex-direction: row;
+  align-items: center;
+  flex: 0 0 auto;
+  height: 38px;
+  gap: 4px;
+  background: rgba(20, 20, 20, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  padding: 3px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+.panel-toggle-btn {
+  display: flex;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  color: var(--text-dim);
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background 0.2s,
+    color 0.2s;
+}
+
+.panel-toggle-btn:hover {
+  background: var(--surface2);
+  color: var(--text);
+}
+
+.panel-toggle-btn.active {
+  background: var(--accent-dim);
+  color: var(--accent);
+}
+
+.panel-toggle-btn svg {
+  width: 14px;
+  height: 14px;
 }
 
 .mobile-header-bg {
@@ -265,6 +340,7 @@ body {
   flex-direction: column;
   flex: 1;
   min-height: 0;
+  overflow: hidden;
 }
 
 .dock-panel {
@@ -275,6 +351,10 @@ body {
   box-shadow: none;
   display: flex;
   flex-direction: column;
+}
+
+.dock-panel.hidden {
+  display: none;
 }
 
 .dock-panel.snapshots-panel {
@@ -330,18 +410,16 @@ body.resize-in-progress * {
   gap: 8px;
 }
 
-.dock-panel.tables-panel .dock-panel-heading {
+.sidebar-resizable.history-hidden .dock-panel.tables-panel .dock-panel-heading,
+.sidebar-resizable.tables-hidden .dock-panel.snapshots-panel .dock-panel-heading {
   padding-top: 22px;
 }
 
 @media (min-width: 769px) {
-  .dock-panel.tables-panel .dock-panel-heading {
+  .sidebar-resizable.history-hidden .dock-panel.tables-panel .dock-panel-heading,
+  .sidebar-resizable.tables-hidden .dock-panel.snapshots-panel .dock-panel-heading {
     padding-top: 32px;
   }
-}
-
-.dock-panel.snapshots-panel .dock-panel-heading {
-  padding-top: 12px;
 }
 
 .dock-panel-title {
@@ -581,14 +659,16 @@ body.resize-in-progress * {
   display: flex;
   flex-direction: column;
   position: relative;
-  min-height: 100vh;
-  overflow: visible;
+  height: 100vh;
+  min-height: 0;
+  overflow: hidden;
 }
 
 #table-viewer {
   flex: 1;
-  overflow: visible;
-  overscroll-behavior: auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
   padding: 8px var(--layout-gutter) 172px;
   position: relative;
 }
@@ -1775,20 +1855,26 @@ body.resize-in-progress * {
 
   .view-mode-tabs.desktop {
     padding: 3px;
+    height: 38px;
+    align-items: center;
+    max-width: 100%;
   }
 
   .view-mode-tabs.desktop .view-mode-tab {
     padding: 5px 10px;
     height: 30px;
+    line-height: 1;
   }
 
-  .view-mode-tabs.desktop .view-mode-drawer-btn {
-    width: 30px;
-    height: 30px;
-  }
-
-  .view-mode-tabs.desktop .view-mode-drawer-btn {
+  .desktop-panel-toggles {
     display: flex;
+    height: 38px;
+  }
+}
+
+@media (min-width: 769px) and (max-width: 1199px) {
+  .desktop-panel-toggles {
+    display: flex !important;
   }
 }
 

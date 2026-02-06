@@ -1,5 +1,5 @@
 import { type Component, onMount, onCleanup } from 'solid-js';
-import { hasShownPanels, setHasShownPanels, setMobileTablePanelOpen, mobileTablePanelOpen, setCmdActive, setMobileInputOpen, setHintState, adjustTableViewerPadding, rememberedInputState, setRememberedInputState, inputAreaClass, setInputAreaClass, currentSnapshotId, SIDEBAR_AUTO_OPEN_BREAKPOINT, mobileChatPanelOpen, setMobileChatPanelOpen } from './stores/appStore';
+import { hasShownPanels, showSidePanels, setMobileTablePanelOpen, mobileTablePanelOpen, setCmdActive, setMobileInputOpen, setHintState, adjustTableViewerPadding, rememberedInputState, setRememberedInputState, inputAreaClass, setInputAreaClass, currentSnapshotId, SIDEBAR_AUTO_OPEN_BREAKPOINT, mobileChatPanelOpen, setMobileChatPanelOpen } from './stores/appStore';
 import MobileNav from './components/MobileNav';
 import TablePanel from './components/TablePanel';
 import ChatPanel from './components/ChatPanel';
@@ -44,7 +44,7 @@ const App: Component = () => {
       window.innerWidth >= SIDEBAR_AUTO_OPEN_BREAKPOINT;
 
     if (crossedIntoDesktop && currentSnapshotId()) {
-      setHasShownPanels(true);
+      showSidePanels();
       setMobileTablePanelOpen(false);
       setMobileChatPanelOpen(false);
     }
