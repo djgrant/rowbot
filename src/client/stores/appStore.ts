@@ -41,6 +41,8 @@ export const [pinnedTables, setPinnedTables] = createSignal(new Set<string>());
 export const [sortState, setSortState] = createStore<Record<string, { column: string; direction: 'asc' | 'desc' }>>({});
 export const [isLoading, setIsLoading] = createSignal(false);
 export const [selectedMessageIndex, setSelectedMessageIndex] = createSignal(-1);
+export const [hoveredSnapshotMessageIndex, setHoveredSnapshotMessageIndex] =
+  createSignal(-1);
 export const [hasShownPanels, setHasShownPanels] = createSignal(false);
 export const [desktopTablesPanelVisible, setDesktopTablesPanelVisible] =
   createSignal(true);
@@ -105,6 +107,7 @@ export function startNewConversation() {
   setSortState({});
   setChartInstances({});
   setSelectedMessageIndex(-1);
+  setHoveredSnapshotMessageIndex(-1);
   setDesktopPanelVisibility(false, false);
   setMobileTablePanelOpen(false);
   setMobileChatPanelOpen(false);

@@ -23,6 +23,8 @@ import {
   hoveredWrapper,
   hoveredActionType,
   selectedMessageIndex,
+  hoveredSnapshotMessageIndex,
+  setHoveredSnapshotMessageIndex,
   startNewConversation,
 } from "../stores/appStore";
 import { dropTable, dropTables, selectSnapshot } from "../utils/api";
@@ -361,7 +363,10 @@ const TablePanel: Component = () => {
             </div>
 
             <div class="dock-panel-body">
-              <div id="snapshots-list">
+              <div
+                id="snapshots-list"
+                onMouseLeave={() => setHoveredSnapshotMessageIndex(-1)}
+              >
                 <button
                   class="blank-slate-btn history-reset-btn"
                   id="blank-slate-btn"
@@ -382,15 +387,35 @@ const TablePanel: Component = () => {
                 <For each={messages}>
                   {(msg, idx) => {
                     const message = createMemo(() => messages[idx()] ?? msg);
-                    const isGreyedOut =
-                      selectedMessageIndex() !== -1 &&
-                      idx() > selectedMessageIndex();
+                    const isGreyedOut = createMemo(
+                      () =>
+                        selectedMessageIndex() !== -1 &&
+                        idx() > selectedMessageIndex(),
+                    );
+                    const precedesActiveSnapshot = createMemo(() => {
+                      const nextMsg = messages[idx() + 1];
+                      return (
+                        !!nextMsg &&
+                        nextMsg.role === "assistant" &&
+                        !!nextMsg.snapshotId &&
+                        nextMsg.snapshotId === currentSnapshotId()
+                      );
+                    });
+                    const isAssociatedHoveredMessage = createMemo(
+                      () => hoveredSnapshotMessageIndex() === idx() + 1,
+                    );
 
                     if (message().role === "user") {
                       return (
                         <div
                           class="chat-bubble-entry"
-                          classList={{ "greyed-out": isGreyedOut }}
+                          classList={{
+                            "greyed-out":
+                              !isAssociatedHoveredMessage() &&
+                              (isGreyedOut() ||
+                                (currentSnapshotId() !== null &&
+                                  !precedesActiveSnapshot())),
+                          }}
                         >
                           <div class="user-message-row">
                             <div
@@ -398,12 +423,6 @@ const TablePanel: Component = () => {
                               data-msg-idx={idx()}
                               innerHTML={escapeHtml(message().content)}
                             />
-                            <span
-                              class="message-role-icon user-message-icon"
-                              aria-hidden="true"
-                            >
-                              <SVG_ICONS.messageIcon />
-                            </span>
                           </div>
                         </div>
                       );
@@ -478,9 +497,11 @@ const TablePanel: Component = () => {
                     };
                   });
 
-                  const isActive =
-                    !!message().snapshotId &&
-                    message().snapshotId === currentSnapshotId();
+                  const isActive = createMemo(
+                    () =>
+                      !!message().snapshotId &&
+                      message().snapshotId === currentSnapshotId(),
+                  );
                   const filteredSql = createMemo(() =>
                     filterDropStatements(getMessageSql(message(), snapshots)),
                   );
@@ -493,11 +514,17 @@ const TablePanel: Component = () => {
                         <div
                           class="snapshot-entry"
                           classList={{
-                            active: isActive,
-                            "greyed-out": isGreyedOut,
+                            active: isActive(),
+                            "greyed-out": isGreyedOut(),
                           }}
                           data-snapshot-id={message().snapshotId}
                           data-msg-index={idx()}
+                          onMouseEnter={() =>
+                            setHoveredSnapshotMessageIndex(idx())
+                          }
+                          onMouseLeave={() =>
+                            setHoveredSnapshotMessageIndex(-1)
+                          }
                           onClick={() => {
                             const snapshotId = message().snapshotId;
                             if (snapshotId) selectSnapshot(snapshotId, idx());
@@ -522,11 +549,7 @@ const TablePanel: Component = () => {
                                   toggleSqlExpand(idx());
                                 }}
                               >
-                                {isSqlExpanded() ? (
-                                  <SVG_ICONS.chevronDown />
-                                ) : (
-                                  <SVG_ICONS.chevronRight />
-                                )}
+                                <SVG_ICONS.code />
                               </button>
                             </Show>
                             <Show when={!snapshot()}>
@@ -598,18 +621,48 @@ const TablePanel: Component = () => {
                       <Show
                         when={message().retry}
                         fallback={
-                          <div class="generating-indicator">
-                            <span class="generating-spinner" />
-                            <span>Generating...</span>
+                          <div
+                            class="snapshot-entry pending"
+                            classList={{ "greyed-out": isGreyedOut() }}
+                          >
+                            <div class="snapshot-meta">
+                              <span
+                                class="message-role-icon snapshot-message-icon"
+                                aria-hidden="true"
+                              >
+                                <SVG_ICONS.dbIcon />
+                              </span>
+                            </div>
+                            <div class="snapshot-card">
+                              <div class="generating-indicator">
+                                <span class="generating-spinner" />
+                                <span>Generating...</span>
+                              </div>
+                            </div>
                           </div>
                         }
                       >
-                        <div class="retry-indicator">
-                          <span class="retry-spinner" />
-                          <span>
-                            Retrying (attempt {message().retry!.attempt}/
-                            {message().retry!.maxRetries})
-                          </span>
+                        <div
+                          class="snapshot-entry pending"
+                          classList={{ "greyed-out": isGreyedOut() }}
+                        >
+                          <div class="snapshot-meta">
+                            <span
+                              class="message-role-icon snapshot-message-icon"
+                              aria-hidden="true"
+                            >
+                              <SVG_ICONS.dbIcon />
+                            </span>
+                          </div>
+                          <div class="snapshot-card">
+                            <div class="retry-indicator">
+                              <span class="retry-spinner" />
+                              <span>
+                                Retrying (attempt {message().retry!.attempt}/
+                                {message().retry!.maxRetries})
+                              </span>
+                            </div>
+                          </div>
                         </div>
                       </Show>
                     </Show>

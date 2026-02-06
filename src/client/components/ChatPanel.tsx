@@ -15,6 +15,8 @@ import {
   hasShownPanels,
   startNewConversation,
   currentSnapshotId,
+  hoveredSnapshotMessageIndex,
+  setHoveredSnapshotMessageIndex,
 } from "../stores/appStore";
 import { selectSnapshot } from "../utils/api";
 import {
@@ -95,7 +97,11 @@ const ChatPanel: Component = () => {
     >
       <div class="mobile-panel-heading">History</div>
       <div class="panel-content">
-        <div id="messages" ref={messagesContainerRef}>
+        <div
+          id="messages"
+          ref={messagesContainerRef}
+          onMouseLeave={() => setHoveredSnapshotMessageIndex(-1)}
+        >
           <button
             class="blank-slate-btn history-reset-btn"
             id="blank-slate-btn"
@@ -106,8 +112,23 @@ const ChatPanel: Component = () => {
           <For each={messages}>
             {(msg, idx) => {
               const message = createMemo(() => messages[idx()] ?? msg);
-              const isGreyedOut =
-                selectedMessageIndex() !== -1 && idx() > selectedMessageIndex();
+              const isGreyedOut = createMemo(
+                () =>
+                  selectedMessageIndex() !== -1 &&
+                  idx() > selectedMessageIndex(),
+              );
+              const precedesActiveSnapshot = createMemo(() => {
+                const nextMsg = messages[idx() + 1];
+                return (
+                  !!nextMsg &&
+                  nextMsg.role === "assistant" &&
+                  !!nextMsg.snapshotId &&
+                  nextMsg.snapshotId === currentSnapshotId()
+                );
+              });
+              const isAssociatedHoveredMessage = createMemo(
+                () => hoveredSnapshotMessageIndex() === idx() + 1,
+              );
 
               if (message().role === "user") {
                 const lineCount = message().content.split("\n").length;
@@ -118,7 +139,13 @@ const ChatPanel: Component = () => {
                 return (
                   <div
                     class="message user"
-                    classList={{ "greyed-out": isGreyedOut }}
+                    classList={{
+                      "greyed-out":
+                        !isAssociatedHoveredMessage() &&
+                        (isGreyedOut() ||
+                          (currentSnapshotId() !== null &&
+                            !precedesActiveSnapshot())),
+                    }}
                   >
                     <div class="user-message-row">
                       <div
@@ -127,9 +154,6 @@ const ChatPanel: Component = () => {
                         data-msg-idx={idx()}
                         innerHTML={escapeHtml(message().content)}
                       />
-                      <span class="message-role-icon user-message-icon" aria-hidden="true">
-                        <SVG_ICONS.messageIcon />
-                      </span>
                     </div>
                     <Show when={needsExpand}>
                       <button
@@ -216,9 +240,11 @@ const ChatPanel: Component = () => {
                   };
                 });
 
-                const isActive =
-                  !!message().snapshotId &&
-                  message().snapshotId === currentSnapshotId();
+                const isActive = createMemo(
+                  () =>
+                    !!message().snapshotId &&
+                    message().snapshotId === currentSnapshotId(),
+                );
 
                 const filteredSql = createMemo(() =>
                   filterDropStatements(getMessageSql(message(), snapshots)),
@@ -232,11 +258,17 @@ const ChatPanel: Component = () => {
                       <div
                         class="message assistant"
                         classList={{
-                          active: isActive,
-                          "greyed-out": isGreyedOut,
+                          active: isActive(),
+                          "greyed-out": isGreyedOut(),
                         }}
                         data-snapshot-id={message().snapshotId}
                         data-msg-index={idx()}
+                        onMouseEnter={() =>
+                          setHoveredSnapshotMessageIndex(idx())
+                        }
+                        onMouseLeave={() =>
+                          setHoveredSnapshotMessageIndex(-1)
+                        }
                         onClick={() => {
                           const snapshotId = message().snapshotId;
                           if (snapshotId) handleMessageClick(snapshotId, idx());
@@ -307,11 +339,7 @@ const ChatPanel: Component = () => {
                                 toggleSqlExpand(idx());
                               }}
                             >
-                              {isSqlExpanded() ? (
-                                <SVG_ICONS.collapse />
-                              ) : (
-                                <SVG_ICONS.expand />
-                              )}
+                              <SVG_ICONS.code />
                             </button>
                           </Show>
                           <Show
@@ -330,18 +358,44 @@ const ChatPanel: Component = () => {
                     <Show
                       when={message().retry}
                       fallback={
-                        <div class="generating-indicator">
-                          <span class="generating-spinner" />
-                          <span>Generating...</span>
+                        <div
+                          class="message assistant pending"
+                          classList={{ "greyed-out": isGreyedOut() }}
+                        >
+                          <span
+                            class="message-role-icon snapshot-message-icon"
+                            aria-hidden="true"
+                          >
+                            <SVG_ICONS.dbIcon />
+                          </span>
+                          <div class="snapshot-card">
+                            <div class="generating-indicator">
+                              <span class="generating-spinner" />
+                              <span>Generating...</span>
+                            </div>
+                          </div>
                         </div>
                       }
                     >
-                      <div class="retry-indicator">
-                        <span class="retry-spinner" />
-                        <span>
-                          Retrying (attempt {message().retry!.attempt}/
-                          {message().retry!.maxRetries})
+                      <div
+                        class="message assistant pending"
+                        classList={{ "greyed-out": isGreyedOut() }}
+                      >
+                        <span
+                          class="message-role-icon snapshot-message-icon"
+                          aria-hidden="true"
+                        >
+                          <SVG_ICONS.dbIcon />
                         </span>
+                        <div class="snapshot-card">
+                          <div class="retry-indicator">
+                            <span class="retry-spinner" />
+                            <span>
+                              Retrying (attempt {message().retry!.attempt}/
+                              {message().retry!.maxRetries})
+                            </span>
+                          </div>
+                        </div>
                       </div>
                     </Show>
                   </Show>

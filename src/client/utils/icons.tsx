@@ -51,8 +51,14 @@ export const SVG_ICONS = {
       <polyline points="6 9 12 15 18 9"/>
     </svg>
   ),
+  code: () => (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <polyline points="9 8 5 12 9 16" />
+      <polyline points="15 8 19 12 15 16" />
+    </svg>
+  ),
   tablesIcon: () => (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
       <rect x="3" y="3" width="18" height="18" rx="2"/>
       <line x1="3" y1="9" x2="21" y2="9"/>
       <line x1="3" y1="15" x2="21" y2="15"/>
@@ -66,7 +72,7 @@ export const SVG_ICONS = {
     </svg>
   ),
   historyIcon: () => (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
       <path d="M3 3v5h5" />
       <path d="M3.5 8.5A9 9 0 1 0 12 3a9.1 9.1 0 0 0-6.5 2.7" />
       <path d="M12 7v5l3 2" />
