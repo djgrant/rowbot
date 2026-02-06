@@ -1,6 +1,6 @@
 import { type Component, Show } from 'solid-js';
 import { sendMessage } from '../utils/api';
-import { showSidePanels, setInputAreaClass, setRememberedInputState, setMobileInputOpen, setIsLoading, inputValue, setInputValue, welcomeHidden, setWelcomeHidden } from '../stores/appStore';
+import { setInputAreaClass, setRememberedInputState, setMobileInputOpen, setIsLoading, inputValue, welcomeHidden, setWelcomeHidden } from '../stores/appStore';
 
 interface ExamplePrompt {
   emoji: string;
@@ -16,7 +16,6 @@ const examplePrompts: ExamplePrompt[] = [
 const WelcomeScreen: Component = () => {
   const handlePromptClick = async (prompt: string) => {
     setWelcomeHidden(true);
-    showSidePanels();
     setInputAreaClass('bottom');
     setRememberedInputState('bottom');
     setMobileInputOpen(false);

@@ -1,5 +1,5 @@
 import { type Component, createSignal, onMount, Show } from 'solid-js';
-import { isLoading, setIsLoading, hasShownPanels, setMobileInputOpen, mobileInputOpen, setRememberedInputState, rememberedInputState, showSidePanels, inputAreaClass, setInputAreaClass, inputValue, setInputValue, setWelcomeHidden, messages } from '../stores/appStore';
+import { isLoading, setIsLoading, setMobileInputOpen, mobileInputOpen, setRememberedInputState, rememberedInputState, inputAreaClass, setInputAreaClass, inputValue, setInputValue, setWelcomeHidden, messages } from '../stores/appStore';
 import { sendMessage } from '../utils/api';
 import { SVG_ICONS } from '../utils/icons';
 
@@ -38,7 +38,6 @@ const InputArea: Component = () => {
     if (!content) return;
 
     setWelcomeHidden(true);
-    showSidePanels();
     setInputValue('');
     // Reset textarea height immediately for mobile
     if (textareaRef) {

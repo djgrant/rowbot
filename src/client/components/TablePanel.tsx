@@ -2,6 +2,7 @@ import {
   type Component,
   For,
   Show,
+  createEffect,
   createMemo,
   createSignal,
   onCleanup,
@@ -177,6 +178,14 @@ const TablePanel: Component = () => {
   onCleanup(() => {
     stopResizing();
     stopSidebarWidthResizing();
+  });
+
+  createEffect(() => {
+    if (typeof document === "undefined") return;
+    document.documentElement.style.setProperty(
+      "--right-sidebar-width",
+      `${sidebarWidth()}px`,
+    );
   });
 
   const startResizing = (e: MouseEvent) => {

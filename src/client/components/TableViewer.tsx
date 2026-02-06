@@ -133,6 +133,7 @@ const TableViewer: Component<{ showTabs: boolean }> = (props) => {
   const [containerWidth, setContainerWidth] = createSignal(0);
   const [layoutResult, setLayoutResult] = createSignal<Map<string, TableLayout>>(new Map());
   const [totalHeight, setTotalHeight] = createSignal(0);
+  const [masonryAnimated, setMasonryAnimated] = createSignal(false);
 
   const destroyChartForTable = (tableName: string) => {
     const chart = untrack(() => chartInstances[tableName]);
@@ -187,6 +188,27 @@ const TableViewer: Component<{ showTabs: boolean }> = (props) => {
     }
     setLayoutResult(layoutMap);
     setTotalHeight(result.totalHeight);
+  });
+
+  // Disable transition for initial table paint, then enable for subsequent layout changes.
+  createEffect(() => {
+    const count = tablesToRender().length;
+    if (count === 0) {
+      setMasonryAnimated(false);
+      return;
+    }
+    if (masonryAnimated()) return;
+    let raf1 = 0;
+    let raf2 = 0;
+    raf1 = window.requestAnimationFrame(() => {
+      raf2 = window.requestAnimationFrame(() => {
+        setMasonryAnimated(true);
+      });
+    });
+    onCleanup(() => {
+      if (raf1) window.cancelAnimationFrame(raf1);
+      if (raf2) window.cancelAnimationFrame(raf2);
+    });
   });
 
   onCleanup(() => {
@@ -337,7 +359,7 @@ const TableViewer: Component<{ showTabs: boolean }> = (props) => {
     };
 
     return (
-      <div class="masonry-item" style={layoutStyle()}>
+      <div class="masonry-item" classList={{ animate: masonryAnimated() }} style={layoutStyle()}>
         <div
           class="chart-wrapper"
           onMouseEnter={() => setLocalHoveredWrapper(tableName)}
@@ -447,7 +469,7 @@ const TableViewer: Component<{ showTabs: boolean }> = (props) => {
     };
 
     return (
-      <div class="masonry-item" style={layoutStyle()}>
+      <div class="masonry-item" classList={{ animate: masonryAnimated() }} style={layoutStyle()}>
         <div
           class="table-wrapper"
           style={{ '--table-color': tableColor() }}

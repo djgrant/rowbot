@@ -25,9 +25,9 @@ const ViewerPanel: Component = () => {
     >
       <div class="viewer-header">
         <Logo />
-        <Show when={hasTables()}>
+        <div class="viewer-tabs-slot" classList={{ hidden: !hasTables() }}>
           <ViewModeTabs show={true} variant="desktop" />
-        </Show>
+        </div>
       </div>
       <Show
         when={hasTables()}

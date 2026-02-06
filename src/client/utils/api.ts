@@ -4,6 +4,7 @@ import {
   setSnapshots,
   setCurrentSnapshotId,
   setPreviousSnapshotId,
+  setHasShownPanels,
   setVisibleTables,
   setPinnedTables,
   messages,
@@ -257,6 +258,7 @@ export async function sendMessage(
       snapshotId: data.snapshotId,
       error: data.execution?.error,
     });
+    setHasShownPanels(true);
     setPreviousSnapshotId(currentSnapshotId());
     setCurrentSnapshotId(data.snapshotId);
 
