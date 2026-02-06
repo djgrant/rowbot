@@ -5,6 +5,7 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  onMount,
   onCleanup,
 } from "solid-js";
 import {
@@ -50,6 +51,12 @@ const TablePanel: Component = () => {
   };
 
   const snapshot = () => snapshots[currentSnapshotId()!];
+  const [isMobileViewport, setIsMobileViewport] = createSignal(
+    typeof window !== "undefined" ? window.innerWidth <= 768 : false,
+  );
+  const showTablesPanel = createMemo(
+    () => isMobileViewport() || desktopTablesPanelVisible(),
+  );
   const bothPanelsVisible = createMemo(
     () => desktopTablesPanelVisible() && desktopHistoryPanelVisible(),
   );
@@ -162,6 +169,18 @@ const TablePanel: Component = () => {
   onCleanup(() => {
     stopResizing();
     stopSidebarWidthResizing();
+    if (typeof window !== "undefined") {
+      window.removeEventListener("resize", handleViewportResize);
+    }
+  });
+
+  const handleViewportResize = () => {
+    setIsMobileViewport(window.innerWidth <= 768);
+  };
+
+  onMount(() => {
+    handleViewportResize();
+    window.addEventListener("resize", handleViewportResize);
   });
 
   createEffect(() => {
@@ -241,7 +260,7 @@ const TablePanel: Component = () => {
         <div
           class="sidebar-resizable"
           classList={{
-            "tables-hidden": !desktopTablesPanelVisible(),
+            "tables-hidden": !showTablesPanel(),
             "history-hidden": !desktopHistoryPanelVisible(),
             "single-panel": !bothPanelsVisible(),
           }}
@@ -249,7 +268,7 @@ const TablePanel: Component = () => {
         >
           <section
             class="dock-panel tables-panel"
-            classList={{ hidden: !desktopTablesPanelVisible() }}
+            classList={{ hidden: !showTablesPanel() }}
             style={{ flex: bothPanelsVisible() ? `0 0 ${tablesPanelSize()}%` : "1 1 auto" }}
           >
             <div class="dock-panel-heading">
