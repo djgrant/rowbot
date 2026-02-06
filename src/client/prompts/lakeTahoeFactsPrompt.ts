@@ -1,11 +1,4 @@
 export const lakeTahoeFactsPromptTemplate = `Lake Tahoe Factsheet.
-Baseline
-
-Volume: ~150 cubic kilometers of water
-
-Surface area: ~496 km²
-
-Maximum depth: ~501 m
 
 🛴 If You Filled It With Segways
 
