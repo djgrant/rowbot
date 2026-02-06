@@ -44,6 +44,7 @@
   --sidebar-panel-gutter: 8px;
   --sidebar-item-gutter: 10px;
   --layout-gutter: 24px;
+  --desktop-toggle-group-width: 72px;
   --right-sidebar-width: 360px;
   --safe-area-inset-top: env(safe-area-inset-top, 14px);
   --safe-area-inset-bottom: env(safe-area-inset-bottom, 0px);
@@ -178,12 +179,13 @@ body {
 
 .viewer-header-controls {
   display: grid;
-  grid-template-columns: minmax(0, max-content) max-content;
+  grid-template-columns: minmax(0, max-content);
   align-items: center;
   gap: 8px;
   margin-left: auto;
   min-width: 0;
   flex-shrink: 0;
+  transition: padding-right 0.46s cubic-bezier(0.22, 0.7, 0.2, 1);
 }
 
 .viewer-tabs-slot {
@@ -410,12 +412,24 @@ body.resize-in-progress * {
   gap: 8px;
 }
 
+.dock-panel.tables-panel .dock-panel-heading {
+  padding-top: 22px;
+}
+
+.dock-panel.snapshots-panel .dock-panel-heading {
+  padding-top: 12px;
+}
+
 .sidebar-resizable.history-hidden .dock-panel.tables-panel .dock-panel-heading,
 .sidebar-resizable.tables-hidden .dock-panel.snapshots-panel .dock-panel-heading {
   padding-top: 22px;
 }
 
 @media (min-width: 769px) {
+  .dock-panel.tables-panel .dock-panel-heading {
+    padding-top: 32px;
+  }
+
   .sidebar-resizable.history-hidden .dock-panel.tables-panel .dock-panel-heading,
   .sidebar-resizable.tables-hidden .dock-panel.snapshots-panel .dock-panel-heading {
     padding-top: 32px;
@@ -1840,6 +1854,17 @@ body.resize-in-progress * {
 }
 
 @media (min-width: 769px) {
+  .viewer-header-controls {
+    position: relative;
+    padding-right: calc(var(--desktop-toggle-group-width) + 8px);
+    transition-delay: 0s;
+  }
+
+  body:has(#table-panel:not(.hidden-initially)) .viewer-header-controls {
+    padding-right: 0;
+    transition-delay: 0.08s;
+  }
+
   .logo {
     margin-top: -12px;
     margin-left: 4px;
@@ -1869,6 +1894,10 @@ body.resize-in-progress * {
   .desktop-panel-toggles {
     display: flex;
     height: 38px;
+    position: fixed;
+    right: var(--layout-gutter);
+    top: 20px;
+    z-index: 80;
   }
 }
 
