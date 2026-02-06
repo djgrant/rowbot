@@ -94,7 +94,7 @@ const DesktopPanelToggles: Component = () => {
     <Show when={isDesktop() && !!currentSnapshotId()}>
       <div style={getContainerStyle()}>
         <button
-          style={getButtonStyle('tables', desktopTablesPanelVisible())}
+          style={getButtonStyle('tables', hasShownPanels() && desktopTablesPanelVisible())}
           onMouseEnter={() => setHoveredBtn('tables')}
           onMouseLeave={() => setHoveredBtn(null)}
           onClick={toggleTablesPanel}
@@ -103,7 +103,7 @@ const DesktopPanelToggles: Component = () => {
           <SVG_ICONS.tablesIcon />
         </button>
         <button
-          style={getButtonStyle('history', desktopHistoryPanelVisible())}
+          style={getButtonStyle('history', hasShownPanels() && desktopHistoryPanelVisible())}
           onMouseEnter={() => setHoveredBtn('history')}
           onMouseLeave={() => setHoveredBtn(null)}
           onClick={toggleHistoryPanel}

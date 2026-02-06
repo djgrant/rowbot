@@ -45,9 +45,9 @@ export const [hoveredSnapshotMessageIndex, setHoveredSnapshotMessageIndex] =
   createSignal(-1);
 export const [hasShownPanels, setHasShownPanels] = createSignal(false);
 export const [desktopTablesPanelVisible, setDesktopTablesPanelVisible] =
-  createSignal(true);
+  createSignal(false);
 export const [desktopHistoryPanelVisible, setDesktopHistoryPanelVisible] =
-  createSignal(true);
+  createSignal(false);
 export const [chartInstances, setChartInstances] = createStore<Record<string, any>>({});
 
 // UI state
