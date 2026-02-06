@@ -266,7 +266,7 @@ body {
 .mobile-nav-buttons {
   position: fixed;
   top: 12px;
-  right: 12px;
+  right: var(--layout-gutter);
   display: none;
   gap: 8px;
   z-index: 101;
@@ -989,7 +989,7 @@ body.resize-in-progress * {
   transform: translateX(-50%);
   width: 100%;
   max-width: 1450px;
-  padding: 0 24px;
+  padding: 0 var(--layout-gutter);
   transition: all 0.3s ease;
   z-index: 10;
 }
@@ -1031,8 +1031,8 @@ body.resize-in-progress * {
   #input-area.centered {
     position: fixed;
     top: auto;
-    left: 24px;
-    right: 24px;
+    left: var(--layout-gutter);
+    right: var(--layout-gutter);
     bottom: 48px;
     width: auto;
     max-width: none;
@@ -1042,8 +1042,8 @@ body.resize-in-progress * {
 
   #input-area.bottom {
     position: fixed;
-    left: 24px;
-    right: 24px;
+    left: var(--layout-gutter);
+    right: var(--layout-gutter);
     bottom: 48px;
     width: auto;
     max-width: none;
@@ -1053,7 +1053,7 @@ body.resize-in-progress * {
 
   body:has(#table-panel:not(.hidden-initially)) #input-area.centered,
   body:has(#table-panel:not(.hidden-initially)) #input-area.bottom {
-    right: calc(24px + var(--right-sidebar-width, 360px));
+    right: calc(var(--layout-gutter) + var(--right-sidebar-width, 360px));
   }
 }
 
@@ -1416,10 +1416,6 @@ body.resize-in-progress * {
 
 /* Mid viewport styles */
 @media (min-width: 769px) and (max-width: 1199px) {
-  :root {
-    --layout-gutter: 20px;
-  }
-
   /* Hide SVG icons in mobile panel heading on mid-viewport */
   .mobile-panel-heading svg {
     display: none;
@@ -1434,8 +1430,8 @@ body.resize-in-progress * {
   #input-area.centered {
     position: fixed;
     top: auto;
-    left: 24px;
-    right: 24px;
+    left: var(--layout-gutter);
+    right: var(--layout-gutter);
     bottom: 48px;
     width: auto;
     max-width: none;
@@ -1444,7 +1440,7 @@ body.resize-in-progress * {
   }
 
   #input-area.centered #input-form {
-    max-width: none;
+    max-width: 620px;
     margin: 0 auto;
   }
 
@@ -1454,8 +1450,8 @@ body.resize-in-progress * {
 
   #input-area.bottom {
     position: fixed;
-    left: 24px;
-    right: 24px;
+    left: var(--layout-gutter);
+    right: var(--layout-gutter);
     bottom: 48px;
     width: auto;
     max-width: none;
@@ -1464,13 +1460,13 @@ body.resize-in-progress * {
   }
 
   #input-area.bottom #input-form {
-    max-width: none;
+    max-width: 620px;
     margin: 0 auto;
   }
 
   body:has(#table-panel:not(.hidden-initially)) #input-area.centered,
   body:has(#table-panel:not(.hidden-initially)) #input-area.bottom {
-    right: calc(24px + var(--right-sidebar-width, 360px));
+    right: calc(var(--layout-gutter) + var(--right-sidebar-width, 360px));
   }
 }
 
@@ -1482,6 +1478,10 @@ body.resize-in-progress * {
 }
 
 @media (max-width: 768px) {
+  :root {
+    --layout-gutter: 12px;
+  }
+
   .mobile-nav-buttons {
     display: flex;
   }
@@ -1606,7 +1606,7 @@ body.resize-in-progress * {
     right: 0;
     height: 52px;
     align-items: center;
-    padding: 0 0 0 14px;
+    padding: 0 0 0 var(--layout-gutter);
     z-index: 100;
   }
 
@@ -1646,7 +1646,7 @@ body.resize-in-progress * {
     margin: 0 auto;
     width: 100%;
     max-width: 100%;
-    padding: 0 14px;
+    padding: 0 var(--layout-gutter);
     background: transparent;
     border-radius: 0;
     z-index: 200;
@@ -1698,7 +1698,7 @@ body.resize-in-progress * {
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 19px 20px 19px;
+    padding: 19px var(--layout-gutter) 19px;
     font-size: 11px;
     font-weight: 700;
     letter-spacing: 0.08em;
@@ -1718,8 +1718,8 @@ body.resize-in-progress * {
 
   /* Mobile table viewer adjustments */
   #table-viewer {
-    padding-left: 16px;
-    padding-right: 16px;
+    padding-left: var(--layout-gutter);
+    padding-right: var(--layout-gutter);
     padding-top: calc(var(--safe-area-inset-top) + 68px);
     padding-bottom: calc(92px + var(--safe-area-inset-bottom));
     overflow-y: visible;
@@ -1770,7 +1770,7 @@ body.resize-in-progress * {
   /* Input area adjustments for mobile */
   #input-area {
     position: fixed;
-    padding: 0 14px;
+    padding: 0 var(--layout-gutter);
   }
 
   #input-area.bottom {
@@ -1854,6 +1854,10 @@ body.resize-in-progress * {
 }
 
 @media (min-width: 769px) {
+  body:has(#table-panel:not(.hidden-initially)) .dock-panel-heading {
+    padding-bottom: 24px;
+  }
+
   .viewer-header-controls {
     position: relative;
     padding-right: calc(var(--desktop-toggle-group-width) + 8px);
@@ -1898,6 +1902,13 @@ body.resize-in-progress * {
     right: var(--layout-gutter);
     top: 20px;
     z-index: 80;
+    transition:
+      top 0.4s ease,
+      right 0.4s ease;
+  }
+
+  body:has(#table-panel:not(.hidden-initially)) .desktop-panel-toggles {
+    right: 8px;
   }
 }
 
@@ -1931,11 +1942,11 @@ body.resize-in-progress * {
 .view-mode-tabs.mobile {
   position: fixed;
   top: 66px;
-  left: 12px;
-  right: 12px;
+  left: var(--layout-gutter);
+  right: var(--layout-gutter);
   margin: 0;
   z-index: 100;
-  width: calc(100% - 24px);
+  width: calc(100% - (var(--layout-gutter) * 2));
 }
 
 .view-mode-tab {
@@ -2244,8 +2255,8 @@ tr.ref-highlight {
 
 .viewer-empty-center #input-area.centered {
   position: absolute;
-  left: 24px;
-  right: 24px;
+  left: var(--layout-gutter);
+  right: var(--layout-gutter);
   top: auto;
   bottom: 48px;
   width: auto;
@@ -2273,7 +2284,7 @@ tr.ref-highlight {
     left: auto;
     bottom: auto;
     transform: none;
-    padding: 0 24px;
+    padding: 0 var(--layout-gutter);
     width: 100%;
   }
 
@@ -2281,7 +2292,7 @@ tr.ref-highlight {
     bottom: auto;
     top: 50%;
     transform: translate(-50%, -50%);
-    padding: 0 24px;
+    padding: 0 var(--layout-gutter);
     width: 100%;
   }
 
@@ -2435,9 +2446,9 @@ tr.ref-highlight {
   .view-mode-tabs.mobile {
     padding: 3px;
     top: calc(66px + var(--safe-area-inset-top));
-    margin: 2px 14px 22px;
+    margin: 2px var(--layout-gutter) 22px;
     z-index: 99;
-    width: calc(100% - 28px);
+    width: calc(100% - (var(--layout-gutter) * 2));
     left: 0;
     right: 0;
   }
@@ -2458,6 +2469,6 @@ tr.ref-highlight {
 
   .graph-view {
     max-height: 100vh;
-    padding: 14px 14px 24px 14px;
+    padding: 14px var(--layout-gutter) 24px;
   }
 }
