@@ -15,12 +15,17 @@ const SORT_ICON_WIDTH = 16; // .sort-icon margin-left + icon width
 const TH_HEIGHT = 41; // th: padding 10px*2 + font 12px + border 1px + line-height
 const TD_HEIGHT = 41; // td: padding 10px*2 + content ~20px + border 1px
 const TABLE_HEADER_HEIGHT = 28; // .table-header: button height + padding
+const TABLE_HEADER_MARGIN_TOP = 6; // .table-header margin-top
 
 // Table chrome
 const TABLE_BOX_BORDER = 2; // .table-box border: 1px * 2
 const TABLE_WRAPPER_GAP = 6; // .table-wrapper gap
 const TABLE_CHROME_HEIGHT =
-  TABLE_HEADER_HEIGHT + TABLE_WRAPPER_GAP + TH_HEIGHT + TABLE_BOX_BORDER;
+  TABLE_HEADER_MARGIN_TOP +
+  TABLE_HEADER_HEIGHT +
+  TABLE_WRAPPER_GAP +
+  TH_HEIGHT +
+  TABLE_BOX_BORDER;
 
 // Chart dimensions (responsive)
 const CHART_MIN_WIDTH = 220;
@@ -29,11 +34,15 @@ const CHART_MIN_CONTAINER_HEIGHT = 180;
 const CHART_MAX_CONTAINER_HEIGHT = 420;
 const CHART_ASPECT_RATIO = 9 / 16; // height = width * ratio
 const CHART_BASE_HEIGHT =
-  TABLE_HEADER_HEIGHT + TABLE_WRAPPER_GAP + CHART_MIN_CONTAINER_HEIGHT;
+  TABLE_HEADER_MARGIN_TOP +
+  TABLE_HEADER_HEIGHT +
+  TABLE_WRAPPER_GAP +
+  CHART_MIN_CONTAINER_HEIGHT;
 
 // Layout
-const GAP = 16; // Gap between tables
-const RESERVE_GAP = 24; // Safety gutter reserved in skyline updates
+const H_GAP = 38; // Horizontal grid-aligned gutter
+const V_GAP = 41; // Slightly lower vertical gutter (header margin already adds vertical rhythm)
+const RESERVE_GAP = 38; // Safety gutter reserved in skyline updates
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Types
@@ -167,6 +176,7 @@ function calculateTableWidthRange(
   // Height baseline: show up to 6 body rows before scrolling/expansion logic.
   const rowCount = Math.min(table.rows.length, 6);
   const height =
+    TABLE_HEADER_MARGIN_TOP +
     TABLE_HEADER_HEIGHT +
     TABLE_WRAPPER_GAP +
     TH_HEIGHT +
@@ -378,10 +388,7 @@ export function computeLayout(
       const candidateX = seg.x;
       if (candidateX + requiredWidth > containerWidth) continue;
       const candidateY = maxSkylineYInSpan(candidateX, requiredWidth);
-      if (
-        candidateY < bestY ||
-        (candidateY === bestY && candidateX < bestX)
-      ) {
+      if (candidateY < bestY || (candidateY === bestY && candidateX < bestX)) {
         bestX = candidateX;
         bestY = candidateY;
       }
@@ -417,9 +424,16 @@ export function computeLayout(
   const chartHeightForWidth = (width: number) => {
     const containerHeight = Math.max(
       CHART_MIN_CONTAINER_HEIGHT,
-      Math.min(CHART_MAX_CONTAINER_HEIGHT, Math.round(width * CHART_ASPECT_RATIO)),
+      Math.min(
+        CHART_MAX_CONTAINER_HEIGHT,
+        Math.round(width * CHART_ASPECT_RATIO),
+      ),
     );
-    const rawTotal = TABLE_HEADER_HEIGHT + TABLE_WRAPPER_GAP + containerHeight;
+    const rawTotal =
+      TABLE_HEADER_MARGIN_TOP +
+      TABLE_HEADER_HEIGHT +
+      TABLE_WRAPPER_GAP +
+      containerHeight;
     const rowSlots = Math.max(
       1,
       Math.round((rawTotal - TABLE_CHROME_HEIGHT) / TD_HEIGHT),
@@ -433,9 +447,14 @@ export function computeLayout(
   ): number[] => {
     if (rowSpecs.length === 0) return [];
 
-    const minWidths = rowSpecs.map((spec) => Math.min(spec.min, containerWidth));
+    const minWidths = rowSpecs.map((spec) =>
+      Math.min(spec.min, containerWidth),
+    );
     const naturalMaxWidths = rowSpecs.map((spec) =>
-      Math.max(Math.min(spec.min, containerWidth), Math.min(spec.max, containerWidth)),
+      Math.max(
+        Math.min(spec.min, containerWidth),
+        Math.min(spec.max, containerWidth),
+      ),
     );
     const preferredWidths = rowSpecs.map((spec) =>
       Math.max(
@@ -443,7 +462,7 @@ export function computeLayout(
         Math.min(spec.preferred, containerWidth),
       ),
     );
-    const gaps = GAP * Math.max(0, rowSpecs.length - 1);
+    const gaps = H_GAP * Math.max(0, rowSpecs.length - 1);
     const totalMin = minWidths.reduce((sum, value) => sum + value, 0);
     const totalMax = naturalMaxWidths.reduce((sum, value) => sum + value, 0);
 
@@ -499,7 +518,8 @@ export function computeLayout(
     if (weightTotal <= 0) return widths;
 
     for (const idx of expandable) {
-      widths[idx] = (widths[idx] ?? 0) + Math.floor((extra * weights[idx]!) / weightTotal);
+      widths[idx] =
+        (widths[idx] ?? 0) + Math.floor((extra * weights[idx]!) / weightTotal);
     }
     const distributed = widths.reduce((sum, value) => sum + value, 0);
     const remaining = totalMax + extra - distributed;
@@ -579,7 +599,7 @@ export function computeLayout(
       for (let i = 0; i < pending.length; i += 1) {
         const candidate = pending[i]!;
         const minWidth = Math.min(candidate.min, containerWidth);
-        const needed = rowSpecs.length === 0 ? minWidth : minWidth + GAP;
+        const needed = rowSpecs.length === 0 ? minWidth : minWidth + H_GAP;
         if (used + needed <= rowAvailableWidth) {
           pickedIndex = i;
           break;
@@ -590,7 +610,7 @@ export function computeLayout(
       if (!picked) break;
       const minWidth = Math.min(picked.min, containerWidth);
       rowSpecs.push(picked);
-      used += rowSpecs.length === 1 ? minWidth : minWidth + GAP;
+      used += rowSpecs.length === 1 ? minWidth : minWidth + H_GAP;
     }
 
     const rowWidths = distributeRowWidths(rowSpecs, rowAvailableWidth);
@@ -605,15 +625,22 @@ export function computeLayout(
       );
       const canReserveSibling =
         Number.isFinite(minPending) &&
-        rowAvailableWidth >= ownMin + GAP + minPending;
+        rowAvailableWidth >= ownMin + H_GAP + minPending;
       if (canReserveSibling) {
-        const maxWithoutBlocking = Math.max(0, rowAvailableWidth - (minPending + GAP));
+        const maxWithoutBlocking = Math.max(
+          0,
+          rowAvailableWidth - (minPending + H_GAP),
+        );
         rowWidths[0] = Math.max(ownMin, Math.min(current, maxWithoutBlocking));
       } else {
         // No pending table can share this row span; consume the full edge-to-edge slot.
         rowWidths[0] = Math.max(ownMin, rowAvailableWidth);
       }
-    } else if (rowSpecs.length === 1 && pending.length === 0 && layouts.length > 0) {
+    } else if (
+      rowSpecs.length === 1 &&
+      pending.length === 0 &&
+      layouts.length > 0
+    ) {
       const spec = rowSpecs[0]!;
       const ownMin = Math.min(spec.min, containerWidth);
       rowWidths[0] = Math.max(ownMin, rowAvailableWidth);
@@ -640,7 +667,7 @@ export function computeLayout(
       const unclampedWidth = rowWidths[i] ?? Math.min(spec.min, containerWidth);
       const width = Math.max(1, Math.min(unclampedWidth, containerWidth - x));
       const height = spec.isChart ? chartHeightForWidth(width) : spec.height;
-      const occY = rowY + height + GAP;
+      const occY = rowY + height + V_GAP;
       debugLog("place", {
         name: spec.data.name,
         x,
@@ -681,7 +708,7 @@ export function computeLayout(
         skyline: skyline.map((seg) => ({ ...seg })),
       });
 
-      x += width + GAP;
+      x += width + H_GAP;
     }
   }
 
@@ -722,9 +749,7 @@ export function computeLayout(
   }
 
   const totalHeight =
-    layouts.length === 0
-      ? 0
-      : Math.max(...layouts.map((t) => t.y + t.height));
+    layouts.length === 0 ? 0 : Math.max(...layouts.map((t) => t.y + t.height));
 
   // Vertical fill optimization for tables:
   // If there is a gap before the next overlapping table, expand table height
@@ -742,7 +767,7 @@ export function computeLayout(
     }
 
     if (!Number.isFinite(nextY)) continue;
-    const available = nextY - GAP - bottom;
+    const available = nextY - V_GAP - bottom;
     if (available <= 0) continue;
     const extraRows = Math.floor(available / TD_HEIGHT);
     if (extraRows <= 0) continue;
@@ -750,9 +775,7 @@ export function computeLayout(
   }
 
   const adjustedTotalHeight =
-    layouts.length === 0
-      ? 0
-      : Math.max(...layouts.map((t) => t.y + t.height));
+    layouts.length === 0 ? 0 : Math.max(...layouts.map((t) => t.y + t.height));
 
   return { tables: layouts, totalHeight: adjustedTotalHeight };
 }

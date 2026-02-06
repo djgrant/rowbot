@@ -581,6 +581,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  margin-top: 6px;
   padding: 0 6px;
   height: 28px;
   box-sizing: border-box;

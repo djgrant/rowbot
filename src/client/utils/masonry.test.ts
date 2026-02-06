@@ -192,7 +192,7 @@ describe('computeLayout', () => {
     expect(t2.y).toBe(0);
     
     // Sum of widths + gap should equal container width
-    const totalUsed = t1.width + t2.width + 16; // 16 = GAP
+    const totalUsed = t1.width + t2.width + 41; // 41 = horizontal gap
     console.log('Total width used:', totalUsed, 'of 500');
     
     // Tables should expand (not stay at minimum)

@@ -29,12 +29,17 @@ import RefChip from './RefChip';
 declare const Chart: any;
 
 const TABLE_HEADER_HEIGHT = 28;
+const TABLE_HEADER_MARGIN_TOP = 6;
 const TABLE_WRAPPER_GAP = 6;
 const TH_HEIGHT = 41;
 const TD_HEIGHT = 41;
 const TABLE_BOX_BORDER = 2;
 const TABLE_CHROME_HEIGHT =
-  TABLE_HEADER_HEIGHT + TABLE_WRAPPER_GAP + TH_HEIGHT + TABLE_BOX_BORDER;
+  TABLE_HEADER_MARGIN_TOP +
+  TABLE_HEADER_HEIGHT +
+  TABLE_WRAPPER_GAP +
+  TH_HEIGHT +
+  TABLE_BOX_BORDER;
 
 // Track which wrapper is being hovered for pin icon swap
 const [localHoveredWrapper, setLocalHoveredWrapper] = createSignal<string | null>(null);
