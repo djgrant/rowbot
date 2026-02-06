@@ -31,10 +31,11 @@
 }
 
 :root {
-  --bg: #0a0a0a;
+  --bg: #101010;
   --surface: #141414;
   --surface2: #1e1e1e;
   --border: #2a2a2a;
+  --border-subtle: #000;
   --text: #e0e0e0;
   --text-dim: #888;
   --accent: #4ade80;
@@ -71,7 +72,6 @@ body {
 }
 
 .panel.side-panel {
-  transform: translateX(0);
   opacity: 1;
 }
 
@@ -90,13 +90,17 @@ body {
   overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
+  background: var(--surface);
 }
 
 /* Right Panel - Workspace Dock */
 #table-panel {
   width: 360px;
   min-width: 360px;
-  border-left: 1px solid var(--border);
+  border-left: 1px solid #000;
+  padding: 0 8px;
+  background: var(--surface);
+  padding-top: 8px;
 }
 
 .logo {
@@ -191,9 +195,7 @@ body {
 .mobile-panel-heading {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  font-weight: 500;
+  height: 44px;
   color: var(--text);
   background: var(--surface);
 }
@@ -223,19 +225,24 @@ body {
 
 .dock-panel.snapshots-panel {
   flex: 1;
-  order: 2;
-  border-top: 1px solid var(--border);
+  order: 3;
 }
 
 .dock-panel.tables-panel {
-  flex: 0 0 38%;
+  flex: 0 0 auto;
   order: 1;
 }
 
+.dock-resizer {
+  order: 2;
+  flex: 0 0 3px;
+  border-top: 1px solid var(--border);
+  cursor: row-resize;
+}
+
 .dock-panel-heading {
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--border);
-  background: var(--surface);
+  padding: 20px 0 12px 8px;
+  /* todo: */
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -244,9 +251,10 @@ body {
 
 .dock-panel-title {
   font-size: 11px;
+  font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: #b8b8b8;
+  color: #a8a8a8;
 }
 
 .dock-panel-meta {
@@ -258,16 +266,18 @@ body {
   min-height: 0;
   flex: 1;
   overflow: auto;
+  background: transparent;
 }
 
 .blank-slate-btn {
+  background: transparent;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 6px 10px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 5px;
+  padding: 15px 12px 14px;
+  border: 0;
+  border-radius: 0;
+  margin-bottom: 1px;
   color: var(--text-dim);
   font-family: inherit;
   font-size: 10px;
@@ -282,13 +292,11 @@ body {
 }
 
 .blank-slate-btn:hover {
-  background: var(--surface2);
-  border-color: #ef4444;
   color: #ef4444;
 }
 
 #table-list {
-  padding: 14px 12px;
+  padding: 0;
 }
 
 .no-tables-message {
@@ -300,9 +308,10 @@ body {
 }
 
 .table-item {
-  padding: 8px 12px;
-  margin-bottom: 8px;
-  border-radius: 6px;
+  padding: 12px 10px 11px;
+  margin: 0;
+  border-radius: 5px;
+  margin-bottom: 1px;
   cursor: pointer;
   font-size: 11px;
   display: flex;
@@ -310,6 +319,7 @@ body {
   align-items: center;
   gap: 8px;
   user-select: none;
+  /*background: rgba(255, 255, 255, 0.04);*/
 }
 
 .table-color-dot {
@@ -328,12 +338,12 @@ body {
 }
 
 .table-item:hover {
+  opacity: 1;
   background: var(--surface2);
 }
 
 .table-item.visible {
-  background: var(--surface2);
-  border: 1px solid var(--border);
+  opacity: 1;
 }
 
 .table-item.visible .table-name {
@@ -345,14 +355,13 @@ body {
 }
 
 .table-item.hidden-table {
-  background: transparent;
-  border: 1px solid transparent;
-  opacity: 0.5;
+  border-bottom-color: transparent;
+  opacity: 0.3;
 }
 
 .table-item.hidden-table:hover {
   opacity: 0.8;
-  background: var(--surface);
+  background: var(--surface2);
 }
 
 .table-item.hidden-table .table-name {
@@ -427,14 +436,13 @@ body {
   color: var(--text-dim);
   padding: 8px 12px;
   flex-shrink: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
+  display: block;
   opacity: 0;
   transition: opacity 0.2s;
-  background: var(--bg);
+  background: transparent;
   min-height: 32px;
+  position: relative;
+  border-top: 0;
 }
 
 .table-hint.visible {
@@ -442,44 +450,38 @@ body {
 }
 
 .table-hint .hint-group {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 4px;
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
   opacity: 0;
-  max-width: 0;
-  overflow: hidden;
   transition: opacity 0.15s ease;
 }
 
 .table-hint.show-click .hint-group[data-hint="click"] {
   opacity: 1;
-  max-width: 220px;
 }
 
 .table-hint.show-cmd .hint-group[data-hint="cmd"] {
   opacity: 1;
-  max-width: 220px;
 }
 
 .table-hint.show-alt .hint-group[data-hint="alt"] {
   opacity: 1;
-  max-width: 220px;
 }
 
 .table-hint kbd {
   display: inline-block;
-  padding: 2px 6px;
+  padding: 0;
   font-size: 10px;
   font-family: inherit;
-  background: var(--surface2);
-  border: 1px solid var(--border);
-  border-radius: 4px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
   color: var(--text);
-}
-
-.table-hint .hint-group {
-  align-items: center;
-  gap: 4px;
 }
 
 .table-hint .hint-action {
@@ -831,7 +833,6 @@ body {
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
 }
 
-
 @media (min-width: 1200px) {
   #input-form {
     max-width: 620px;
@@ -942,27 +943,28 @@ body {
 
 /* Snapshots Dock Panel */
 #snapshots-list {
-  padding: 14px 12px;
+  padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 0;
 }
 
 .history-reset-btn {
-  margin-bottom: 2px;
+  margin: 0;
 }
 
 .message {
-  padding: 10px;
-  border-radius: 6px;
+  padding: 15px 12px 14px;
+  border-radius: 0;
+  margin-bottom: 1px;
   max-width: 100%;
   font-size: 12px;
 }
 
 .message.user {
-  background: var(--surface2);
-  align-self: flex-end;
-  max-width: 90%;
+  background: transparent;
+  align-self: stretch;
+  max-width: 100%;
   display: flex;
   flex-direction: column;
   font-family:
@@ -976,6 +978,8 @@ body {
   overflow: hidden;
   white-space: pre-wrap;
   width: 100%;
+  text-align: right;
+  font-style: italic;
 }
 
 .message.user .user-text.expanded {
@@ -987,35 +991,28 @@ body {
 }
 
 .message.assistant {
-  background: var(--surface);
-  border: 1px solid var(--border);
+  background: transparent;
   cursor: pointer;
-  transition: border-color 0.2s;
+  transition: background 0.2s;
 }
 
 .message.assistant:hover {
-  border-color: var(--accent);
+  background: var(--surface2);
 }
 
 .message.assistant.active {
-  border-color: var(--accent);
+  background: var(--surface2);
 }
 
 .message.greyed-out {
   opacity: 0.35;
 }
 
-.snapshot-card {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-}
-
 .snapshot-tables {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+  margin-bottom: 6px;
 }
 
 .table-badge {
@@ -1070,7 +1067,7 @@ body {
   color: var(--text-dim);
   font-size: 11px;
   cursor: pointer;
-  padding: 4px 8px 4px 0;
+  padding: 4px 0;
   opacity: 0.6;
   transition: all 0.2s;
   display: inline-flex;
@@ -1084,7 +1081,7 @@ body {
 
 .expand-btn.expand-user {
   align-self: flex-start;
-  margin-top: 6px;
+  margin-top: 4px;
   padding: 4px;
 }
 
@@ -1114,10 +1111,10 @@ body {
 
 .retry-indicator {
   color: #fbbf24;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  padding: 12px;
-  border-radius: 6px;
+  background: transparent;
+  border-bottom: 1px solid var(--border);
+  padding: 9px 12px;
+  border-radius: 0;
   font-size: 11px;
   display: flex;
   align-items: center;
@@ -1135,10 +1132,10 @@ body {
 
 .generating-indicator {
   color: var(--text-dim);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  padding: 12px;
-  border-radius: 6px;
+  background: transparent;
+  border-bottom: 1px solid var(--border);
+  padding: 9px 12px;
+  border-radius: 0;
   font-size: 11px;
   display: flex;
   align-items: center;
@@ -1381,12 +1378,15 @@ body {
     font-weight: 600;
     color: var(--text);
     border-bottom: 1px solid var(--border);
-    background: var(--bg);
+  }
+
+  .dock-resizer {
+    display: none;
   }
 
   /* Remove top padding from table-list on mobile */
   #table-list {
-    padding-top: 20px;
+    padding-top: 0;
   }
 
   /* Mobile table viewer adjustments */
@@ -1784,7 +1784,8 @@ tr.ref-highlight {
 }
 
 .welcome-heading {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   font-size: 28px;
   font-weight: 600;
   color: var(--text);
@@ -1809,10 +1810,14 @@ tr.ref-highlight {
   border: 1px solid var(--border);
   border-radius: 8px;
   color: var(--text);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   font-size: 13px;
   cursor: pointer;
-  transition: background 0.2s, border-color 0.2s, transform 0.15s;
+  transition:
+    background 0.2s,
+    border-color 0.2s,
+    transform 0.15s;
   width: 180px;
   text-align: center;
 }

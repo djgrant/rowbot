@@ -1,4 +1,12 @@
-import { type Component, For, Show, createSignal, createEffect, onMount, createMemo } from 'solid-js';
+import {
+  type Component,
+  For,
+  Show,
+  createSignal,
+  createEffect,
+  onMount,
+  createMemo,
+} from "solid-js";
 import {
   messages,
   snapshots,
@@ -7,10 +15,15 @@ import {
   hasShownPanels,
   startNewConversation,
   currentSnapshotId,
-} from '../stores/appStore';
-import { selectSnapshot } from '../utils/api';
-import { escapeHtml, filterDropStatements, getMessageSql, hashTableData } from '../utils/helpers';
-import { SVG_ICONS } from '../utils/icons';
+} from "../stores/appStore";
+import { selectSnapshot } from "../utils/api";
+import {
+  escapeHtml,
+  filterDropStatements,
+  getMessageSql,
+  hashTableData,
+} from "../utils/helpers";
+import { SVG_ICONS } from "../utils/icons";
 
 function isChatPanelVisible(): boolean {
   return window.innerWidth >= 1200 || mobileChatPanelOpen();
@@ -23,7 +36,7 @@ const ChatPanel: Component = () => {
     if (selectedMessageIndex() !== -1) return selectedMessageIndex();
     for (let i = messages.length - 1; i >= 0; i--) {
       const msg = messages[i];
-      if (msg && msg.role === 'assistant' && msg.snapshotId) {
+      if (msg && msg.role === "assistant" && msg.snapshotId) {
         return i;
       }
     }
@@ -87,31 +100,37 @@ const ChatPanel: Component = () => {
       id="chat-panel"
       class="panel side-panel"
       classList={{
-        'hidden-initially': !hasShownPanels(),
-        'mobile-open': mobileChatPanelOpen(),
+        "hidden-initially": !hasShownPanels(),
+        "mobile-open": mobileChatPanelOpen(),
       }}
     >
-      <div class="mobile-panel-heading">
-        Snapshots
-      </div>
+      <div class="mobile-panel-heading">History</div>
       <div class="panel-content">
         <div id="messages" ref={messagesContainerRef}>
-          <button class="blank-slate-btn" id="blank-slate-btn" onClick={startNewConversation}>
+          <button
+            class="blank-slate-btn"
+            id="blank-slate-btn"
+            onClick={startNewConversation}
+          >
             <span>empty database</span>
           </button>
           <For each={messages}>
             {(msg, idx) => {
               const message = createMemo(() => messages[idx()] ?? msg);
-              const isGreyedOut = selectedMessageIndex() !== -1 && idx() > selectedMessageIndex();
+              const isGreyedOut =
+                selectedMessageIndex() !== -1 && idx() > selectedMessageIndex();
 
-              if (message().role === 'user') {
-                const lineCount = message().content.split('\n').length;
+              if (message().role === "user") {
+                const lineCount = message().content.split("\n").length;
                 const charCount = message().content.length;
                 const needsExpand = lineCount > 5 || charCount > 300;
                 const isExpanded = () => expandedUser().has(idx());
 
                 return (
-                  <div class="message user" classList={{ 'greyed-out': isGreyedOut }}>
+                  <div
+                    class="message user"
+                    classList={{ "greyed-out": isGreyedOut }}
+                  >
                     <div
                       class="user-text"
                       classList={{ expanded: isExpanded() }}
@@ -125,7 +144,11 @@ const ChatPanel: Component = () => {
                         title="Expand"
                         onClick={() => toggleUserExpand(idx())}
                       >
-                        {isExpanded() ? <SVG_ICONS.collapse /> : <SVG_ICONS.expand />}
+                        {isExpanded() ? (
+                          <SVG_ICONS.collapse />
+                        ) : (
+                          <SVG_ICONS.expand />
+                        )}
                       </button>
                     </Show>
                   </div>
@@ -137,24 +160,32 @@ const ChatPanel: Component = () => {
                   return snapshotId ? snapshots[snapshotId] : undefined;
                 });
                 const hasSnapshotData = createMemo(() => !!snapshot());
-                const isPending = createMemo(() => message().pending && !hasSnapshotData());
+                const isPending = createMemo(
+                  () => message().pending && !hasSnapshotData(),
+                );
                 const prevSnapshot = createMemo(() => {
                   for (let i = idx() - 1; i >= 0; i--) {
                     const prevMsg = messages[i];
-                    if (prevMsg && prevMsg.role === 'assistant' && prevMsg.snapshotId) {
+                    if (
+                      prevMsg &&
+                      prevMsg.role === "assistant" &&
+                      prevMsg.snapshotId
+                    ) {
                       return snapshots[prevMsg.snapshotId];
                     }
                   }
                   return null;
                 });
                 const tableNames = createMemo(() =>
-                  snapshot() ? Object.keys(snapshot()!.tables) : []
+                  snapshot() ? Object.keys(snapshot()!.tables) : [],
                 );
                 const tableState = createMemo(() => {
                   const prev = prevSnapshot();
                   const current = snapshot();
                   const names = tableNames();
-                  const prevTables = prev ? new Set(Object.keys(prev.tables)) : new Set<string>();
+                  const prevTables = prev
+                    ? new Set(Object.keys(prev.tables))
+                    : new Set<string>();
                   const currentTables = new Set(names);
 
                   const newTables: string[] = [];
@@ -165,8 +196,12 @@ const ChatPanel: Component = () => {
                     if (!prevTables.has(tableName)) {
                       newTables.push(tableName);
                     } else if (prev && current) {
-                      const prevHash = hashTableData(prev.tables[tableName]?.rows ?? []);
-                      const currentHash = hashTableData(current.tables[tableName]?.rows ?? []);
+                      const prevHash = hashTableData(
+                        prev.tables[tableName]?.rows ?? [],
+                      );
+                      const currentHash = hashTableData(
+                        current.tables[tableName]?.rows ?? [],
+                      );
                       if (prevHash !== currentHash) {
                         updatedTables.push(tableName);
                       } else {
@@ -176,16 +211,21 @@ const ChatPanel: Component = () => {
                   }
 
                   const removedTables = [...prevTables].filter(
-                    (t): t is string => !currentTables.has(t)
+                    (t): t is string => !currentTables.has(t),
                   );
 
-                  return { newTables, updatedTables, existingTables, removedTables };
+                  return {
+                    newTables,
+                    updatedTables,
+                    existingTables,
+                    removedTables,
+                  };
                 });
 
                 const isActive = idx() === activeIndex();
 
                 const filteredSql = createMemo(() =>
-                  filterDropStatements(getMessageSql(message(), snapshots))
+                  filterDropStatements(getMessageSql(message(), snapshots)),
                 );
                 const isSqlExpanded = () => expandedSql().has(idx());
 
@@ -195,7 +235,10 @@ const ChatPanel: Component = () => {
                     fallback={
                       <div
                         class="message assistant"
-                        classList={{ active: isActive, 'greyed-out': isGreyedOut }}
+                        classList={{
+                          active: isActive,
+                          "greyed-out": isGreyedOut,
+                        }}
                         data-snapshot-id={message().snapshotId}
                         data-msg-index={idx()}
                         onClick={() => {
@@ -219,16 +262,30 @@ const ChatPanel: Component = () => {
                           >
                             <div class="snapshot-tables">
                               <For each={tableState().newTables}>
-                                {(t) => <span class="table-badge new-table">{t}</span>}
+                                {(t) => (
+                                  <span class="table-badge new-table">{t}</span>
+                                )}
                               </For>
                               <For each={tableState().updatedTables}>
-                                {(t) => <span class="table-badge updated-table">{t}</span>}
+                                {(t) => (
+                                  <span class="table-badge updated-table">
+                                    {t}
+                                  </span>
+                                )}
                               </For>
                               <For each={tableState().existingTables}>
-                                {(t) => <span class="table-badge existing-table">{t}</span>}
+                                {(t) => (
+                                  <span class="table-badge existing-table">
+                                    {t}
+                                  </span>
+                                )}
                               </For>
                               <For each={tableState().removedTables}>
-                                {(t) => <span class="table-badge removed-table">{t}</span>}
+                                {(t) => (
+                                  <span class="table-badge removed-table">
+                                    {t}
+                                  </span>
+                                )}
                               </For>
                             </div>
                           </Show>
@@ -242,16 +299,24 @@ const ChatPanel: Component = () => {
                             <button
                               class="expand-btn expand-sql"
                               data-msg-idx={idx()}
-                              title={isSqlExpanded() ? 'Hide SQL' : 'Show SQL'}
+                              title={isSqlExpanded() ? "Hide SQL" : "Show SQL"}
                               onClick={(e) => {
                                 e.stopPropagation();
                                 toggleSqlExpand(idx());
                               }}
                             >
-                              {isSqlExpanded() ? <SVG_ICONS.collapse /> : <SVG_ICONS.expand />}
+                              {isSqlExpanded() ? (
+                                <SVG_ICONS.collapse />
+                              ) : (
+                                <SVG_ICONS.expand />
+                              )}
                             </button>
                           </Show>
-                          <Show when={message().error || snapshot()?.execution?.error}>
+                          <Show
+                            when={
+                              message().error || snapshot()?.execution?.error
+                            }
+                          >
                             <div class="error">
                               {message().error || snapshot()?.execution?.error}
                             </div>
@@ -272,7 +337,8 @@ const ChatPanel: Component = () => {
                       <div class="retry-indicator">
                         <span class="retry-spinner" />
                         <span>
-                          Retrying (attempt {message().retry!.attempt}/{message().retry!.maxRetries})
+                          Retrying (attempt {message().retry!.attempt}/
+                          {message().retry!.maxRetries})
                         </span>
                       </div>
                     </Show>
