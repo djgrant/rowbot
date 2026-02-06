@@ -28,9 +28,9 @@ const TABLE_CHROME_HEIGHT =
   TABLE_BOX_BORDER;
 
 // Chart dimensions (responsive)
-const CHART_MIN_WIDTH = 220;
+const CHART_MIN_WIDTH = 280;
 const CHART_MAX_WIDTH = 900;
-const CHART_MIN_CONTAINER_HEIGHT = 180;
+const CHART_MIN_CONTAINER_HEIGHT = 200;
 const CHART_MAX_CONTAINER_HEIGHT = 420;
 const CHART_ASPECT_RATIO = 9 / 16; // height = width * ratio
 const CHART_BASE_HEIGHT =
