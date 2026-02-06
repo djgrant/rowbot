@@ -1729,12 +1729,24 @@ body.resize-in-progress * {
 
   #chat-panel .panel-content {
     background: var(--surface);
-    padding-top: 8px;
+    padding-top: 0;
   }
 
   #chat-panel .history-list {
-    padding-top: 18px;
+    padding-top: 10px;
     padding-bottom: calc(14px + var(--safe-area-inset-bottom));
+  }
+
+  #chat-panel .history-list::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 18px;
+    background: linear-gradient(to bottom, var(--bg) 0%, rgba(16, 16, 16, 0) 100%);
+    pointer-events: none;
+    z-index: 3;
   }
 
   #chat-panel .expand-btn.expand-sql {
