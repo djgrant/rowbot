@@ -26,12 +26,13 @@ const TABLE_CHROME_HEIGHT =
   TABLE_WRAPPER_GAP +
   TH_HEIGHT +
   TABLE_BOX_BORDER;
+const TABLE_FILLER_ROW_RATIO = 1; // Allow filler rows up to 100% of current row count
 
 // Chart dimensions (responsive)
-const CHART_MIN_WIDTH = 280;
-const CHART_MAX_WIDTH = 900;
-const CHART_MIN_CONTAINER_HEIGHT = 200;
-const CHART_MAX_CONTAINER_HEIGHT = 420;
+const CHART_MIN_WIDTH = 320;
+const CHART_MAX_WIDTH = 1100;
+const CHART_MIN_CONTAINER_HEIGHT = 240;
+const CHART_MAX_CONTAINER_HEIGHT = 620;
 const CHART_ASPECT_RATIO = 9 / 16; // height = width * ratio
 const CHART_BASE_HEIGHT =
   TABLE_HEADER_MARGIN_TOP +
@@ -122,7 +123,7 @@ function applyVerticalExpansion(layouts: TableLayout[], tables: TableData[]): Ta
   // Vertical fill optimization:
   // - Charts may expand freely to consume gaps.
   // - Tables may expand only by whole-row steps that can be rendered as filler rows,
-  //   capped at 40% of the table's current row count.
+  //   capped by TABLE_FILLER_ROW_RATIO of the table's current row count.
   for (const layout of expanded) {
     const bottom = layout.y + layout.height;
     let nextY = Number.POSITIVE_INFINITY;
@@ -148,7 +149,7 @@ function applyVerticalExpansion(layouts: TableLayout[], tables: TableData[]): Ta
 
     const currentRows = rowCountByName.get(layout.name) ?? 0;
     if (currentRows <= 0) continue;
-    const maxExtraRows = Math.floor(currentRows * 0.4);
+    const maxExtraRows = Math.floor(currentRows * TABLE_FILLER_ROW_RATIO);
     if (maxExtraRows <= 0) continue;
     const allowedExtraRows = Math.min(extraRows, maxExtraRows);
     if (allowedExtraRows <= 0) continue;
@@ -262,8 +263,8 @@ function calculateTableWidthRange(
   const weight =
     columnRanges.reduce((sum, r) => sum + r.weight, 0) + TABLE_BOX_BORDER;
 
-  // Height baseline: show up to 6 body rows before scrolling/expansion logic.
-  const rowCount = Math.min(table.rows.length, 6);
+  // Height baseline: show up to 10 body rows before scrolling/expansion logic.
+  const rowCount = Math.min(table.rows.length, 10);
   const height =
     TABLE_HEADER_MARGIN_TOP +
     TABLE_HEADER_HEIGHT +

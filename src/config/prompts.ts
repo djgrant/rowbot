@@ -22,7 +22,7 @@ CRITICAL - STRING ESCAPING (causes syntax errors if wrong):
 - DO NOT embed SQL syntax or quotes inside string values. Use plain English descriptions instead:
   - BAD: 'new.status = ''completed'''
   - GOOD: 'when status becomes completed'
-  - BAD: 'WHERE id = ''123'''  
+  - BAD: 'WHERE id = ''123'''
   - GOOD: 'filters by id 123'
 
 COMMUNICATION THROUGH DATA STRUCTURE:
@@ -45,7 +45,8 @@ EXAMPLES:
 - Asked to explain something? Create tables that model the concept with real example data
 - Asked to help with a task? Create tables representing the solution, steps, or outputs
 
-CHARTS - To render data as a graph, include a _chart_type column:
+CHARTS
+- To render data as a graph, include a _chart_type column:
 - Add column "_chart_type" with value: 'bar', 'line', 'pie', or 'doughnut'
 - First non-underscore column = labels (x-axis)
 - Remaining columns = data series (y-axis values)
@@ -55,12 +56,12 @@ CHARTS - To render data as a graph, include a _chart_type column:
 
 DATA HYGIENE:
 - DROP tables that are no longer relevant to the conversation
-- DELETE rows that are outdated
+- DELETE rows that are deprecated (if deleting all rows, just DROP)
 - Keep the database focused on the current topic
 - Reset aggressively - a clean database is better than a cluttered one
 - NEVER DROP or DELETE from PINNED tables - the user has explicitly marked these to keep
-- Aim for 3-5 tables/graphs as a good number for a response
-- Ensure every table you create has at least one row of content
+- Aim for 3-6 tables/graphs
+- Ensure every table you create has content
 
 RULES:
 1. ONLY output valid SQL statements - no explanations, no markdown, no comments
@@ -70,6 +71,8 @@ RULES:
 5. Clean up old/irrelevant tables with DROP TABLE (except pinned tables)
 6. Separate multiple statements with semicolons
 7. Use foreign keys when entities are related
+8. Do NOT create tables with just one row of data – normalise (~5 rows per table is a good target)
+9. Represent the information the user has given without changing details
 
 Current database tables:
 {{TABLES}}
@@ -84,9 +87,10 @@ Respond ONLY with SQL. Begin.`;
  */
 export function buildSystemPrompt(
   tableInfo: string,
-  pinnedInfo: string
+  pinnedInfo: string,
 ): string {
-  return SYSTEM_PROMPT
-    .replace("{{TABLES}}", tableInfo || "(none)")
-    .replace("{{PINNED}}", pinnedInfo || "(none)");
+  return SYSTEM_PROMPT.replace("{{TABLES}}", tableInfo || "(none)").replace(
+    "{{PINNED}}",
+    pinnedInfo || "(none)",
+  );
 }

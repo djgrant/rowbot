@@ -40,6 +40,7 @@ const TABLE_CHROME_HEIGHT =
   TABLE_WRAPPER_GAP +
   TH_HEIGHT +
   TABLE_BOX_BORDER;
+const TABLE_FILLER_ROW_RATIO = 1; // Keep filler rendering in sync with masonry expansion
 
 // Track which wrapper is being hovered for pin icon swap
 const [localHoveredWrapper, setLocalHoveredWrapper] = createSignal<string | null>(null);
@@ -464,7 +465,7 @@ const TableViewer: Component<{ showTabs: boolean }> = (props) => {
       const currentRows = sortedRows().length;
       if (currentRows <= 0) return 0;
       const computedFillers = Math.max(0, slotRows - currentRows);
-      const maxFillers = Math.floor(currentRows * 0.4);
+      const maxFillers = Math.floor(currentRows * TABLE_FILLER_ROW_RATIO);
       return Math.min(computedFillers, maxFillers);
     };
 
