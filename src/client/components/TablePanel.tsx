@@ -287,11 +287,9 @@ const TablePanel: Component = () => {
                 }}
               >
                 <span class="hint-group" data-hint="click">
-                  <kbd>click</kbd>
                   <span class="hint-action">toggle</span>
                 </span>
                 <span class="hint-group" data-hint="cmd">
-                  <kbd>⌘ click</kbd>
                   <span class="hint-action">spotlight</span>
                 </span>
               </div>
