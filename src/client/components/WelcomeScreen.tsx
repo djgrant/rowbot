@@ -1,7 +1,15 @@
-import { type Component, Show } from 'solid-js';
-import { sendMessage } from '../utils/api';
-import { setInputAreaClass, setRememberedInputState, setMobileInputOpen, setIsLoading, inputValue, welcomeHidden, setWelcomeHidden } from '../stores/appStore';
-import { lakeTahoeFactsPromptTemplate } from '../prompts/lakeTahoeFactsPrompt';
+import { type Component, Show } from "solid-js";
+import { sendMessage } from "../utils/api";
+import {
+  setInputAreaClass,
+  setRememberedInputState,
+  setMobileInputOpen,
+  setIsLoading,
+  inputValue,
+  welcomeHidden,
+  setWelcomeHidden,
+} from "../stores/appStore";
+import { lakeTahoeFactsPromptTemplate } from "../prompts/lakeTahoeFactsPrompt";
 
 interface ExamplePrompt {
   emoji: string;
@@ -10,19 +18,23 @@ interface ExamplePrompt {
 }
 
 const examplePrompts: ExamplePrompt[] = [
-  { emoji: '🦸', text: 'the mcu' },
-  { emoji: '🔐', text: 'access control' },
-  { emoji: '🏔️', text: 'lake tahoe facts', prompt: lakeTahoeFactsPromptTemplate || 'lake tahoe facts' },
+  { emoji: "🦸", text: "the mcu" },
+  { emoji: "🔐", text: "access control" },
+  {
+    emoji: "🏔️",
+    text: "lake tahoe",
+    prompt: lakeTahoeFactsPromptTemplate || "lake tahoe facts",
+  },
 ];
 
 const WelcomeScreen: Component = () => {
   const handlePromptClick = async (prompt: string) => {
     setWelcomeHidden(true);
-    setInputAreaClass('bottom');
-    setRememberedInputState('bottom');
+    setInputAreaClass("bottom");
+    setRememberedInputState("bottom");
     setMobileInputOpen(false);
-    document.body.classList.remove('mobile-input-open');
-    
+    document.body.classList.remove("mobile-input-open");
+
     setIsLoading(true);
     try {
       await sendMessage(prompt);
@@ -36,7 +48,7 @@ const WelcomeScreen: Component = () => {
   return (
     <div class="welcome-screen" classList={{ hidden: !isVisible() }}>
       <h1 class="welcome-heading">Help me to conceptualise...</h1>
-      
+
       <div class="welcome-prompts">
         {examplePrompts.map((prompt) => (
           <button
