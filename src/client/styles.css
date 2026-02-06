@@ -517,7 +517,7 @@ body.resize-in-progress * {
 }
 
 .table-item {
-  padding: 12px var(--sidebar-content-gutter) 11px;
+  padding: 12px var(--sidebar-content-gutter) 11px calc(var(--sidebar-content-gutter) + 2px);
   margin: 0;
   border-radius: 0;
   margin-bottom: 1px;
