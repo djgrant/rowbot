@@ -1,5 +1,6 @@
-import { type Component, For, Show, createSignal } from 'solid-js';
+import { type Component, For, Show, createMemo, createSignal } from 'solid-js';
 import {
+  messages,
   snapshots,
   currentSnapshotId,
   visibleTables,
@@ -11,10 +12,12 @@ import {
   cmdActive,
   hoveredWrapper,
   hoveredActionType,
+  selectedMessageIndex,
+  startNewConversation,
 } from '../stores/appStore';
-import { dropTable, dropTables } from '../utils/api';
+import { dropTable, dropTables, selectSnapshot } from '../utils/api';
 import { SVG_ICONS } from '../utils/icons';
-import { getTableColor } from '../utils/helpers';
+import { escapeHtml, filterDropStatements, getMessageSql, getTableColor, hashTableData } from '../utils/helpers';
 
 const TablePanel: Component = () => {
   const snapshot = () => snapshots[currentSnapshotId()!];
@@ -22,6 +25,21 @@ const TablePanel: Component = () => {
     const snap = snapshot();
     return snap ? Object.entries(snap.tables) : [];
   };
+
+  const activeSnapshotIndex = () => {
+    if (selectedMessageIndex() !== -1) return selectedMessageIndex();
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const msg = messages[i];
+      if (msg && msg.role === 'assistant' && msg.snapshotId) {
+        return i;
+      }
+    }
+    return -1;
+  };
+
+  const hasSnapshotHistory = createMemo(() =>
+    messages.some((msg) => msg.role === 'assistant' && !!msg.snapshotId)
+  );
 
   const handleTableClick = (e: MouseEvent, tableName: string) => {
     if (e.altKey) return;
@@ -81,6 +99,33 @@ const TablePanel: Component = () => {
     return `${base} cmd-highlight`;
   };
 
+  const [expandedSql, setExpandedSql] = createSignal<Set<number>>(new Set());
+  const [expandedUser, setExpandedUser] = createSignal<Set<number>>(new Set());
+
+  const toggleSqlExpand = (idx: number) => {
+    setExpandedSql((prev) => {
+      const next = new Set(prev);
+      if (next.has(idx)) {
+        next.delete(idx);
+      } else {
+        next.add(idx);
+      }
+      return next;
+    });
+  };
+
+  const toggleUserExpand = (idx: number) => {
+    setExpandedUser((prev) => {
+      const next = new Set(prev);
+      if (next.has(idx)) {
+        next.delete(idx);
+      } else {
+        next.add(idx);
+      }
+      return next;
+    });
+  };
+
   return (
     <div
       id="table-panel"
@@ -92,60 +137,272 @@ const TablePanel: Component = () => {
     >
       <div class="mobile-panel-heading">
         <SVG_ICONS.tablesIcon />
-        Tables
+        Workspace
       </div>
-      <div class="panel-content">
-        <div id="table-list" onMouseOver={handleMouseOver} onMouseOut={handleMouseOut}>
-          <Show when={tables().length === 0}>
-            <div class="no-tables-message">No tables loaded</div>
-          </Show>
-          <For each={tables()}>
-            {([name, { rows }], index) => {
-              const isVisible = () => visibleTables().has(name);
-              const tableNames = () => tables().map(([n]) => n);
-              const color = () => getTableColor(tableNames(), name);
-              return (
-                <div
-                  class="table-item"
-                  classList={{ visible: isVisible(), 'hidden-table': !isVisible() }}
-                  data-table={name}
-                  onClick={(e) => handleTableClick(e, name)}
-                >
-                  <span class="table-color-dot" style={{ background: color() }} />
-                  <span class="table-name" title={name}>
-                    {name}
-                  </span>
-                  <span class="row-count">{rows.length}</span>
-                  <button
-                    class={getTrashBtnClass(name)}
-                    data-table={name}
-                    title="Drop table"
-                    onClick={(e) => handleTrashClick(e, name)}
-                  >
-                    <SVG_ICONS.trash />
-                  </button>
-                </div>
-              );
+
+      <div class="panel-content sidebar-dock">
+        <section class="dock-panel snapshots-panel">
+          <div class="dock-panel-heading">
+            <div class="dock-panel-title">Snapshots</div>
+          </div>
+
+          <div class="dock-panel-body">
+            <div id="snapshots-list">
+              <button class="blank-slate-btn history-reset-btn" id="blank-slate-btn" onClick={startNewConversation}>
+                <span>empty database</span>
+              </button>
+
+              <Show when={!hasSnapshotHistory()}>
+                <div class="empty-state">Snapshots will appear after each SQL response.</div>
+              </Show>
+
+              <For each={messages}>
+                {(msg, idx) => {
+                  const message = createMemo(() => messages[idx()] ?? msg);
+                  const isGreyedOut = selectedMessageIndex() !== -1 && idx() > selectedMessageIndex();
+
+                  if (message().role === 'user') {
+                    const lineCount = message().content.split('\n').length;
+                    const charCount = message().content.length;
+                    const needsExpand = lineCount > 5 || charCount > 300;
+                    const isExpanded = () => expandedUser().has(idx());
+
+                    return (
+                      <div class="message user" classList={{ 'greyed-out': isGreyedOut }}>
+                        <div
+                          class="user-text"
+                          classList={{ expanded: isExpanded() }}
+                          data-msg-idx={idx()}
+                          innerHTML={escapeHtml(message().content)}
+                        />
+                        <Show when={needsExpand}>
+                          <button
+                            class="expand-btn expand-user"
+                            data-msg-idx={idx()}
+                            title="Expand"
+                            onClick={() => toggleUserExpand(idx())}
+                          >
+                            {isExpanded() ? <SVG_ICONS.collapse /> : <SVG_ICONS.expand />}
+                          </button>
+                        </Show>
+                      </div>
+                    );
+                  }
+
+                  const snapshot = createMemo(() => {
+                    const snapshotId = message().snapshotId;
+                    return snapshotId ? snapshots[snapshotId] : undefined;
+                  });
+                  const hasSnapshotData = createMemo(() => !!snapshot());
+                  const isPending = createMemo(() => message().pending && !hasSnapshotData());
+                  const previousSnapshot = createMemo(() => {
+                    for (let i = idx() - 1; i >= 0; i--) {
+                      const prevMsg = messages[i];
+                      if (prevMsg && prevMsg.role === 'assistant' && prevMsg.snapshotId) {
+                        return snapshots[prevMsg.snapshotId];
+                      }
+                    }
+                    return null;
+                  });
+
+                  const tableNames = createMemo(() =>
+                    snapshot() ? Object.keys(snapshot()!.tables) : []
+                  );
+
+                  const tableState = createMemo(() => {
+                    const prev = previousSnapshot();
+                    const current = snapshot();
+                    const names = tableNames();
+                    const prevTables = prev ? new Set(Object.keys(prev.tables)) : new Set<string>();
+                    const currentTables = new Set(names);
+
+                    const newTables: string[] = [];
+                    const updatedTables: string[] = [];
+                    const existingTables: string[] = [];
+
+                    for (const tableName of names) {
+                      if (!prevTables.has(tableName)) {
+                        newTables.push(tableName);
+                      } else if (prev && current) {
+                        const prevHash = hashTableData(prev.tables[tableName]?.rows ?? []);
+                        const currentHash = hashTableData(current.tables[tableName]?.rows ?? []);
+                        if (prevHash !== currentHash) {
+                          updatedTables.push(tableName);
+                        } else {
+                          existingTables.push(tableName);
+                        }
+                      }
+                    }
+
+                    const removedTables = [...prevTables].filter(
+                      (t): t is string => !currentTables.has(t)
+                    );
+
+                    return { newTables, updatedTables, existingTables, removedTables };
+                  });
+
+                  const isActive = idx() === activeSnapshotIndex();
+                  const filteredSql = createMemo(() =>
+                    filterDropStatements(getMessageSql(message(), snapshots))
+                  );
+                  const isSqlExpanded = () => expandedSql().has(idx());
+
+                  return (
+                    <Show
+                      when={isPending()}
+                      fallback={
+                        <div
+                          class="message assistant"
+                          classList={{ active: isActive, 'greyed-out': isGreyedOut }}
+                          data-snapshot-id={message().snapshotId}
+                          data-msg-index={idx()}
+                          onClick={() => {
+                            const snapshotId = message().snapshotId;
+                            if (snapshotId) selectSnapshot(snapshotId, idx());
+                          }}
+                        >
+                          <div class="snapshot-card">
+                            <Show when={!snapshot()}>
+                              <div class="error">Snapshot missing for {message().snapshotId}</div>
+                            </Show>
+
+                            <Show
+                              when={
+                                tableState().newTables.length > 0 ||
+                                tableState().updatedTables.length > 0 ||
+                                tableState().existingTables.length > 0 ||
+                                tableState().removedTables.length > 0
+                              }
+                            >
+                              <div class="snapshot-tables">
+                                <For each={tableState().newTables}>
+                                  {(t) => <span class="table-badge new-table">{t}</span>}
+                                </For>
+                                <For each={tableState().updatedTables}>
+                                  {(t) => <span class="table-badge updated-table">{t}</span>}
+                                </For>
+                                <For each={tableState().existingTables}>
+                                  {(t) => <span class="table-badge existing-table">{t}</span>}
+                                </For>
+                                <For each={tableState().removedTables}>
+                                  {(t) => <span class="table-badge removed-table">{t}</span>}
+                                </For>
+                              </div>
+                            </Show>
+
+                            <Show when={filteredSql()}>
+                              <div
+                                class="snapshot-sql"
+                                classList={{ expanded: isSqlExpanded() }}
+                                data-msg-idx={idx()}
+                                innerHTML={escapeHtml(filteredSql())}
+                              />
+                              <button
+                                class="expand-btn expand-sql"
+                                data-msg-idx={idx()}
+                                title={isSqlExpanded() ? 'Hide SQL' : 'Show SQL'}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  toggleSqlExpand(idx());
+                                }}
+                              >
+                                {isSqlExpanded() ? <SVG_ICONS.collapse /> : <SVG_ICONS.expand />}
+                              </button>
+                            </Show>
+
+                            <Show when={message().error || snapshot()?.execution?.error}>
+                              <div class="error">{message().error || snapshot()?.execution?.error}</div>
+                            </Show>
+                          </div>
+                        </div>
+                      }
+                    >
+                      <Show
+                        when={message().retry}
+                        fallback={
+                          <div class="generating-indicator">
+                            <span class="generating-spinner" />
+                            <span>Generating...</span>
+                          </div>
+                        }
+                      >
+                        <div class="retry-indicator">
+                          <span class="retry-spinner" />
+                          <span>
+                            Retrying (attempt {message().retry!.attempt}/{message().retry!.maxRetries})
+                          </span>
+                        </div>
+                      </Show>
+                    </Show>
+                  );
+                }}
+              </For>
+            </div>
+          </div>
+        </section>
+
+        <section class="dock-panel tables-panel">
+          <div class="dock-panel-heading">
+            <div class="dock-panel-title">Tables</div>
+            <div class="dock-panel-meta">{tables().length}</div>
+          </div>
+
+          <div class="dock-panel-body" onMouseOver={handleMouseOver} onMouseOut={handleMouseOut}>
+            <div id="table-list">
+              <Show when={tables().length === 0}>
+                <div class="no-tables-message">No tables loaded</div>
+              </Show>
+
+              <For each={tables()}>
+                {([name, { rows }]) => {
+                  const isVisible = () => visibleTables().has(name);
+                  const tableNames = () => tables().map(([n]) => n);
+                  const color = () => getTableColor(tableNames(), name);
+                  return (
+                    <div
+                      class="table-item"
+                      classList={{ visible: isVisible(), 'hidden-table': !isVisible() }}
+                      data-table={name}
+                      onClick={(e) => handleTableClick(e, name)}
+                    >
+                      <span class="table-color-dot" style={{ background: color() }} />
+                      <span class="table-name" title={name}>
+                        {name}
+                      </span>
+                      <span class="row-count">{rows.length}</span>
+                      <button
+                        class={getTrashBtnClass(name)}
+                        data-table={name}
+                        title="Drop table"
+                        onClick={(e) => handleTrashClick(e, name)}
+                      >
+                        <SVG_ICONS.trash />
+                      </button>
+                    </div>
+                  );
+                }}
+              </For>
+            </div>
+          </div>
+
+          <div
+            class="table-hint"
+            classList={{
+              visible: hintState.hover,
+              'show-click': hintState.hover && !hintState.cmd,
+              'show-cmd': hintState.hover && hintState.cmd,
             }}
-          </For>
-        </div>
-        <div
-          class="table-hint"
-          classList={{
-            visible: hintState.hover,
-            'show-click': hintState.hover && !hintState.cmd,
-            'show-cmd': hintState.hover && hintState.cmd,
-          }}
-        >
-          <span class="hint-group" data-hint="click">
-            <kbd>click</kbd>
-            <span class="hint-action">toggle</span>
-          </span>
-          <span class="hint-group" data-hint="cmd">
-            <kbd>⌘ click</kbd>
-            <span class="hint-action">spotlight</span>
-          </span>
-        </div>
+          >
+            <span class="hint-group" data-hint="click">
+              <kbd>click</kbd>
+              <span class="hint-action">toggle</span>
+            </span>
+            <span class="hint-group" data-hint="cmd">
+              <kbd>⌘ click</kbd>
+              <span class="hint-action">spotlight</span>
+            </span>
+          </div>
+        </section>
       </div>
     </div>
   );

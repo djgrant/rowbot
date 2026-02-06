@@ -1,14 +1,13 @@
-import { type Component, createEffect, onMount, onCleanup } from 'solid-js';
-import { hasShownPanels, setMobileTablePanelOpen, setMobileChatPanelOpen, mobileTablePanelOpen, mobileChatPanelOpen, setCmdActive, setMobileInputOpen, setHintState, adjustTableViewerPadding, rememberedInputState, setRememberedInputState, inputAreaClass, setInputAreaClass } from './stores/appStore';
-import Logo from './components/Logo';
+import { type Component, onMount, onCleanup } from 'solid-js';
+import { hasShownPanels, setHasShownPanels, setMobileTablePanelOpen, mobileTablePanelOpen, setCmdActive, setMobileInputOpen, setHintState, adjustTableViewerPadding, rememberedInputState, setRememberedInputState, inputAreaClass, setInputAreaClass, currentSnapshotId, SIDEBAR_AUTO_OPEN_BREAKPOINT } from './stores/appStore';
 import MobileNav from './components/MobileNav';
 import TablePanel from './components/TablePanel';
 import ViewerPanel from './components/ViewerPanel';
-import ChatPanel from './components/ChatPanel';
 import './styles.css';
 
 const App: Component = () => {
   let ws: WebSocket | null = null;
+  let previousWidth = typeof window !== 'undefined' ? window.innerWidth : 0;
 
   const handleKeyDown = (e: KeyboardEvent) => {
     if (e.metaKey || e.ctrlKey) {
@@ -38,10 +37,22 @@ const App: Component = () => {
         setInputAreaClass(hasShownPanels() ? 'bottom' : 'centered');
       }
     }
+
+    const crossedIntoDesktop =
+      previousWidth < SIDEBAR_AUTO_OPEN_BREAKPOINT &&
+      window.innerWidth >= SIDEBAR_AUTO_OPEN_BREAKPOINT;
+
+    if (crossedIntoDesktop && currentSnapshotId()) {
+      setHasShownPanels(true);
+      setMobileTablePanelOpen(false);
+    }
+
+    previousWidth = window.innerWidth;
     adjustTableViewerPadding();
   };
 
   onMount(() => {
+    previousWidth = window.innerWidth;
     // Live reload in development
     if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
       ws = new WebSocket(`ws://${location.host}`);
@@ -68,24 +79,21 @@ const App: Component = () => {
 
   const handleOverlayClick = () => {
     setMobileTablePanelOpen(false);
-    setMobileChatPanelOpen(false);
   };
 
   return (
     <>
       <div class="mobile-header-bg" />
-      <Logo />
       <MobileNav />
 
       <div
         class="mobile-overlay"
-        classList={{ active: mobileTablePanelOpen() || mobileChatPanelOpen() }}
+        classList={{ active: mobileTablePanelOpen() }}
         onClick={handleOverlayClick}
       />
 
-      <TablePanel />
       <ViewerPanel />
-      <ChatPanel />
+      <TablePanel />
     </>
   );
 };

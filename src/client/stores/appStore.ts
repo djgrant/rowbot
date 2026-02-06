@@ -70,6 +70,7 @@ export const [mobileInputOpen, setMobileInputOpen] = createSignal(false);
 
 // View mode for table/graph toggle
 export const [viewMode, setViewMode] = createSignal<'table' | 'graph'>('table');
+export const SIDEBAR_AUTO_OPEN_BREAKPOINT = 1200;
 
 // Hovered ref chip - for highlighting target row
 export const [hoveredRef, setHoveredRef] = createSignal<{ table: string; column: string; value: string } | null>(null);
@@ -117,6 +118,9 @@ export function startNewConversation() {
 }
 
 export function showSidePanels() {
+  if (typeof window !== 'undefined' && window.innerWidth < SIDEBAR_AUTO_OPEN_BREAKPOINT) {
+    return;
+  }
   if (!hasShownPanels()) {
     setHasShownPanels(true);
   }

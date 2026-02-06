@@ -1,6 +1,6 @@
 import { type Component, Show, createMemo } from 'solid-js';
 import { viewMode, snapshots, currentSnapshotId } from '../stores/appStore';
-import { buildGraphData } from '../utils/helpers';
+import Logo from './Logo';
 import InputArea from './InputArea';
 import TableViewer from './TableViewer';
 import GraphView from './GraphView';
@@ -23,6 +23,12 @@ const ViewerPanel: Component = () => {
       class="panel"
       classList={{ 'viewer-empty': !hasTables() }}
     >
+      <div class="viewer-header">
+        <Logo />
+        <Show when={hasTables()}>
+          <ViewModeTabs show={true} variant="desktop" />
+        </Show>
+      </div>
       <Show
         when={hasTables()}
         fallback={
@@ -36,7 +42,6 @@ const ViewerPanel: Component = () => {
           </CenteredContainer>
         }
       >
-        <ViewModeTabs show={true} variant="desktop" />
         <Show when={viewMode() === 'table'} fallback={<GraphView showTabs={true} />}>
           <TableViewer showTabs={true} />
         </Show>
