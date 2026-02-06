@@ -1,4 +1,5 @@
 import { type Component, createSignal, Show } from 'solid-js';
+import { Portal } from 'solid-js/web';
 import { snapshots, currentSnapshotId, setHoveredRef } from '../stores/appStore';
 import { findRowByValue } from '../utils/helpers';
 import { SVG_ICONS } from '../utils/icons';
@@ -13,6 +14,10 @@ interface RefChipProps {
 const RefChip: Component<RefChipProps> = (props) => {
   const [showPopover, setShowPopover] = createSignal(false);
   const [popoverPos, setPopoverPos] = createSignal({ x: 0, y: 0 });
+  const [anchorRect, setAnchorRect] = createSignal<DOMRect | null>(null);
+  const VIEWPORT_GAP = 12;
+  const CHIP_GAP = 8;
+  let popoverRef: HTMLDivElement | undefined;
   
   const snapshot = () => snapshots[currentSnapshotId()!];
   
@@ -22,11 +27,37 @@ const RefChip: Component<RefChipProps> = (props) => {
     return findRowByValue(snap.tables, props.targetTable, props.targetColumn, props.value);
   };
   
+  const updatePopoverPosition = () => {
+    const rect = anchorRect();
+    if (!rect || !popoverRef) return;
+
+    const popoverWidth = popoverRef.offsetWidth || 320;
+    const popoverHeight = popoverRef.offsetHeight || 220;
+    const maxX = window.innerWidth - popoverWidth - VIEWPORT_GAP;
+    const left = Math.max(VIEWPORT_GAP, Math.min(rect.left, maxX));
+
+    const belowTop = rect.bottom + CHIP_GAP;
+    const aboveTop = rect.top - popoverHeight - CHIP_GAP;
+    const fitsBelow = belowTop + popoverHeight <= window.innerHeight - VIEWPORT_GAP;
+    const top = fitsBelow
+      ? belowTop
+      : Math.max(VIEWPORT_GAP, Math.min(aboveTop, window.innerHeight - popoverHeight - VIEWPORT_GAP));
+
+    setPopoverPos({ x: left, y: top });
+  };
+
   const handleClick = (e: MouseEvent) => {
     e.stopPropagation();
-    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    setPopoverPos({ x: rect.left, y: rect.bottom + 4 });
-    setShowPopover(!showPopover());
+
+    if (showPopover()) {
+      setShowPopover(false);
+      return;
+    }
+
+    setAnchorRect((e.currentTarget as HTMLElement).getBoundingClientRect());
+    setShowPopover(true);
+    queueMicrotask(() => updatePopoverPosition());
+    requestAnimationFrame(() => updatePopoverPosition());
   };
   
   const handleClickOutside = () => {
@@ -48,25 +79,32 @@ const RefChip: Component<RefChipProps> = (props) => {
       </button>
       
       <Show when={showPopover()}>
-        <div class="ref-popover-backdrop" onClick={handleClickOutside} />
-        <div 
-          class="ref-popover" 
-          style={{ left: `${popoverPos().x}px`, top: `${popoverPos().y}px` }}
-        >
-          <div class="ref-popover-header">
-            <span class="ref-popover-table">{props.targetTable}</span>
-          </div>
-          <Show when={referencedRow()} fallback={<div class="ref-popover-empty">Row not found</div>}>
-            <div class="ref-popover-content">
-              {Object.entries(referencedRow()!).map(([key, value]) => (
-                <div class="ref-popover-row">
-                  <span class="ref-popover-key">{key}</span>
-                  <span class="ref-popover-value">{String(value ?? '')}</span>
-                </div>
-              ))}
+        <Portal>
+          <div class="ref-popover-backdrop" onClick={handleClickOutside} />
+          <div
+            ref={popoverRef}
+            class="ref-popover"
+            style={{
+              left: `${popoverPos().x}px`,
+              top: `${popoverPos().y}px`,
+              '--chip-color': props.color || '#4ade80',
+            }}
+          >
+            <div class="ref-popover-header">
+              <span class="ref-popover-table">{props.targetTable}</span>
             </div>
-          </Show>
-        </div>
+            <Show when={referencedRow()} fallback={<div class="ref-popover-empty">Row not found</div>}>
+              <div class="ref-popover-content">
+                {Object.entries(referencedRow()!).map(([key, value]) => (
+                  <div class="ref-popover-row">
+                    <span class="ref-popover-key">{key}</span>
+                    <span class="ref-popover-value">{String(value ?? '')}</span>
+                  </div>
+                ))}
+              </div>
+            </Show>
+          </div>
+        </Portal>
       </Show>
     </>
   );
