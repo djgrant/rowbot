@@ -1,16 +1,18 @@
 import { type Component, Show } from 'solid-js';
 import { sendMessage } from '../utils/api';
 import { setInputAreaClass, setRememberedInputState, setMobileInputOpen, setIsLoading, inputValue, welcomeHidden, setWelcomeHidden } from '../stores/appStore';
+import { lakeTahoeFactsPromptTemplate } from '../prompts/lakeTahoeFactsPrompt';
 
 interface ExamplePrompt {
   emoji: string;
   text: string;
+  prompt?: string;
 }
 
 const examplePrompts: ExamplePrompt[] = [
   { emoji: '🦸', text: 'the mcu' },
   { emoji: '🔐', text: 'access control' },
-  { emoji: '🧬', text: 'the tree of life' },
+  { emoji: '🏔️', text: 'lake tahoe facts', prompt: lakeTahoeFactsPromptTemplate || 'lake tahoe facts' },
 ];
 
 const WelcomeScreen: Component = () => {
@@ -39,7 +41,7 @@ const WelcomeScreen: Component = () => {
         {examplePrompts.map((prompt) => (
           <button
             class="welcome-prompt-card"
-            onClick={() => handlePromptClick(prompt.text)}
+            onClick={() => handlePromptClick(prompt.prompt ?? prompt.text)}
           >
             <span class="welcome-prompt-emoji">{prompt.emoji}</span>
             <span class="welcome-prompt-text">{prompt.text}</span>
