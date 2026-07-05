@@ -22,9 +22,9 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20260131.0",
-    "@pokit/core": "^0.0.31",
-    "@pokit/prompter-clack": "^0.0.31",
-    "@pokit/reporter-clack": "^0.0.31",
+    "@pokit/core": "^0.1.0",
+    "@pokit/prompter-clack": "^0.1.0",
+    "@pokit/reporter-clack": "^0.1.0",
     "@types/bun": "latest",
     "concurrently": "^9.2.1",
     "solid-js": "^1.9.11",
