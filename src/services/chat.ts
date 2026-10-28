@@ -13,6 +13,7 @@ import type {
   ProgressEvent,
   ResultEvent,
   ErrorEvent,
+  Source,
 } from "../types/index.ts";
 
 const MAX_RETRIES = 3;
@@ -84,29 +85,30 @@ async function* meteredStream(access: ModelAccess, input: CompletionInput): Asyn
 
 /**
  * Asks the model which Wikipedia articles would help, then fetches them.
- * Returns "" when none are relevant or the lookup fails, so the turn goes ahead without them.
+ * Returns no articles when none are relevant or the lookup fails, so the turn goes ahead without them.
  */
 async function lookUpReference(
   access: ModelAccess,
   tableInfo: string,
   messages: ModelMessage[],
   onFetching: (terms: string[]) => void,
-): Promise<string> {
+): Promise<{ text: string; sources: Source[] }> {
+  const none = { text: "", sources: [] };
   try {
     let output = "";
     for await (const delta of meteredStream(access, { system: buildWikipediaTermsPrompt(tableInfo), messages })) {
       output += delta;
     }
     const terms = parseSearchTerms(output);
-    if (terms.length === 0) return "";
+    if (terms.length === 0) return none;
     onFetching(terms);
     const articles = await fetchArticles(terms);
     console.info("Wikipedia reference", { terms, articles: articles.map((a) => a.title) });
-    return formatArticles(articles);
+    return { text: formatArticles(articles), sources: articles.map(({ title, url }) => ({ title, url })) };
   } catch (err) {
     if (err instanceof SpendCapError) throw err;
     console.warn("Wikipedia reference lookup failed", err);
-    return "";
+    return none;
   }
 }
 
@@ -263,7 +265,7 @@ export async function handleChatStream(
           send("status", { status: "researching", terms } as StatusEvent);
         });
         if (researched) send("status", { status: "generating" } as StatusEvent);
-        const systemPrompt = buildSystemPrompt(tableInfo, formatPinnedInfo(pinnedTables), reference);
+        const systemPrompt = buildSystemPrompt(tableInfo, formatPinnedInfo(pinnedTables), reference.text);
         const conversation: ModelMessage[] = [...userMessages];
         let pass = await runPass(access, { system: systemPrompt, messages: conversation }, runner, onProgress);
         let debugInfo: RetryDebugInfo | undefined;
@@ -300,6 +302,7 @@ export async function handleChatStream(
           sql: joinStatements(runner.executed),
           execution: debugInfo ? { ...execution, debug: debugInfo } : execution,
           tables: newSnapshot,
+          sources: reference.sources,
         } as ResultEvent);
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : "Workers AI request failed";

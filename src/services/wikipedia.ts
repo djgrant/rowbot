@@ -11,6 +11,7 @@ const TIMEOUT_MS = 2000;
 
 export interface WikipediaArticle {
   title: string;
+  url: string;
   text: string;
 }
 
@@ -55,16 +56,19 @@ async function fetchTopArticle(
     generator: "search",
     gsrsearch: term,
     gsrlimit: "1",
-    prop: "extracts",
+    prop: "extracts|info",
     explaintext: "1",
+    inprop: "url",
     redirects: "1",
   });
   const response = await fetchImpl(`${API_URL}?${params}`, { headers: { "User-Agent": USER_AGENT }, signal });
   if (!response.ok) throw new Error(`Wikipedia request failed (${response.status})`);
-  const data = (await response.json()) as { query?: { pages?: Array<{ title?: string; extract?: string }> } };
+  const data = (await response.json()) as {
+    query?: { pages?: Array<{ title?: string; fullurl?: string; extract?: string }> };
+  };
   const page = data.query?.pages?.[0];
-  if (!page?.title || !page.extract?.trim()) return null;
-  return { title: page.title, text: trimExtract(page.extract) };
+  if (!page?.title || !page.fullurl || !page.extract?.trim()) return null;
+  return { title: page.title, url: page.fullurl, text: trimExtract(page.extract) };
 }
 
 /** Collapses blank lines and cuts at a paragraph boundary near the length cap. */

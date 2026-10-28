@@ -9,6 +9,8 @@ export interface Message {
   pending?: boolean;
   /** Wikipedia search terms being fetched before the SQL is written. */
   researching?: string[];
+  /** Wikipedia articles the model was given for this turn. */
+  sources?: Array<{ title: string; url: string }>;
   retry?: {
     attempt: number;
     maxRetries: number;

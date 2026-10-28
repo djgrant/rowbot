@@ -1438,6 +1438,31 @@ body.resize-in-progress * {
   margin-bottom: 6px;
 }
 
+.snapshot-sources {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin-top: 6px;
+  font-size: 11px;
+}
+
+.snapshot-sources-label {
+  color: var(--text-dim);
+}
+
+.source-link {
+  color: var(--text-dim);
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  transition: color 0.15s, text-decoration-color 0.15s;
+}
+
+.source-link:hover {
+  color: var(--text);
+  text-decoration-color: currentColor;
+}
+
 .table-badge {
   background: var(--accent-highlight);
   color: var(--text);

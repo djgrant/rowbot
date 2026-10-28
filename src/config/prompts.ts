@@ -94,7 +94,7 @@ export function buildSystemPrompt(
   reference = "",
 ): string {
   const referenceSection = reference
-    ? `\nReference material from Wikipedia. Prefer these facts over your own memory:\n${reference}\n`
+    ? `\nReference material from Wikipedia. Prefer these facts over your own memory. For real-world topics, only insert facts the reference states or you are certain of - leave out rows you would have to guess rather than inventing them:\n${reference}\n`
     : "";
   return SYSTEM_PROMPT.replace("{{TABLES}}", tableInfo || "(none)")
     .replace("{{PINNED}}", pinnedInfo || "(none)")

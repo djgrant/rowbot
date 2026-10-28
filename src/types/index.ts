@@ -74,6 +74,13 @@ export interface ResultEvent {
   sql: string;
   execution: SqlExecutionResult & { debug?: RetryDebugInfo };
   tables: DbSnapshot;
+  /** Wikipedia articles given to the model as reference material. */
+  sources: Source[];
+}
+
+export interface Source {
+  title: string;
+  url: string;
 }
 
 export interface ErrorEvent {

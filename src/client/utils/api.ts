@@ -294,6 +294,7 @@ export async function sendMessage(
       retry: undefined,
       snapshotId: data.snapshotId,
       error: data.execution?.error,
+      sources: data.sources?.length ? data.sources : undefined,
     });
     showSidePanels();
     setPreviousSnapshotId(startSnapshotId);

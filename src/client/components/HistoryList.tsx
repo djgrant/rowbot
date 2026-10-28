@@ -283,6 +283,27 @@ const HistoryList: Component<HistoryListProps> = (props) => {
                         {message().error || snapshot()?.execution?.error}
                       </div>
                     </Show>
+
+                    <Show when={message().sources}>
+                      {(sources) => (
+                        <div class="snapshot-sources">
+                          <span class="snapshot-sources-label">Sources</span>
+                          <For each={sources()}>
+                            {(source) => (
+                              <a
+                                class="source-link"
+                                href={source.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                {source.title}
+                              </a>
+                            )}
+                          </For>
+                        </div>
+                      )}
+                    </Show>
                   </div>
                 </div>
               }
