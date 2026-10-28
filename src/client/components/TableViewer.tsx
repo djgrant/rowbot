@@ -437,7 +437,8 @@ const TableViewer: Component<{ showTabs: boolean }> = (props) => {
     const isPinned = () => pinnedTables().has(tableName);
     const isHovered = () => localHoveredWrapper() === tableName;
     const sort = () => sortState[tableName] || { column: null, direction: 'asc' as const };
-    const columns = schema.map((c: any) => c.name);
+    // _visual only tells the infographic how to draw the table.
+    const columns = schema.map((c: any) => c.name).filter((c: string) => c !== '_visual');
 
     const sortedRows = () => {
       const s = sort();

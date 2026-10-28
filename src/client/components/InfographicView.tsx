@@ -1,19 +1,28 @@
-import { type Component, type JSX, For, Show, Switch, Match, createMemo, createSignal, onCleanup, onMount } from 'solid-js';
-import { snapshots, currentSnapshotId, visibleTables } from '../stores/appStore';
-import { getTableColor } from '../utils/helpers';
+import { type Component, type JSX, For, Show, createMemo, createSignal, onCleanup, onMount } from 'solid-js';
+import { Dynamic } from 'solid-js/web';
+import { snapshots, currentSnapshotId, visibleTables, messages } from '../stores/appStore';
 import { designInfographic, type InfographicDesign, type InfographicItem } from '../utils/infographic';
 
-const DONUT_RADIUS = 70;
-const DONUT_STROKE = 28;
-const DONUT_CIRCUMFERENCE = 2 * Math.PI * DONUT_RADIUS;
-const WAFFLE_MAX_DOTS = 40;
-const MIN_POSTER_WIDTH = 440;
-const POSTER_GAP = 24;
+/** Spot inks, one per poster, as on a risograph. */
+const INKS = ['#e4441f', '#1f4ebf', '#0e8a6d', '#e0457b', '#e09a00', '#6b3fb6'];
+const WAFFLE_CELLS = 100;
+const MIN_POSTER_WIDTH = 400;
+const POSTER_GAP = 40;
+const MATRIX_SIZE = 340;
+const MATRIX_INSET = { left: 30, right: 10, top: 10, bottom: 30 };
+const MATRIX_LABEL_WIDTH = 60;
+const MATRIX_LABEL_HEIGHT = 13;
+const TREND_LABELS = 12;
+const TREND_ALL_VALUES = 8;
 
 const percent = (ratio: number) => {
   const pct = ratio * 100;
   return `${pct > 0 && pct < 1 ? pct.toFixed(1) : Math.round(pct)}%`;
 };
+
+const delay = (i: number, step = 60) => ({ '--delay': `${i * step}ms` });
+
+type VisualProps = { design: InfographicDesign; links: Record<string, string> };
 
 const Label: Component<{ text: string; links: Record<string, string> }> = (props) => (
   <Show when={props.links[props.text]} fallback={<span>{props.text}</span>}>
@@ -42,15 +51,37 @@ const Details: Component<{ item: InfographicItem; links: Record<string, string> 
   </Show>
 );
 
-const Ranking: Component<{ design: InfographicDesign; links: Record<string, string> }> = (props) => (
+const Figures: Component<VisualProps> = (props) => (
+  <div class="ig-figures">
+    <For each={props.design.items}>
+      {(item, i) => (
+        <div class="ig-figure" style={delay(i(), 80)}>
+          <Show when={item.icon}>
+            <span class="ig-figure-icon">{item.icon}</span>
+          </Show>
+          <span class="ig-figure-value" classList={{ long: item.display.length > 7 }}>{item.display}</span>
+          <span class="ig-figure-label"><Label text={item.label} links={props.links} /></span>
+          <Show when={item.note}>
+            <p class="ig-figure-note">{item.note}</p>
+          </Show>
+        </div>
+      )}
+    </For>
+  </div>
+);
+
+const Ranking: Component<VisualProps> = (props) => (
   <ol class="ig-ranking">
     <For each={props.design.items}>
       {(item, i) => (
-        <li class="ig-rank-row" style={{ '--ratio': item.ratio, '--delay': `${i() * 60}ms` }}>
-          <span class="ig-rank-num">{String(i() + 1).padStart(2, '0')}</span>
+        <li class="ig-rank-row" style={{ '--ratio': item.ratio, ...delay(i()) }}>
+          <span class="ig-rank-num">{i() + 1}</span>
           <div class="ig-rank-body">
             <div class="ig-rank-head">
-              <span class="ig-rank-label"><Label text={item.label} links={props.links} /></span>
+              <span class="ig-rank-label">
+                <Show when={item.icon}>{item.icon} </Show>
+                <Label text={item.label} links={props.links} />
+              </span>
               <span class="ig-rank-value">{item.display}</span>
             </div>
             <div class="ig-bar"><div class="ig-bar-fill" /></div>
@@ -62,49 +93,35 @@ const Ranking: Component<{ design: InfographicDesign; links: Record<string, stri
   </ol>
 );
 
-const Share: Component<{ design: InfographicDesign; links: Record<string, string> }> = (props) => {
-  // Each segment starts where the previous ended.
-  const segments = createMemo(() => {
-    let offset = 0;
-    return props.design.items.map((item, i) => {
-      const length = item.ratio * DONUT_CIRCUMFERENCE;
-      const segment = { item, length, offset, opacity: 1 - (i / props.design.items.length) * 0.75 };
-      offset += length;
-      return segment;
-    });
+/** A 10×10 grid where each square is one percent. */
+const Share: Component<VisualProps> = (props) => {
+  // Largest remainders round the slices to whole squares that still add up to 100.
+  const cells = createMemo(() => {
+    const exact = props.design.items.map((item) => item.ratio * WAFFLE_CELLS);
+    const counts = exact.map(Math.floor);
+    const remaining = WAFFLE_CELLS - counts.reduce((a, b) => a + b, 0);
+    const byRemainder = exact.map((e, i) => ({ i, r: e - Math.floor(e) })).sort((a, b) => b.r - a.r);
+    for (let k = 0; k < remaining && k < byRemainder.length; k++) counts[byRemainder[k]!.i]!++;
+    return counts.flatMap((count, slice) => Array.from({ length: count }, () => slice));
   });
-  const lead = () => props.design.items[0];
 
   return (
     <div class="ig-share">
-      <svg class="ig-donut" viewBox="0 0 200 200">
-        <circle cx="100" cy="100" r={DONUT_RADIUS} class="ig-donut-track" stroke-width={DONUT_STROKE} />
-        <For each={segments()}>
-          {(s) => (
-            <circle
-              cx="100"
-              cy="100"
-              r={DONUT_RADIUS}
-              class="ig-donut-segment"
-              stroke-width={DONUT_STROKE}
-              stroke-opacity={s.opacity}
-              stroke-dasharray={`${Math.max(s.length - 2, 0)} ${DONUT_CIRCUMFERENCE}`}
-              stroke-dashoffset={-s.offset}
-              transform="rotate(-90 100 100)"
-            />
-          )}
+      <div class="ig-waffle">
+        <For each={cells()}>
+          {(slice, i) => <span class={`ig-cell ig-fill-${slice}`} style={delay(i(), 6)} />}
         </For>
-        <text x="100" y="98" class="ig-donut-value">{percent(lead()?.ratio ?? 0)}</text>
-        <text x="100" y="120" class="ig-donut-caption">{lead()?.label}</text>
-      </svg>
+      </div>
       <ul class="ig-legend">
-        <For each={segments()}>
-          {(s) => (
+        <For each={props.design.items}>
+          {(item, i) => (
             <li class="ig-legend-row">
-              <span class="ig-swatch" style={{ opacity: s.opacity }} />
-              <span class="ig-legend-pct">{percent(s.item.ratio)}</span>
-              <span class="ig-legend-label"><Label text={s.item.label} links={props.links} /></span>
-              <span class="ig-legend-value">{s.item.display}</span>
+              <span class={`ig-swatch ig-fill-${i()}`} />
+              <span class="ig-legend-pct">{percent(item.ratio)}</span>
+              <span class="ig-legend-label"><Label text={item.label} links={props.links} /></span>
+              <Show when={props.design.measure}>
+                <span class="ig-legend-value">{item.display}</span>
+              </Show>
             </li>
           )}
         </For>
@@ -113,76 +130,377 @@ const Share: Component<{ design: InfographicDesign; links: Record<string, string
   );
 };
 
-const Timeline: Component<{ design: InfographicDesign; links: Record<string, string> }> = (props) => {
-  const hasMeasure = () => props.design.items.some((i) => i.ratio !== 1);
+/** Columns in order, with the peak picked out in spot ink. */
+const Trend: Component<VisualProps> = (props) => {
+  const items = () => props.design.items;
+  const peak = createMemo(() => Math.max(...items().map((i) => i.ratio)));
+  const every = () => Math.ceil(items().length / TREND_LABELS);
+  const last = () => items().length - 1;
+  const showValue = (i: number, item: InfographicItem) =>
+    items().length <= TREND_ALL_VALUES || i === 0 || i === last() || item.ratio === peak();
+
   return (
-    <ol class="ig-timeline">
-      <For each={props.design.items}>
+    <div class="ig-trend">
+      <For each={items()}>
         {(item, i) => (
-          <li class="ig-tl-row" style={{ '--ratio': item.ratio, '--delay': `${i() * 60}ms` }}>
-            <span class="ig-tl-marker" />
-            <div class="ig-tl-body">
-              <span class="ig-tl-label"><Label text={item.label} links={props.links} /></span>
-              <Show when={hasMeasure()}>
-                <div class="ig-tl-measure">
-                  <div class="ig-bar"><div class="ig-bar-fill" /></div>
-                  <span class="ig-tl-value">{item.display}</span>
-                </div>
-              </Show>
-              <Details item={item} links={props.links} />
+          <div class="ig-col" classList={{ peak: item.ratio === peak() }} style={{ '--ratio': item.ratio, ...delay(i(), 40) }}>
+            <div class="ig-col-plot">
+              <span class="ig-col-value" classList={{ hidden: !showValue(i(), item) }}>{item.display}</span>
+              <span class="ig-col-bar" />
             </div>
-          </li>
+            <span class="ig-col-label" classList={{ hidden: i() % every() !== 0 && i() !== last() }}>
+              {item.label}
+            </span>
+          </div>
         )}
       </For>
-    </ol>
+    </div>
   );
 };
 
-const Breakdown: Component<{ design: InfographicDesign; links: Record<string, string> }> = (props) => {
-  const total = () => props.design.items.reduce((sum, i) => sum + (i.value ?? 0), 0);
-  // Scale down when there are too many rows to draw one dot each.
-  const perDot = () => Math.max(1, Math.ceil(total() / WAFFLE_MAX_DOTS));
+const Timeline: Component<VisualProps> = (props) => (
+  <ol class="ig-timeline">
+    <For each={props.design.items}>
+      {(item, i) => (
+        <li class="ig-tl-row" style={{ '--ratio': item.ratio, ...delay(i()) }}>
+          <span class="ig-tl-date">{item.display}</span>
+          <span class="ig-tl-marker" />
+          <div class="ig-tl-body">
+            <span class="ig-tl-label"><Label text={item.label} links={props.links} /></span>
+            <Show when={props.design.measure}>
+              <div class="ig-bar"><div class="ig-bar-fill" /></div>
+            </Show>
+            <Details item={item} links={props.links} />
+          </div>
+        </li>
+      )}
+    </For>
+  </ol>
+);
+
+const Steps: Component<VisualProps> = (props) => (
+  <ol class="ig-steps">
+    <For each={props.design.items}>
+      {(item, i) => (
+        <li class="ig-step" style={delay(i(), 80)}>
+          <span class="ig-step-num" classList={{ emoji: !!item.icon }}>{item.icon ?? i() + 1}</span>
+          <div class="ig-step-body">
+            <h3 class="ig-step-title"><Label text={item.label} links={props.links} /></h3>
+            <Show when={item.note}>
+              <p class="ig-step-note">{item.note}</p>
+            </Show>
+            <Details item={item} links={props.links} />
+          </div>
+        </li>
+      )}
+    </For>
+  </ol>
+);
+
+const Versus: Component<VisualProps> = (props) => {
+  const subjects = () => props.design.subjects ?? [];
+  const VsCell: Component<{ item: InfographicItem; index: number }> = (p) => {
+    const c = () => p.item.cells![p.index]!;
+    return (
+      <div class={`ig-vs-cell ig-vs-${p.index}`} classList={{ lead: c().ratio === 1 }} style={{ '--ratio': c().ratio ?? 0 }}>
+        <span class="ig-vs-value"><Label text={c().display} links={props.links} /></span>
+        <Show when={c().ratio !== null}>
+          <span class="ig-vs-bar" />
+        </Show>
+      </div>
+    );
+  };
+
   return (
-    <div class="ig-breakdown">
+    <Show
+      when={subjects().length === 2}
+      fallback={
+        <div class="ig-versus ig-versus-grid" style={{ '--subjects': subjects().length }}>
+          <span />
+          <For each={subjects()}>{(s, i) => <span class={`ig-vs-subject ig-vs-${i()}`}>{s}</span>}</For>
+          <For each={props.design.items}>
+            {(item) => (
+              <>
+                <span class="ig-vs-attr">{item.label}</span>
+                <For each={subjects()}>{(_, i) => <VsCell item={item} index={i()} />}</For>
+              </>
+            )}
+          </For>
+        </div>
+      }
+    >
+      <div class="ig-versus ig-versus-duel">
+        <span class="ig-vs-subject ig-vs-0">{subjects()[0]}</span>
+        <span class="ig-vs-mark">vs</span>
+        <span class="ig-vs-subject ig-vs-1">{subjects()[1]}</span>
+        <For each={props.design.items}>
+          {(item) => (
+            <>
+              <VsCell item={item} index={0} />
+              <span class="ig-vs-attr">{item.label}</span>
+              <VsCell item={item} index={1} />
+            </>
+          )}
+        </For>
+      </div>
+    </Show>
+  );
+};
+
+/** Circles sized by area, side by side on one baseline. */
+const Scale: Component<VisualProps> = (props) => (
+  <div class="ig-scale">
+    <For each={props.design.items}>
+      {(item, i) => (
+        <figure class="ig-orb-wrap" style={{ '--ratio': item.ratio, ...delay(i(), 90) }}>
+          <span class={`ig-orb ig-fill-${i() % 4}`} />
+          <figcaption>
+            <span class="ig-orb-label"><Label text={item.label} links={props.links} /></span>
+            <span class="ig-orb-value">{item.display}</span>
+            <Show when={item.note}>
+              <span class="ig-orb-note">{item.note}</span>
+            </Show>
+          </figcaption>
+        </figure>
+      )}
+    </For>
+  </div>
+);
+
+/** Rows of repeated icons, each standing for a round number of things. */
+const Isotype: Component<VisualProps> = (props) => {
+  const perIcon = () => props.design.perIcon ?? 1;
+  // Whole icons, then a clipped one for the remainder.
+  const icons = (item: InfographicItem) => {
+    const count = (item.value ?? 0) / perIcon();
+    const whole = Math.floor(count);
+    const part = count - whole;
+    return [...Array.from({ length: whole }, () => 1), ...(part > 0.05 ? [part] : [])];
+  };
+  const keyIcon = () => props.design.items.find((i) => i.icon)?.icon;
+
+  return (
+    <div class="ig-isotype">
       <For each={props.design.items}>
         {(item, i) => (
-          <div class="ig-bd-row">
-            <div class="ig-bd-head">
-              <span class="ig-bd-label"><Label text={item.label} links={props.links} /></span>
-              <span class="ig-bd-value">{item.display}</span>
+          <div class="ig-iso-row">
+            <div class="ig-iso-head">
+              <span class="ig-iso-label"><Label text={item.label} links={props.links} /></span>
+              <span class="ig-iso-value">{item.display}</span>
             </div>
-            <div class="ig-dots">
-              <For each={Array.from({ length: Math.ceil((item.value ?? 0) / perDot()) })}>
-                {(_, d) => <span class="ig-dot" style={{ '--delay': `${(i() * 4 + d()) * 25}ms` }} />}
+            <div class="ig-iso-icons" classList={{ emoji: !!item.icon }}>
+              <For each={icons(item)}>
+                {(part, d) => (
+                  <span class="ig-iso-icon" classList={{ partial: part < 1 }} style={{ '--part': part, ...delay(i() * 3 + d(), 25) }}>
+                    {item.icon}
+                  </span>
+                )}
               </For>
             </div>
             <Details item={item} links={props.links} />
           </div>
         )}
       </For>
-      <Show when={perDot() > 1}>
-        <span class="ig-footnote">● = {perDot()}</span>
+      <Show when={perIcon() > 1}>
+        <span class="ig-footnote">
+          <span class="ig-iso-icons" classList={{ emoji: !!keyIcon() }}>
+            <span class="ig-iso-icon">{keyIcon()}</span>
+          </span>
+          = {perIcon().toLocaleString()}
+        </span>
       </Show>
     </div>
   );
 };
 
-const Cards: Component<{ design: InfographicDesign; links: Record<string, string> }> = (props) => (
-  <div class="ig-cards">
+const Quotes: Component<VisualProps> = (props) => (
+  <div class="ig-quotes">
     <For each={props.design.items}>
       {(item, i) => (
-        <div class="ig-card" style={{ '--delay': `${i() * 50}ms` }}>
-          <span class="ig-card-index">{String(i() + 1).padStart(2, '0')}</span>
-          <span class="ig-card-label"><Label text={item.label} links={props.links} /></span>
-          <Details item={item} links={props.links} />
+        <blockquote class="ig-quote" style={delay(i(), 100)}>
+          <p class="ig-quote-text">{item.note}</p>
+          <Show when={item.label || item.details.length}>
+            <footer class="ig-quote-by">
+              <Show when={item.label}>
+                <span class="ig-quote-name"><Label text={item.label} links={props.links} /></span>
+              </Show>
+              <For each={item.details}>{(d) => <span class="ig-quote-context">{d.value}</span>}</For>
+            </footer>
+          </Show>
+        </blockquote>
+      )}
+    </For>
+  </div>
+);
+
+const Profile: Component<VisualProps> = (props) => (
+  <dl class="ig-profile">
+    <For each={props.design.items}>
+      {(item, i) => (
+        <div class="ig-fact" style={delay(i(), 40)}>
+          <dt>{item.label}</dt>
+          <dd><Label text={item.display} links={props.links} /></dd>
+        </div>
+      )}
+    </For>
+  </dl>
+);
+
+const Spectrum: Component<VisualProps> = (props) => (
+  <div class="ig-spectrum">
+    <Show when={props.design.xAxis}>
+      {(axis) => (
+        <div class="ig-poles">
+          <span>← {axis().low}</span>
+          <Show when={axis().name}>
+            <span class="ig-axis-name">{axis().name}</span>
+          </Show>
+          <span>{axis().high} →</span>
+        </div>
+      )}
+    </Show>
+    <For each={props.design.items}>
+      {(item, i) => (
+        <div class="ig-spec-row" style={{ '--x': item.x ?? 0, ...delay(i()) }}>
+          <div class="ig-spec-track"><span class="ig-spec-marker" /></div>
+          <span class="ig-spec-label">
+            <Label text={item.label} links={props.links} />
+            <Show when={item.note}>
+              <span class="ig-spec-note"> {item.note}</span>
+            </Show>
+          </span>
         </div>
       )}
     </For>
   </div>
 );
 
-const Poster: Component<{ design: InfographicDesign; color: string; links: Record<string, string> }> = (props) => (
-  <article class="ig-poster" classList={{ [`ig-${props.design.kind}-poster`]: true }} style={{ '--ig-color': props.color }}>
+/** Items plotted on two axes, split into quadrants. */
+const Matrix: Component<VisualProps> = (props) => {
+  const { left, right, top, bottom } = MATRIX_INSET;
+  const w = MATRIX_SIZE - left - right;
+  const h = MATRIX_SIZE - top - bottom;
+  const px = (x = 0) => left + x * w;
+  const py = (y = 0) => top + (1 - y) * h;
+  // Labels near the right edge sit to the left of their dot.
+  const flip = (x = 0) => x > 0.65;
+  // Labels that would overlap one placed above them are nudged down.
+  const nudges = createMemo(() => {
+    const placed: Array<{ x: number; y: number; flip: boolean }> = [];
+    const offsets = new Map<InfographicItem, number>();
+    const byHeight = [...props.design.items].sort((a, b) => py(a.y) - py(b.y));
+    for (const item of byHeight) {
+      const x = px(item.x);
+      let y = py(item.y);
+      const start = y;
+      while (placed.some((p) => p.flip === flip(item.x) && Math.abs(p.x - x) < MATRIX_LABEL_WIDTH && Math.abs(p.y - y) < MATRIX_LABEL_HEIGHT)) {
+        y += MATRIX_LABEL_HEIGHT;
+      }
+      placed.push({ x, y, flip: flip(item.x) });
+      offsets.set(item, y - start);
+    }
+    return offsets;
+  });
+
+  return (
+    <svg class="ig-matrix" viewBox={`0 0 ${MATRIX_SIZE} ${MATRIX_SIZE}`}>
+      <rect class="ig-mx-hot" x={px(0.5)} y={py(1)} width={w / 2} height={h / 2} />
+      <rect class="ig-mx-frame" x={left} y={top} width={w} height={h} />
+      <line class="ig-mx-cross" x1={px(0.5)} x2={px(0.5)} y1={py(0)} y2={py(1)} />
+      <line class="ig-mx-cross" x1={px(0)} x2={px(1)} y1={py(0.5)} y2={py(0.5)} />
+      <Show when={props.design.xAxis}>
+        {(axis) => (
+          <g class="ig-mx-axis">
+            <text x={px(0)} y={MATRIX_SIZE - 10} text-anchor="start">{axis().low}</text>
+            <Show when={axis().name}>
+              <text x={px(0.5)} y={MATRIX_SIZE - 10} text-anchor="middle" class="ig-mx-axis-name">{axis().name}</text>
+            </Show>
+            <text x={px(1)} y={MATRIX_SIZE - 10} text-anchor="end">{axis().high} →</text>
+          </g>
+        )}
+      </Show>
+      <Show when={props.design.yAxis}>
+        {(axis) => (
+          <g class="ig-mx-axis" transform={`translate(${left - 12} 0) rotate(-90)`}>
+            <text x={-py(0)} y={0} text-anchor="start">{axis().low}</text>
+            <Show when={axis().name}>
+              <text x={-py(0.5)} y={0} text-anchor="middle" class="ig-mx-axis-name">{axis().name}</text>
+            </Show>
+            <text x={-py(1)} y={0} text-anchor="end">{axis().high} →</text>
+          </g>
+        )}
+      </Show>
+      <For each={props.design.items}>
+        {(item, i) => (
+          <g transform={`translate(${px(item.x)} ${py(item.y)})`}>
+            <g class="ig-mx-point" style={delay(i(), 70)}>
+              <circle r="7" class="ig-mx-dot" />
+              <text x={flip(item.x) ? -11 : 11} y={4 + (nudges().get(item) ?? 0)} text-anchor={flip(item.x) ? 'end' : 'start'} class="ig-mx-label">
+                {item.label}
+              </text>
+            </g>
+          </g>
+        )}
+      </For>
+    </svg>
+  );
+};
+
+const Glossary: Component<VisualProps> = (props) => (
+  <dl class="ig-glossary">
+    <For each={props.design.items}>
+      {(item, i) => (
+        <div class="ig-entry" style={delay(i(), 50)}>
+          <dt>
+            <Show when={item.icon}>
+              <span class="ig-entry-icon">{item.icon}</span>
+            </Show>
+            <Label text={item.label} links={props.links} />
+          </dt>
+          <dd>
+            <Show when={item.note}>{item.note}</Show>
+            <Details item={item} links={props.links} />
+          </dd>
+        </div>
+      )}
+    </For>
+  </dl>
+);
+
+const Cards: Component<VisualProps> = (props) => (
+  <ol class="ig-cards">
+    <For each={props.design.items}>
+      {(item, i) => (
+        <li class="ig-card" style={delay(i(), 50)}>
+          <span class="ig-card-label"><Label text={item.label} links={props.links} /></span>
+          <Details item={item} links={props.links} />
+        </li>
+      )}
+    </For>
+  </ol>
+);
+
+const VISUALS: Record<InfographicDesign['kind'], Component<VisualProps>> = {
+  figures: Figures,
+  ranking: Ranking,
+  share: Share,
+  trend: Trend,
+  timeline: Timeline,
+  steps: Steps,
+  versus: Versus,
+  scale: Scale,
+  isotype: Isotype,
+  breakdown: Isotype,
+  quote: Quotes,
+  profile: Profile,
+  spectrum: Spectrum,
+  matrix: Matrix,
+  glossary: Glossary,
+  cards: Cards,
+};
+
+const Poster: Component<{ design: InfographicDesign; ink: string; links: Record<string, string> }> = (props) => (
+  <article class={`ig-poster ig-${props.design.kind}-poster`} classList={{ wide: props.design.wide }} style={{ '--spot': props.ink }}>
     <header class="ig-header">
       <Show when={props.design.measure}>
         <span class="ig-kicker">{props.design.measure}</span>
@@ -201,6 +519,8 @@ const Poster: Component<{ design: InfographicDesign; color: string; links: Recor
       )}
     </Show>
 
+    <Dynamic component={VISUALS[props.design.kind]} design={props.design} links={props.links} />
+
     <Show when={props.design.stats.length}>
       <div class="ig-stats">
         <For each={props.design.stats}>
@@ -213,24 +533,6 @@ const Poster: Component<{ design: InfographicDesign; color: string; links: Recor
         </For>
       </div>
     </Show>
-
-    <Switch>
-      <Match when={props.design.kind === 'ranking'}>
-        <Ranking design={props.design} links={props.links} />
-      </Match>
-      <Match when={props.design.kind === 'share'}>
-        <Share design={props.design} links={props.links} />
-      </Match>
-      <Match when={props.design.kind === 'timeline'}>
-        <Timeline design={props.design} links={props.links} />
-      </Match>
-      <Match when={props.design.kind === 'breakdown'}>
-        <Breakdown design={props.design} links={props.links} />
-      </Match>
-      <Match when={props.design.kind === 'cards'}>
-        <Cards design={props.design} links={props.links} />
-      </Match>
-    </Switch>
   </article>
 );
 
@@ -276,11 +578,10 @@ const InfographicView: Component = () => {
   const posters = createMemo(() => {
     const snap = snapshot();
     if (!snap) return [];
-    const names = Object.keys(snap.tables);
-    return Object.entries(snap.tables)
+    const designs = Object.entries(snap.tables)
       .filter(([name, data]) => visibleTables().has(name) && data.rows.length > 0)
-      .map(([name, data]) => ({
-        color: getTableColor(names, name),
+      .map(([name, data], i) => ({
+        ink: INKS[i % INKS.length]!,
         design: designInfographic(
           name,
           data.schema,
@@ -288,27 +589,45 @@ const InfographicView: Component = () => {
           new Set(data.foreignKeys?.map((fk) => fk.from) ?? []),
         ),
       }));
+    // Full-width posters lead the page, like a front-page banner.
+    return [...designs.filter((p) => p.design.wide), ...designs.filter((p) => !p.design.wide)];
   });
 
-  // Each poster drops into the currently shortest column.
+  const sources = createMemo(() => messages.find((m) => m.snapshotId === currentSnapshotId())?.sources ?? []);
+  const dateline = new Date().toLocaleDateString(undefined, {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+
+  // Each poster drops into the currently shortest column; wide ones span them all.
   const layout = createMemo(() => {
     const w = width();
     const columns = Math.max(1, Math.floor((w + POSTER_GAP) / (MIN_POSTER_WIDTH + POSTER_GAP)));
     const columnWidth = (w - POSTER_GAP * (columns - 1)) / columns;
     const columnHeights = new Array<number>(columns).fill(0);
     const measured = heights();
-    const positions = new Map<string, { x: number; y: number; measured: boolean }>();
+    const positions = new Map<string, { x: number; y: number; width: number; measured: boolean }>();
     for (const p of posters()) {
-      const column = columnHeights.indexOf(Math.min(...columnHeights));
       const height = measured[p.design.table];
+      const advance = (height ?? 0) + POSTER_GAP;
+      if (p.design.wide) {
+        const y = Math.max(...columnHeights);
+        positions.set(p.design.table, { x: 0, y, width: w, measured: height !== undefined });
+        columnHeights.fill(y + advance);
+        continue;
+      }
+      const column = columnHeights.indexOf(Math.min(...columnHeights));
       positions.set(p.design.table, {
         x: column * (columnWidth + POSTER_GAP),
         y: columnHeights[column]!,
+        width: columnWidth,
         measured: height !== undefined,
       });
-      columnHeights[column]! += (height ?? 0) + POSTER_GAP;
+      columnHeights[column]! += advance;
     }
-    return { columnWidth, positions, height: Math.max(0, Math.max(...columnHeights) - POSTER_GAP) };
+    return { positions, height: Math.max(0, Math.max(...columnHeights) - POSTER_GAP) };
   });
 
   return (
@@ -319,25 +638,42 @@ const InfographicView: Component = () => {
           <span class="graph-empty-hint">Tables with rows will appear as infographics</span>
         </div>
       </Show>
-      <div ref={gridRef} class="ig-grid" style={{ height: `${layout().height}px` }}>
-        <For each={posters()}>
-          {(p) => {
-            const pos = () => layout().positions.get(p.design.table);
-            return (
-              <Slot
-                observer={heightObserver}
-                id={p.design.table}
-                style={{
-                  width: `${layout().columnWidth}px`,
-                  transform: `translate(${pos()?.x ?? 0}px, ${pos()?.y ?? 0}px)`,
-                  visibility: pos()?.measured ? 'visible' : 'hidden',
-                }}
-              >
-                <Poster design={p.design} color={p.color} links={snapshot()?.links ?? {}} />
-              </Slot>
-            );
-          }}
-        </For>
+      <div class="ig-sheet" classList={{ hidden: !posters().length }}>
+        <header class="ig-masthead">
+          <span>{dateline}</span>
+        </header>
+        <div ref={gridRef} class="ig-grid" style={{ height: `${layout().height}px` }}>
+          <For each={posters()}>
+            {(p) => {
+              const pos = () => layout().positions.get(p.design.table);
+              return (
+                <Slot
+                  observer={heightObserver}
+                  id={p.design.table}
+                  style={{
+                    width: `${pos()?.width ?? 0}px`,
+                    transform: `translate(${pos()?.x ?? 0}px, ${pos()?.y ?? 0}px)`,
+                    visibility: pos()?.measured ? 'visible' : 'hidden',
+                  }}
+                >
+                  <Poster design={p.design} ink={p.ink} links={snapshot()?.links ?? {}} />
+                </Slot>
+              );
+            }}
+          </For>
+        </div>
+        <Show when={sources().length}>
+          <footer class="ig-credits">
+            <span class="ig-credits-label">Sources</span>
+            <For each={sources()}>
+              {(source) => (
+                <a href={source.url} target="_blank" rel="noopener noreferrer">
+                  {source.title}
+                </a>
+              )}
+            </For>
+          </footer>
+        </Show>
       </div>
     </div>
   );

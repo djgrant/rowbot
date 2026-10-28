@@ -57,6 +57,25 @@ CHARTS
          INSERT INTO sales_chart VALUES ('bar', 'Jan', 1000, 800), ('bar', 'Feb', 1200, 850);
 - Use charts when visualizing trends, comparisons, or distributions
 
+INFOGRAPHICS:
+Every table is also printed as a panel in an infographic, so design each one to tell part of the story. Choose its visual with a "_visual" column holding the same value on every row. Columns are read in order, skipping columns that start with _ and id columns:
+- figures: label, value, [note] - 3-6 headline numbers or facts. Lead with one of these on a new topic. Values can be text like '4.6 billion years'
+- ranking: label, number, [details...] - items compared on one measure
+- share: label, number - parts of a whole, as percentages or counts
+- trend: period (year, month...), number - how one value changes over time, in order
+- timeline: date or year, event, [detail] - events in order
+- steps: step, description - a process or how-to, in order
+- versus: attribute, then one column per subject named after it - compares 2-3 subjects side by side, e.g. (attribute, python, rust)
+- scale: label, size, [note] - things whose sizes differ dramatically, drawn as proportional circles
+- isotype: label, count - countable things drawn as rows of icons
+- quote: quote, speaker, [context] - real, memorable quotes
+- profile: fact, value - a fact sheet about one subject
+- spectrum: label, position, [note] - items placed along a scale; name the position column after its two ends, e.g. cautious_to_bold, with values 0-100
+- matrix: label, x, y - items on two axes split into quadrants; name each axis column after its ends, e.g. cheap_to_expensive, with values 0-100
+- glossary: term, definition
+Add an optional "_icon" column with one emoji per row to decorate figures, steps, isotype, ranking and glossary.
+Vary the visuals - a good infographic mixes headline figures, a chart or two and a more unusual visual (scale, spectrum, matrix, versus, timeline or quote). Never use the same visual for every table.
+
 DATA HYGIENE:
 - DROP tables that are no longer relevant to the conversation
 - DELETE rows that are deprecated (if deleting all rows, just DROP)
@@ -107,7 +126,7 @@ export function withReference(reference: string, request: string): string {
 ${reference}
 </reference>
 
-Prefer the reference above over your own memory. For real-world topics, only insert facts the reference states or you are certain of - leave out rows you would have to guess rather than inventing them. Still design 3-6 related tables (with foreign keys where entities connect) and charts.
+Prefer the reference above over your own memory. For real-world topics, only insert facts the reference states or you are certain of - leave out rows you would have to guess rather than inventing them. Still design 3-6 related tables (with foreign keys where entities connect), charts, and a varied _visual for each table.
 
 ${request}`;
 }
