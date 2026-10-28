@@ -45,6 +45,10 @@ const TABLE_FILLER_ROW_RATIO = 1; // Keep filler rendering in sync with masonry 
 // Track which wrapper is being hovered for pin icon swap
 const [localHoveredWrapper, setLocalHoveredWrapper] = createSignal<string | null>(null);
 
+function tableSignature(schema: any[], rows: any[]): string {
+  return JSON.stringify([schema, rows]);
+}
+
 const TableViewer: Component<{ showTabs: boolean }> = (props) => {
   const snapshot = () => snapshots[currentSnapshotId()!];
   const tableNames = () => snapshot() ? Object.keys(snapshot()!.tables) : [];
@@ -136,6 +140,7 @@ const TableViewer: Component<{ showTabs: boolean }> = (props) => {
   const [totalHeight, setTotalHeight] = createSignal(0);
   const [masonryAnimated, setMasonryAnimated] = createSignal(false);
 
+  const chartSignatures = new Map<string, string>();
   const destroyChartForTable = (tableName: string) => {
     const chart = untrack(() => chartInstances[tableName]);
     if (!chart) return;
@@ -241,6 +246,11 @@ const TableViewer: Component<{ showTabs: boolean }> = (props) => {
         if (isChartTable(schema, rows)) {
           const canvas = document.getElementById(`canvas-${tableName}`) as HTMLCanvasElement;
           if (canvas) {
+            // Leave an existing chart alone unless its canvas or data changed.
+            const signature = tableSignature(schema, rows);
+            const existing = untrack(() => chartInstances[tableName]);
+            if (existing?.canvas === canvas && chartSignatures.get(tableName) === signature) continue;
+            chartSignatures.set(tableName, signature);
             destroyChartForTable(tableName);
             
             const firstRow = rows[0] as Record<string, any> | undefined;
@@ -335,13 +345,19 @@ const TableViewer: Component<{ showTabs: boolean }> = (props) => {
 
 
 
-  // Get table data with chart flag for rendering
-  const allTables = createMemo(() => 
-    tablesToRender().map(([name, data]) => ({
-      name,
-      ...data,
-      isChart: isChartTable(data.schema, data.rows),
-    }))
+  // Reuse the same item object while a table's contents are unchanged, so
+  // <For> keeps its DOM (and chart) mounted across streamed snapshots.
+  type RenderItem = { name: string; schema: any[]; rows: any[]; isChart: boolean };
+  const itemCache = new Map<string, { signature: string; item: RenderItem }>();
+  const allTables = createMemo(() =>
+    tablesToRender().map(([name, data]) => {
+      const signature = tableSignature(data.schema, data.rows);
+      const cached = itemCache.get(name);
+      if (cached && cached.signature === signature) return cached.item;
+      const item = { name, ...data, isChart: isChartTable(data.schema, data.rows) };
+      itemCache.set(name, { signature, item });
+      return item;
+    })
   );
 
   // Render a chart item

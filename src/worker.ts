@@ -4,6 +4,7 @@ import { SpendLedgerDO } from "./db/spend-ledger-do.ts";
 import { parseCapUsd } from "./services/spend.ts";
 import type { DurableObjectEnv } from "./db/cloudflare-do.ts";
 import { deepseekFromBinding } from "./services/deepseek.ts";
+import { gptOssFromGateway } from "./services/gpt-oss.ts";
 import { handleChat, handleReset, handleRestore } from "./routes/handlers.ts";
 import type { ChatRequest, ResetRequest, RestoreRequest, DatabaseAdapter } from "./types/index.ts";
 
@@ -14,6 +15,8 @@ interface Env extends DurableObjectEnv {
   AI: Ai;
   SPEND_LEDGER: DurableObjectNamespace<SpendLedgerDO>;
   DAILY_SPEND_CAP_USD?: string;
+  AI_GATEWAY_API_KEY?: string;
+  MODEL?: string;
 }
 
 const app = new Hono<{ Bindings: Env }>();
@@ -54,7 +57,10 @@ app.post("/api/chat", async (c) => {
   const session = getSession(c.env, conversationId);
   const ledger = c.env.SPEND_LEDGER.get(c.env.SPEND_LEDGER.idFromName("global"));
   return handleChat(session, { conversationId, pinnedTables, messages }, {
-    model: deepseekFromBinding(c.env.AI),
+    model:
+      c.env.MODEL !== "deepseek" && c.env.AI_GATEWAY_API_KEY
+        ? gptOssFromGateway({ apiKey: c.env.AI_GATEWAY_API_KEY })
+        : deepseekFromBinding(c.env.AI),
     ledger,
     capUsd: parseCapUsd(c.env.DAILY_SPEND_CAP_USD),
   });

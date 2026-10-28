@@ -3,6 +3,7 @@ import { serveStatic } from "hono/bun";
 import { watch } from "fs";
 import { BunSqliteAdapter, deleteDb, getOrCreateDb } from "./db/bun-sqlite.ts";
 import { deepseekFromEnv } from "./services/deepseek.ts";
+import { gptOssFromGateway } from "./services/gpt-oss.ts";
 import { InMemorySpendLedger, parseCapUsd } from "./services/spend.ts";
 import { handleChat, handleReset, handleRestore } from "./routes/handlers.ts";
 import type { ChatRequest, ResetRequest, RestoreRequest } from "./types/index.ts";
@@ -31,11 +32,14 @@ app.post("/api/chat", async (c) => {
     db,
     { conversationId, pinnedTables, messages },
     {
-      model: deepseekFromEnv({
-        CLOUDFLARE_ACCOUNT_ID: process.env.CLOUDFLARE_ACCOUNT_ID,
-        CLOUDFLARE_API_TOKEN: process.env.CLOUDFLARE_API_TOKEN,
-        CLOUDFLARE_AUTH_TOKEN: process.env.CLOUDFLARE_AUTH_TOKEN,
-      }),
+      model:
+        process.env.MODEL !== "deepseek" && process.env.AI_GATEWAY_API_KEY
+          ? gptOssFromGateway({ apiKey: process.env.AI_GATEWAY_API_KEY })
+          : deepseekFromEnv({
+              CLOUDFLARE_ACCOUNT_ID: process.env.CLOUDFLARE_ACCOUNT_ID,
+              CLOUDFLARE_API_TOKEN: process.env.CLOUDFLARE_API_TOKEN,
+              CLOUDFLARE_AUTH_TOKEN: process.env.CLOUDFLARE_AUTH_TOKEN,
+            }),
       ledger: spendLedger,
       capUsd: parseCapUsd(process.env.DAILY_SPEND_CAP_USD),
     },
@@ -78,9 +82,12 @@ export default {
   },
 };
 
-if (!process.env.CLOUDFLARE_ACCOUNT_ID || !(process.env.CLOUDFLARE_API_TOKEN || process.env.CLOUDFLARE_AUTH_TOKEN)) {
+if (
+  !process.env.AI_GATEWAY_API_KEY &&
+  (!process.env.CLOUDFLARE_ACCOUNT_ID || !(process.env.CLOUDFLARE_API_TOKEN || process.env.CLOUDFLARE_AUTH_TOKEN))
+) {
   console.warn(
-    "Set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN to call DeepSeek from the local server.",
+    "Set AI_GATEWAY_API_KEY for gpt-oss, or CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN for DeepSeek.",
   );
 }
 

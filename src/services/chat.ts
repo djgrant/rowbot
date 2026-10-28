@@ -1,5 +1,5 @@
 import { buildSystemPrompt } from "../config/prompts.ts";
-import { isFenceLine, type CompletionInput, type DeepseekClient, type DeepseekMessage, type TokenUsage } from "./deepseek.ts";
+import { isFenceLine, type CompletionInput, type ModelClient, type ModelMessage, type TokenUsage } from "./model.ts";
 import { actualCostUsd, SpendCapError, utcDay, worstCaseCostUsd, type SpendLedger } from "./spend.ts";
 import { takeCompleteStatements } from "../utils/sql.ts";
 import type {
@@ -15,7 +15,6 @@ import type {
 } from "../types/index.ts";
 
 const MAX_RETRIES = 3;
-const PROGRESS_INTERVAL_MS = 150;
 const ENCODER = new TextEncoder();
 
 function encodeEvent(event: string, data: unknown): Uint8Array {
@@ -49,7 +48,7 @@ export function formatPinnedInfo(pinnedTables?: string[]): string {
   return pinnedTables.map((t) => `- ${t}`).join("\n");
 }
 
-function getUserMessages(messages: ChatMessage[]): DeepseekMessage[] {
+function getUserMessages(messages: ChatMessage[]): ModelMessage[] {
   const userMessages = messages.filter((m) => m.role === "user");
   if (userMessages.length === 0) {
     const last = messages.at(-1);
@@ -60,7 +59,7 @@ function getUserMessages(messages: ChatMessage[]): DeepseekMessage[] {
 }
 
 export interface ModelAccess {
-  model: DeepseekClient;
+  model: ModelClient;
   ledger: SpendLedger;
   capUsd: number;
 }
@@ -68,19 +67,17 @@ export interface ModelAccess {
 /** Streams a completion, holding its worst-case cost against the daily cap until it finishes. */
 async function* meteredStream(access: ModelAccess, input: CompletionInput): AsyncGenerator<string> {
   const day = utcDay();
-  const reservedUsd = worstCaseCostUsd(input);
+  const reservedUsd = worstCaseCostUsd(access.model.pricing, input);
   const { ok } = await access.ledger.reserve(day, reservedUsd, access.capUsd);
   if (!ok) throw new SpendCapError(access.capUsd);
 
   let usage: TokenUsage | null = null;
-  let output = "";
   try {
     for await (const delta of access.model.stream(input, (u) => (usage = u))) {
-      output += delta;
       yield delta;
     }
   } finally {
-    await access.ledger.settle(day, reservedUsd, actualCostUsd(input, output, usage));
+    await access.ledger.settle(day, reservedUsd, actualCostUsd(access.model.pricing, input, usage));
   }
 }
 
@@ -89,6 +86,7 @@ interface PassResult {
 }
 
 const DROP_TABLE = /^drop\s+table\b/i;
+const CREATE_TABLE = /^create\s+table\b/i;
 const FOREIGN_KEY_ERROR = /FOREIGN KEY constraint failed/i;
 
 /**
@@ -139,7 +137,9 @@ class StatementRunner {
 
 /**
  * Executes each statement as soon as the model finishes writing it.
- * Stops reading (and cancels generation) at the first failing statement.
+ * Progress is reported only when a new table starts, so the client never
+ * renders a half-filled table. Stops reading (and cancels generation) at the
+ * first failing statement.
  */
 async function runPass(
   access: ModelAccess,
@@ -158,9 +158,9 @@ async function runPass(
       sqlBuffer = "";
     }
     for (const statement of statements) {
+      if (CREATE_TABLE.test(statement)) await onProgress();
       const failure = await runner.run(statement);
       if (failure) return failure;
-      await onProgress();
     }
     return undefined;
   };
@@ -199,11 +199,11 @@ export async function handleChatStream(
     async start(controller) {
       const send = (event: string, data: unknown) => controller.enqueue(encodeEvent(event, data));
 
-      let lastProgress = 0;
+      const runner = new StatementRunner(db);
+      let reportedCount = 0;
       const onProgress = async () => {
-        const now = Date.now();
-        if (now - lastProgress < PROGRESS_INTERVAL_MS) return;
-        lastProgress = now;
+        if (runner.executed.length === reportedCount) return;
+        reportedCount = runner.executed.length;
         const tables = await db.getSnapshot();
         send("progress", { tableNames: Object.keys(tables), tables } as ProgressEvent);
       };
@@ -211,8 +211,7 @@ export async function handleChatStream(
       try {
         send("status", { status: "generating" } as StatusEvent);
 
-        const runner = new StatementRunner(db);
-        const conversation: DeepseekMessage[] = [...userMessages];
+        const conversation: ModelMessage[] = [...userMessages];
         let pass = await runPass(access, { system: systemPrompt, messages: conversation }, runner, onProgress);
         let debugInfo: RetryDebugInfo | undefined;
 

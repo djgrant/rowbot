@@ -724,6 +724,15 @@ body.resize-in-progress * {
   min-height: 100px;
 }
 
+@keyframes masonry-enter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 .masonry-item {
   position: absolute;
   top: 0;
@@ -732,6 +741,7 @@ body.resize-in-progress * {
 }
 
 .masonry-item.animate {
+  animation: masonry-enter 0.25s ease-out;
   transition: transform 0.2s ease-out;
   transform: translateZ(0);
   backface-visibility: hidden;

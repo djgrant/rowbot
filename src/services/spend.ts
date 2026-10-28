@@ -1,10 +1,4 @@
-import {
-  MAX_COMPLETION_TOKENS,
-  USD_PER_INPUT_TOKEN,
-  USD_PER_OUTPUT_TOKEN,
-  type CompletionInput,
-  type TokenUsage,
-} from "./deepseek.ts";
+import type { CompletionInput, ModelPricing, TokenUsage } from "./model.ts";
 
 export const DEFAULT_DAILY_CAP_USD = 0.3;
 
@@ -33,17 +27,24 @@ function estimateTokens(text: string): number {
   return Math.ceil(text.length / 2.5);
 }
 
-export function worstCaseCostUsd(input: CompletionInput): number {
+export function worstCaseCostUsd(pricing: ModelPricing, input: CompletionInput): number {
   const chars = input.system + input.messages.map((m) => m.content).join("");
-  return estimateTokens(chars) * USD_PER_INPUT_TOKEN + MAX_COMPLETION_TOKENS * USD_PER_OUTPUT_TOKEN;
+  return (
+    estimateTokens(chars) * pricing.usdPerInputToken + pricing.maxCompletionTokens * pricing.usdPerOutputToken
+  );
 }
 
-export function actualCostUsd(input: CompletionInput, output: string, usage: TokenUsage | null): number {
-  if (usage) {
-    return usage.inputTokens * USD_PER_INPUT_TOKEN + usage.outputTokens * USD_PER_OUTPUT_TOKEN;
-  }
-  const chars = input.system + input.messages.map((m) => m.content).join("");
-  return estimateTokens(chars) * USD_PER_INPUT_TOKEN + estimateTokens(output) * USD_PER_OUTPUT_TOKEN;
+/**
+ * Without reported usage, hidden reasoning tokens can't be counted, so the
+ * full reservation stands.
+ */
+export function actualCostUsd(
+  pricing: ModelPricing,
+  input: CompletionInput,
+  usage: TokenUsage | null,
+): number {
+  if (!usage) return worstCaseCostUsd(pricing, input);
+  return usage.inputTokens * pricing.usdPerInputToken + usage.outputTokens * pricing.usdPerOutputToken;
 }
 
 export function parseCapUsd(value: string | undefined): number {
