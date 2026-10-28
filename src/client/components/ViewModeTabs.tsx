@@ -23,14 +23,6 @@ const ViewModeTabs: Component<{ show: boolean; variant?: 'desktop' | 'mobile' }>
           <SVG_ICONS.table />
           <span>Table</span>
         </button>
-        <button
-          class="view-mode-tab"
-          classList={{ active: viewMode() === 'graph' }}
-          onClick={() => setViewMode('graph')}
-        >
-          <SVG_ICONS.graph />
-          <span>Graph</span>
-        </button>
       </div>
     </Show>
   );

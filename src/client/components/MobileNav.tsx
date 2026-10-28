@@ -15,7 +15,7 @@ const MobileNav: Component = () => {
     if (next) setMobileTablePanelOpen(false);
   };
 
-  const NEXT_VIEW_MODE = { table: 'graph', graph: 'infographic', infographic: 'table' } as const;
+  const NEXT_VIEW_MODE = { table: 'infographic', graph: 'infographic', infographic: 'table' } as const;
   const toggleViewMode = () => {
     setViewMode(NEXT_VIEW_MODE[viewMode()]);
   };

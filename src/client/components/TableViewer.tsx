@@ -58,7 +58,11 @@ const TableViewer: Component<{ showTabs: boolean }> = (props) => {
   const tablesToRender = () => {
     const snap = snapshot();
     if (!snap) return [];
-    return Object.entries(snap.tables).filter(([name]) => visibleTables().has(name));
+    // The infographic columns only say how to draw and title a table, so they
+    // are neither shown nor measured for packing.
+    return Object.entries(snap.tables)
+      .filter(([name]) => visibleTables().has(name))
+      .map(([name, data]) => [name, { ...data, schema: data.schema.filter((c: any) => !INFOGRAPHIC_COLUMNS.has(c.name)) }] as const);
   };
 
   const handleSort = (tableName: string, column: string) => {
@@ -439,8 +443,7 @@ const TableViewer: Component<{ showTabs: boolean }> = (props) => {
     const isPinned = () => pinnedTables().has(tableName);
     const isHovered = () => localHoveredWrapper() === tableName;
     const sort = () => sortState[tableName] || { column: null, direction: 'asc' as const };
-    // These only tell the infographic how to draw and title the table.
-    const columns = schema.map((c: any) => c.name).filter((c: string) => !INFOGRAPHIC_COLUMNS.has(c));
+    const columns = schema.map((c: any) => c.name);
 
     const sortedRows = () => {
       const s = sort();
