@@ -13,7 +13,8 @@ const PROVIDERS = ["cerebras", "groq"];
 const PRICING: ModelPricing = {
   usdPerInputToken: 0.35 / 1_000_000,
   usdPerOutputToken: 0.75 / 1_000_000,
-  maxCompletionTokens: 4096,
+  // Room for medium-effort reasoning before a full set of tables.
+  maxCompletionTokens: 8192,
 };
 
 type FetchImpl = (url: string, init: RequestInit) => Promise<Response>;
@@ -34,7 +35,7 @@ export function gptOssFromGateway(options: { apiKey: string; fetchImpl?: FetchIm
         body: JSON.stringify({
           model: GPT_OSS_MODEL_ID,
           messages: chatMessages(input),
-          reasoning_effort: "low",
+          reasoning_effort: input.effort ?? "low",
           temperature: 0,
           max_tokens: PRICING.maxCompletionTokens,
           stream: true,

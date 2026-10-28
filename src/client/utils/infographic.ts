@@ -717,6 +717,13 @@ function share(t: TableReader, label: Column, measure: Measure): InfographicDesi
 const MAX_SERIES = 3;
 const MAX_CHANGE = 9.99;
 
+/** A point along a trend's axis: a date, a year, or a number such as a distance, rounded to read. */
+function periodLabel(t: TableReader, row: Row, label: Column): string {
+  const n = toNumber(row[label.name]);
+  if (n !== null && t.isNumeric(label) && !isYearLike(label, t) && !Number.isInteger(n)) return formatMeasure(+n.toPrecision(3), t.unit(label));
+  return formatDate(cell(row, label)) ?? cell(row, label);
+}
+
 function trend(t: TableReader, label: Column, measure: Measure, others: Measure[] = []): InfographicDesign {
   const name = measure.col.name;
   const series = [measure, ...others].slice(0, MAX_SERIES);
@@ -751,7 +758,7 @@ function trend(t: TableReader, label: Column, measure: Measure, others: Measure[
       subjects: series.map((m) => measureName(m.col.name)),
       wide: rows.length * series.length >= WIDE_TREND_ITEMS,
       items: rows.map((row) => ({
-        label: formatDate(cell(row, label)) ?? cell(row, label),
+        label: periodLabel(t, row, label),
         value: null,
         display: '',
         ratio: 1,
@@ -763,7 +770,7 @@ function trend(t: TableReader, label: Column, measure: Measure, others: Measure[
       })),
     });
   }
-  const points = rows.map((row) => ({ label: formatDate(cell(row, label)) ?? cell(row, label), value: toNumber(row[name]) }));
+  const points = rows.map((row) => ({ label: periodLabel(t, row, label), value: toNumber(row[name]) }));
   const max = span;
   const peak = points.reduce((best, p) => ((p.value ?? -Infinity) > (best.value ?? -Infinity) ? p : best), points[0]!);
   const first = points[0]?.value;

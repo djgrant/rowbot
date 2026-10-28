@@ -1059,14 +1059,10 @@ const InfographicView: Component = () => {
     // The panels are queries over the base tables, which the table view shows; an answer from
     // before there were panels draws every table.
     const panels = Object.entries(tables).filter(([name]) => isPanel(name));
-    // Tables that link to each other are also drawn as one picture of how their things connect,
-    // unless a panel already draws one. It takes the place of the link tables and of tables of bare names.
-    const pictured = panels.some(([, data]) => /^(network|grid)$/i.test(String(data.rows[0]?._visual ?? '')));
-    const base = Object.fromEntries(Object.entries(tables).filter(([name]) => !isPanel(name)));
-    const relations = pictured ? { designs: [], drawn: new Set<string>() } : designRelations(base);
-    if (panels.length) {
-      return finish(changed, [...relations.designs.map((d) => ({ design: d })), ...panels.map(([name, data]) => ({ design: design(name, data) }))].filter(({ design }) => design.items.length > 0));
-    }
+    // Before panels, tables that link to each other are also drawn as one picture of how their things
+    // connect, in place of the link tables and of tables of bare names.
+    if (panels.length) return finish(changed, panels.map(([name, data]) => ({ design: design(name, data) })).filter(({ design }) => design.items.length > 0));
+    const relations = designRelations(tables);
     const placed = new Set<InfographicDesign>();
     const designs = Object.entries(tables)
       .flatMap(([name, data]) => {
@@ -1114,12 +1110,13 @@ const InfographicView: Component = () => {
     const isFresh = (d: InfographicDesign) => (d.sources ?? [d.table]).some((t) => changed.has(t));
     const fresh = unique.filter((p) => isFresh(p.design));
     const earlier = unique.filter((p) => !isFresh(p.design));
-    // A picture of how the subject's things connect leads, then full-width posters, like a front-page banner.
+    // Full-width posters lead, like a front-page banner, and within each width a picture of how the subject's things connect.
     const pictures = (list: typeof unique) => list.filter((p) => p.design.kind === 'network' || p.design.kind === 'grid');
     const banner = (list: typeof unique) => {
-      const first = pictures(list);
-      const rest = list.filter((p) => !first.includes(p));
-      return [...first, ...rest.filter((p) => p.design.wide), ...rest.filter((p) => !p.design.wide)];
+      const wide = list.filter((p) => p.design.wide);
+      const narrow = list.filter((p) => !p.design.wide);
+      const first = (l: typeof unique) => [...pictures(l), ...l.filter((p) => !pictures(l).includes(p))];
+      return [...first(wide), ...first(narrow)];
     };
     let hue = 0;
     return [...banner(fresh), ...banner(earlier)].map((p, i) => ({

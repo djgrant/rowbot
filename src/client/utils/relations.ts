@@ -110,15 +110,15 @@ function relationsOf(tables: DbSnapshot): Relation[] {
           .filter((l) => l.from && l.to),
       });
     } else if (fks.length) {
-      // A child points at its parent: each person in one department.
+      // A child points at its parent: each person in one department. A table keyed by its foreign key,
+      // like a country's GDP, only adds columns to its parent, and links nothing new.
       const key = keyColumn(name, tables);
-      if (!key) continue;
+      if (!key || fks.some((f) => f.from === key)) continue;
       for (const fk of fks) {
-        relations.push({
-          from: name,
-          to: fk.table,
-          links: t.rows.map((r) => ({ from: text(r[key]), to: text(r[fk.from]) })).filter((l) => l.from && l.to),
-        });
+        const links = t.rows.map((r) => ({ from: text(r[key]), to: text(r[fk.from]) })).filter((l) => l.from && l.to && l.from !== l.to);
+        // Only parents that gather several children make a picture worth drawing.
+        const parents = new Set(links.map((l) => l.to));
+        if (parents.size < links.length) relations.push({ from: name, to: fk.table, links });
       }
     }
   }

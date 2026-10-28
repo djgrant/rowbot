@@ -342,7 +342,7 @@ async function runWithRetries(
         content: `The last statement failed: ${error}\nEvery statement before it ran and is already in the database${made.length ? ` (tables: ${made.join(", ")})` : ""}. Output a corrected version of the failed statement, then ${remaining}. Do not repeat statements that already ran.`,
       },
     );
-    pass = await runPass(access, { system: input.system, messages: conversation }, runner, onProgress, allowed, lint);
+    pass = await runPass(access, { ...input, messages: conversation }, runner, onProgress, allowed, lint);
   }
   if (pass.failure) console.warn("Gave up after retries", pass.failure);
   return pass;
@@ -351,6 +351,8 @@ async function runWithRetries(
 // Numbers a panel makes up from the tables' shape rather than reading from them.
 const COUNT_OF_TABLE = /\(\s*select\s+count\s*\(\s*\*?\s*\)\s+from\s+["'`\[]?\w+["'`\]]?\s*\)/i;
 const LENGTH_OF_TEXT = /\blength\s*\(/i;
+const COUNT = /\bcount\s*\(/i;
+const GROUP_BY = /\bgroup\s+by\b/i;
 
 /** Why a panel would chart something that isn't a fact about the subject, if it would. */
 function lintPanel(statement: string): string | undefined {
@@ -358,6 +360,9 @@ function lintPanel(statement: string): string | undefined {
     return "A panel can't chart how many rows a table has: that counts the answer, not the subject. Chart numbers stored in the tables, or counts of links per thing with GROUP BY, or use a different visual.";
   }
   if (LENGTH_OF_TEXT.test(statement)) return "A panel can't chart the length of text; chart numbers stored in the tables.";
+  if (COUNT.test(statement) && !GROUP_BY.test(statement)) {
+    return "A panel can't make a headline figure of how many rows a query returns: that counts the answer, not the subject. Count links per thing with GROUP BY, chart numbers stored in the tables, or use a different visual.";
+  }
   return undefined;
 }
 
@@ -427,7 +432,8 @@ export async function handleChatStream(
         const modelled = await runWithRetries(
           access,
           db,
-          { system: systemPrompt, messages: conversation },
+          // Modelling the subject is the design work, so it gets more thought than the other calls.
+          { system: systemPrompt, messages: conversation, effort: "medium" },
           runner,
           onProgress,
           onRetry,
