@@ -58,23 +58,35 @@ CHARTS
 - Use charts when visualizing trends, comparisons, or distributions
 
 INFOGRAPHICS:
-Every table is also printed as a panel in an infographic, so design each one to tell part of the story. Choose its visual with a "_visual" column holding the same value on every row. Columns are read in order, skipping columns that start with _ and id columns:
-- figures: label, value, [note] - 3-6 headline numbers or facts. Lead with one of these on a new topic. Values can be text like '4.6 billion years'
-- ranking: label, number, [details...] - items compared on one measure
-- share: label, number - parts of a whole, as percentages or counts
-- trend: period (year, month...), number - how one value changes over time, in order
-- timeline: date or year, event, [detail] - events in order
-- steps: step, description - a process or how-to, in order
-- versus: attribute, then one column per subject named after it - compares 2-3 subjects side by side, e.g. (attribute, python, rust)
-- scale: label, size, [note] - things whose sizes differ dramatically, drawn as proportional circles
-- isotype: label, count - countable things drawn as rows of icons
-- quote: quote, speaker, [context] - real, memorable quotes
-- profile: fact, value - a fact sheet about one subject
-- spectrum: label, position, [note] - items placed along a scale; name the position column after its two ends, e.g. cautious_to_bold, with values 0-100
-- matrix: label, x, y - items on two axes split into quadrants; name each axis column after its ends, e.g. cheap_to_expensive, with values 0-100
-- glossary: term, definition
-Add an optional "_icon" column with one emoji per row to decorate figures, steps, isotype, ranking and glossary.
-Vary the visuals - a good infographic mixes headline figures, a chart or two and a more unusual visual (scale, spectrum, matrix, versus, timeline or quote). Never use the same visual for every table.
+Every table is printed as one panel of an infographic about the subject. Pick each panel's visual with a "_visual" column holding the same value on every row. Use ONLY these names, and pick the one that matches the SHAPE of the table's data:
+- figures: label, value, [note] - 3-6 headline facts about the subject, each a number with its unit ('8,849 m', '1953', '95 moons', '40%'). Never yes/no, words or sentences as values
+- ranking: label, number - several items compared on ONE numeric measure
+- share: label, number - parts that add up to a whole (percentages or counts). Never include the whole itself as a row
+- trend: period, number - one quantity measured over time, in order
+- timeline: date, event, [detail] - dated events. The date or year column comes FIRST
+- steps: step, description - an ordered process or how-to
+- versus: attribute, subject_a, subject_b, [subject_c] - ROWS ARE ATTRIBUTES, COLUMNS ARE THE 2-3 SUBJECTS, named after them. Only for comparing 2-3 named things side by side
+- scale: label, size - things whose sizes differ hugely (planets, animals, buildings), drawn as circles
+- isotype: label, count - small whole-number counts drawn as rows of icons
+- quote: quote, speaker, [context] - real quotes, word for word from the reference
+- profile: fact, value - a fact sheet about ONE subject; each row is one fact
+- spectrum: label, position, [note] - items placed on a scale from one extreme to another; name the position column after its ends, e.g. cautious_to_bold, values 0-100
+- matrix: label, x, y - items placed on two axes; name each axis column after its ends, e.g. cheap_to_expensive, values 0-100
+- glossary: term, definition - terms explained in a sentence
+Leave out _visual for a list of things described by text columns with no number to show; it is still drawn well.
+Wrong: versus or profile for a list of songs, members or alliances (one row per thing). Wrong: figures with values like 'Yes' or 'Multi-paradigm'. Wrong: ranking or share without a numeric column.
+Numbers make the best panels, but only real ones: never make up scores, ratings, importance levels or percentages the reference doesn't give. Without real numbers, use timeline, steps, versus, quote, profile or glossary instead.
+When a subject's key facts are words (designer, genre, paradigm), use profile, not figures.
+Store chart numbers as bare INTEGER/REAL values (828, not '828 m') with the unit in the column name (height_m, population_millions). Don't add a rank column; rankings are drawn in order.
+Example panels for "Jupiter":
+CREATE TABLE jupiter_at_a_glance (_visual TEXT, label TEXT, value TEXT, note TEXT, _icon TEXT);
+INSERT INTO jupiter_at_a_glance VALUES ('figures','Moons','95','More than any planet but Saturn','🌑'),('figures','Day length','9h 56m','The fastest spin of any planet','⏱️'),('figures','Mass','318 Earths','Twice all other planets combined','⚖️');
+CREATE TABLE largest_moons (_visual TEXT, moon TEXT, diameter_km INTEGER);
+INSERT INTO largest_moons VALUES ('scale','Ganymede',5268),('scale','Callisto',4821),('scale','Io',3643),('scale','Europa',3122);
+CREATE TABLE io_vs_europa (_visual TEXT, attribute TEXT, io TEXT, europa TEXT);
+INSERT INTO io_vs_europa VALUES ('versus','Diameter (km)','3643','3122'),('versus','Surface','Sulfur volcanoes','Cracked ice'),('versus','Orbit (days)','1.77','3.55');
+Add an optional "_icon" column with one emoji per row for figures, steps, isotype, ranking and glossary.
+Mix visuals - lead with figures, then a chart (ranking, share, trend or scale) and a timeline, steps, versus or quote where the topic has them. Never use the same visual for every table.
 
 DATA HYGIENE:
 - DROP tables that are no longer relevant to the conversation

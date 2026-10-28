@@ -1,10 +1,10 @@
-import { type Component, type JSX, For, Show, createMemo, createSignal, onCleanup, onMount } from 'solid-js';
+import { type Component, type JSX, For, Show, createEffect, createMemo, createSignal, onCleanup, onMount } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
-import { snapshots, currentSnapshotId, visibleTables, messages } from '../stores/appStore';
+import { snapshots, currentSnapshotId, visibleTables } from '../stores/appStore';
 import { designInfographic, type InfographicDesign, type InfographicItem } from '../utils/infographic';
 
 /** Spot inks, one per poster, as on a risograph. */
-const INKS = ['#e4441f', '#1f4ebf', '#0e8a6d', '#e0457b', '#e09a00', '#6b3fb6'];
+const INKS = ['#ff6b3d', '#5b8cff', '#2fc79a', '#ff6fa3', '#ffb627', '#a983ff'];
 const WAFFLE_CELLS = 100;
 const MIN_POSTER_WIDTH = 400;
 const POSTER_GAP = 40;
@@ -14,6 +14,8 @@ const MATRIX_LABEL_WIDTH = 60;
 const MATRIX_LABEL_HEIGHT = 13;
 const TREND_LABELS = 12;
 const TREND_ALL_VALUES = 8;
+// Spot-ink fills, so neighbouring circles differ without a glaring light one.
+const ORB_FILLS = [0, 6, 2, 4];
 
 const percent = (ratio: number) => {
   const pct = ratio * 100;
@@ -133,19 +135,23 @@ const Share: Component<VisualProps> = (props) => {
 /** Columns in order, with the peak picked out in spot ink. */
 const Trend: Component<VisualProps> = (props) => {
   const items = () => props.design.items;
-  const peak = createMemo(() => Math.max(...items().map((i) => i.ratio)));
+  // Only the first of tied peaks is picked out.
+  const peakIndex = createMemo(() => {
+    const ratios = items().map((i) => i.ratio);
+    return ratios.indexOf(Math.max(...ratios));
+  });
   const every = () => Math.ceil(items().length / TREND_LABELS);
   const last = () => items().length - 1;
-  const showValue = (i: number, item: InfographicItem) =>
-    items().length <= TREND_ALL_VALUES || i === 0 || i === last() || item.ratio === peak();
+  const showValue = (i: number) =>
+    items().length <= TREND_ALL_VALUES || i === 0 || i === last() || i === peakIndex();
 
   return (
     <div class="ig-trend">
       <For each={items()}>
         {(item, i) => (
-          <div class="ig-col" classList={{ peak: item.ratio === peak() }} style={{ '--ratio': item.ratio, ...delay(i(), 40) }}>
+          <div class="ig-col" classList={{ peak: i() === peakIndex() }} style={{ '--ratio': item.ratio, ...delay(i(), 40) }}>
             <div class="ig-col-plot">
-              <span class="ig-col-value" classList={{ hidden: !showValue(i(), item) }}>{item.display}</span>
+              <span class="ig-col-value" classList={{ hidden: !showValue(i()) }}>{item.display}</span>
               <span class="ig-col-bar" />
             </div>
             <span class="ig-col-label" classList={{ hidden: i() % every() !== 0 && i() !== last() }}>
@@ -253,7 +259,7 @@ const Scale: Component<VisualProps> = (props) => (
     <For each={props.design.items}>
       {(item, i) => (
         <figure class="ig-orb-wrap" style={{ '--ratio': item.ratio, ...delay(i(), 90) }}>
-          <span class={`ig-orb ig-fill-${i() % 4}`} />
+          <span class={`ig-orb ig-fill-${ORB_FILLS[i() % ORB_FILLS.length]}`} />
           <figcaption>
             <span class="ig-orb-label"><Label text={item.label} links={props.links} /></span>
             <span class="ig-orb-value">{item.display}</span>
@@ -501,12 +507,7 @@ const VISUALS: Record<InfographicDesign['kind'], Component<VisualProps>> = {
 
 const Poster: Component<{ design: InfographicDesign; ink: string; links: Record<string, string> }> = (props) => (
   <article class={`ig-poster ig-${props.design.kind}-poster`} classList={{ wide: props.design.wide }} style={{ '--spot': props.ink }}>
-    <header class="ig-header">
-      <Show when={props.design.measure}>
-        <span class="ig-kicker">{props.design.measure}</span>
-      </Show>
-      <h2 class="ig-title">{props.design.title}</h2>
-    </header>
+    <h2 class="ig-title">{props.design.title}</h2>
 
     <Show when={props.design.hero}>
       {(hero) => (
@@ -541,13 +542,14 @@ const Slot: Component<{
   observer: ResizeObserver;
   id: string;
   style: JSX.CSSProperties;
+  settled: boolean;
   children: JSX.Element;
 }> = (props) => {
   let ref: HTMLDivElement | undefined;
   onMount(() => props.observer.observe(ref!));
   onCleanup(() => props.observer.unobserve(ref!));
   return (
-    <div ref={ref} class="ig-slot" data-id={props.id} style={props.style}>
+    <div ref={ref} class="ig-slot" classList={{ settled: props.settled }} data-id={props.id} style={props.style}>
       {props.children}
     </div>
   );
@@ -593,14 +595,6 @@ const InfographicView: Component = () => {
     return [...designs.filter((p) => p.design.wide), ...designs.filter((p) => !p.design.wide)];
   });
 
-  const sources = createMemo(() => messages.find((m) => m.snapshotId === currentSnapshotId())?.sources ?? []);
-  const dateline = new Date().toLocaleDateString(undefined, {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  });
-
   // Each poster drops into the currently shortest column; wide ones span them all.
   const layout = createMemo(() => {
     const w = width();
@@ -639,15 +633,18 @@ const InfographicView: Component = () => {
         </div>
       </Show>
       <div class="ig-sheet" classList={{ hidden: !posters().length }}>
-        <header class="ig-masthead">
-          <span>{dateline}</span>
-        </header>
         <div ref={gridRef} class="ig-grid" style={{ height: `${layout().height}px` }}>
           <For each={posters()}>
             {(p) => {
               const pos = () => layout().positions.get(p.design.table);
+              // Moves animate only once a poster has been placed, so it doesn't fly in from the corner.
+              const [settled, setSettled] = createSignal(false);
+              createEffect(() => {
+                if (pos()?.measured && !settled()) requestAnimationFrame(() => requestAnimationFrame(() => setSettled(true)));
+              });
               return (
                 <Slot
+                  settled={settled()}
                   observer={heightObserver}
                   id={p.design.table}
                   style={{
@@ -662,18 +659,6 @@ const InfographicView: Component = () => {
             }}
           </For>
         </div>
-        <Show when={sources().length}>
-          <footer class="ig-credits">
-            <span class="ig-credits-label">Sources</span>
-            <For each={sources()}>
-              {(source) => (
-                <a href={source.url} target="_blank" rel="noopener noreferrer">
-                  {source.title}
-                </a>
-              )}
-            </For>
-          </footer>
-        </Show>
       </div>
     </div>
   );

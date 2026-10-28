@@ -158,13 +158,28 @@ function formatValue(raw: unknown): string {
   return formatNumber(n);
 }
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** Writes an ISO date as 7 Jan 1610; a 1 January date is usually a stand-in for the year. */
+function formatDate(value: string): string | null {
+  const match = value.match(/^(\d{3,4})-(\d{2})(?:-(\d{2}))?$/);
+  if (!match) return null;
+  const [, year, month, day] = match;
+  const name = MONTHS[Number(month) - 1];
+  if (!name) return null;
+  if (!day) return `${name} ${year}`;
+  if (month === '01' && day === '01') return year!;
+  return `${Number(day)} ${name} ${year}`;
+}
+
 function cell(row: Row, col?: Column): string {
   const value = col ? row[col.name] : null;
   return value == null ? '' : String(value).trim();
 }
 
 function isIdColumn(col: Column): boolean {
-  if (/(^id$|_id$|^id_)/i.test(col.name)) return true;
+  // A rank only restates the order the visual already shows.
+  if (/(^id$|_id$|^id_|^rank(ing)?$|^position$)/i.test(col.name)) return true;
   // A TEXT primary key is usually the name itself.
   return !!col.pk && /int/i.test(col.type);
 }
@@ -172,6 +187,12 @@ function isIdColumn(col: Column): boolean {
 function isYearColumn(name: string, values: number[]): boolean {
   if (!/(year|founded|born|built|released|created|established|date|since)/i.test(name)) return false;
   return values.length > 0 && values.every((v) => Number.isInteger(v) && v > -5000 && v < 3000);
+}
+
+/** A year column, or whole numbers that all fall in recent centuries, like 1963. */
+function isYearLike(col: Column, t: { numeric: Map<string, number[]> }): boolean {
+  const values = t.numeric.get(col.name) ?? [];
+  return isYearColumn(col.name, values) || (values.length > 0 && values.every((v) => Number.isInteger(v) && v >= 1500 && v <= 2100));
 }
 
 function isPercentColumn(name: string, values: number[]): boolean {
@@ -293,15 +314,25 @@ class TableReader {
 // Each reads its columns in order, as the prompt describes, and returns null
 // when the table doesn't have what it needs.
 
+const MAX_FIGURE_LENGTH = 16;
+
 function figures(t: TableReader): InfographicDesign | null {
-  const [label, value, note] = t.columns;
-  if (!label || !value) return null;
+  const [label, value, ...rest] = t.columns;
+  // label, value, unit and note at most; wider tables are records of things.
+  if (!label || !value || rest.length > 2) return null;
+  // A short third column is the value's unit, as in (Elevation, 8848, m).
+  const unit = rest[0] && t.rows.every((row) => /^[^\s\d]{0,6}$/.test(cell(row, rest[0]))) ? rest.shift() : undefined;
+  const note = rest[0];
+  // Headline figures are numbers or short quantities, not prose or yes/no.
+  const values = t.rows.map((row) => cell(row, value));
+  const quantities = values.filter((v) => /\d/.test(v) && v.length <= MAX_FIGURE_LENGTH);
+  if (quantities.length < Math.ceil(values.length / 2)) return null;
   return t.design('figures', {
     wide: true,
     items: t.rows.slice(0, MAX_FIGURES).map((row) => ({
       label: cell(row, label),
       value: toNumber(row[value.name]),
-      display: formatValue(row[value.name]),
+      display: [formatValue(row[value.name]), cell(row, unit)].filter(Boolean).join(' '),
       ratio: 1,
       details: [],
       note: cell(row, note) || undefined,
@@ -323,17 +354,8 @@ function ranking(
   const rows = order === 'value'
     ? [...t.rows].sort((a, b) => (toNumber(b[name]) ?? -Infinity) - (toNumber(a[name]) ?? -Infinity))
     : t.rows;
-  const total = measure.values.reduce((a, b) => a + b, 0);
-  const stats: InfographicStat[] = [];
-  if (!percent && measure.values.every((v) => v >= 0) && rows.length > 1) {
-    stats.push({ label: `Total ${humanize(name)}`, value: formatNumber(total) });
-  }
-  if (!percent && rows.length > 1) {
-    stats.push({ label: `Average ${humanize(name)}`, value: formatNumber(total / measure.values.length) });
-  }
   return t.design('ranking', {
     measure: humanize(name),
-    stats,
     items: rows.slice(0, MAX_ITEMS).map((row) => {
       const value = toNumber(row[name]);
       return {
@@ -414,13 +436,12 @@ function timeline(
   const max = measure ? Math.max(...measure.values.map(Math.abs), 0) || 1 : 1;
   return t.design('timeline', {
     measure: measure ? humanize(measure.col.name) : null,
-    hero: years && years.length > 1 ? { value: `${formatValue(Math.min(...years))}–${formatValue(Math.max(...years))}` } : null,
     items: rows.slice(0, MAX_ITEMS).map((row) => {
       const value = measure ? toNumber(row[measure.col.name]) : null;
       return {
         label: cell(row, event) || '—',
         value,
-        display: formatValue(row[when.name]),
+        display: formatDate(cell(row, when)) ?? formatValue(row[when.name]),
         ratio: measure ? Math.abs(value ?? 0) / max : 1,
         details: [
           ...(measure && value !== null ? [{ label: humanize(measure.col.name), value: formatValue(value) }] : []),
@@ -455,6 +476,8 @@ function steps(t: TableReader): InfographicDesign | null {
 function versus(t: TableReader): InfographicDesign | null {
   const [attribute, ...subjects] = t.columns;
   if (!attribute || subjects.length < 2) return null;
+  // Each row is a different attribute; repeats mean it's really a list of things.
+  if (new Set(t.rows.map((row) => cell(row, attribute))).size < t.rows.length) return null;
   const compared = subjects.slice(0, 3);
   return t.design('versus', {
     subjects: compared.map((c) => humanize(c.name)),
@@ -619,7 +642,10 @@ function glossary(t: TableReader, term: Column, definition: Column, rest: Column
 /** Builds the visual the model asked for, reading its columns in order. */
 function requested(t: TableReader, visual: Visual): InfographicDesign | null {
   const label = t.first(false) ?? t.columns[0];
-  const measure = t.measure(t.first(true, label));
+  // Years place things in time; they're rarely what a chart compares.
+  const numbers = t.columns.filter((c) => c !== label && t.isNumeric(c));
+  const measureCol = numbers.find((c) => !isYearLike(c, t));
+  const measure = t.measure(measureCol);
   switch (visual) {
     case 'figures':
       return figures(t);
@@ -630,10 +656,14 @@ function requested(t: TableReader, visual: Visual): InfographicDesign | null {
     case 'trend': {
       const x = t.columns[0];
       const y = t.measure(t.first(true, x));
-      return x && y ? trend(t, x, y) : null;
+      // A trend runs over periods; anything else is better compared as a ranking.
+      const periods = x && t.rows.every((row) => t.isNumeric(x) || DATE_LIKE.test(cell(row, x)) || PERIOD.test(cell(row, x)));
+      return x && y && periods && t.rows.length >= MIN_TREND_POINTS ? trend(t, x, y) : null;
     }
     case 'timeline': {
-      const [when, event, ...rest] = t.columns;
+      // The date usually comes first, but take whichever column holds dates.
+      const when = t.columns.find((c) => t.rows.every((row) => DATE_LIKE.test(cell(row, c))));
+      const [event, ...rest] = t.others(when);
       return when && event ? timeline(t, when, event, rest) : null;
     }
     case 'steps':
@@ -649,7 +679,9 @@ function requested(t: TableReader, visual: Visual): InfographicDesign | null {
       return text ? quote(t, text, speaker, context) : null;
     }
     case 'profile':
-      return t.rows.length === 1 && t.columns.length > 2 ? profileOfRow(t) : profile(t);
+      if (t.rows.length === 1 && t.columns.length > 2) return profileOfRow(t);
+      // Many columns over several rows is a list of things, not one fact sheet.
+      return t.columns.length <= 3 ? profile(t) : null;
     case 'spectrum':
       return spectrum(t);
     case 'matrix':
@@ -661,6 +693,9 @@ function requested(t: TableReader, visual: Visual): InfographicDesign | null {
   }
 }
 
+const PERIOD = /^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|mon|tue|wed|thu|fri|sat|sun|q[1-4]|week|day|month|year|h[12])/i;
+const MIN_TREND_POINTS = 3;
+const DATE_LIKE = /^(c\.\s*)?-?\d{1,4}(\s*(BC|BCE|AD|CE))?$|\b\d{3,4}\b/i;
 const SIZE_MEASURE = /(diameter|radius|size|area|mass|weight|height|length|volume|width)/i;
 const FACT_COLUMN = /^(fact|attribute|property|key|metric|stat|feature|field|characteristic|aspect)s?$/i;
 const STEP_COLUMN = /^(step|stage|phase)s?(_?(number|no|num|order))?$|^order$/i;
@@ -706,7 +741,8 @@ function inferred(t: TableReader, foreignKeyColumns: Set<string>): InfographicDe
     if (percent && measure.values.every((v) => v >= 0) && t.rows.length >= 2 && t.rows.length <= MAX_SHARE_ITEMS) {
       return share(t, labelCol, measure);
     }
-    if (yearCol) {
+    // Sizes are compared, even when each thing also has a year.
+    if (yearCol && !SIZE_MEASURE.test(name)) {
       // A series by year with no names of its own is a trend; named events are a timeline.
       if (labelCol === yearCol.col || !text.length) return trend(t, yearCol.col, measure);
       return timeline(t, yearCol.col, labelCol, rest(yearCol.col), measure);
