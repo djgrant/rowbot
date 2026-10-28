@@ -52,9 +52,21 @@ const ViewerPanel: Component = () => {
               </CenteredContainer>
             }
           >
-            <div class="ld-page">
-              <LoadingStage />
-            </div>
+            {/* Set in the infographic's own frame, so nothing moves when its first posters arrive. */}
+            <Show
+              when={viewMode() === 'infographic'}
+              fallback={
+                <div class="ld-page">
+                  <LoadingStage />
+                </div>
+              }
+            >
+              <div class="infographic-view">
+                <div class="ig-sheet">
+                  <LoadingStage />
+                </div>
+              </div>
+            </Show>
           </Show>
         }
       >

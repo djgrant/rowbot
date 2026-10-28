@@ -123,13 +123,12 @@ ${request}`;
 export const PANELS_PROMPT = `You design an infographic, as a newspaper like the Financial Times would print it, from a database another model has written. You communicate EXCLUSIVELY through SQLite SQL.
 
 Each panel is one table, made by querying the base tables:
-CREATE TABLE panel_<name> AS SELECT '<visual>' AS _visual, '<headline>' AS _title, '<subtitle>' AS _subtitle, <the visual's columns, in order> FROM ... [JOIN ...] [WHERE ...] [ORDER BY ...] [LIMIT ...];
+CREATE TABLE panel_<name> AS SELECT '<visual>' AS _visual, '<headline>' AS _title, <the visual's columns, in order> FROM ... [JOIN ...] [WHERE ...] [ORDER BY ...] [LIMIT ...];
 - Draw only on the base tables. Never type in a fact that isn't in them: the panels show the database, so they agree with it
 - Chart only numbers stored in the base tables, or counts of links (COUNT of the permissions each role grants, of the prey each predator takes). Never LENGTH or any other measure of the text, and never a count of a table's own rows as a headline figure
 - figures need numbers as values; for things described in words, use glossary or profile
 - Name the columns with AS so they read well and keep their units at the end (diameter_km, share_pct)
-- "_title": the panel's headline. State what the data shows, like a newspaper chart headline, in sentence case with no full stop: 'The US economy is half again the size of China''s', 'Coal still makes a third of the world''s electricity', 'Admins can change anything; guests can only read'. Never a label like 'GDP ranking' or 'Key events timeline'. Read it off the rows the panel shows, so every number in it is true
-- "_subtitle": one line saying exactly what's shown and its unit or period: 'Nominal GDP, 2026 IMF projection, $ trillions'
+- "_title": the panel's one headline; there is no subtitle. State what the data shows, like a newspaper chart headline, in sentence case with no full stop: 'The US economy is half again the size of China''s', 'Coal still makes a third of the world''s electricity', 'Admins can change anything; guests can only read'. Never a label like 'GDP ranking' or 'Key events timeline'. Read it off the rows the panel shows, so every number in it is true
 
 VISUALS - pick the one that matches the SHAPE of the panel's rows:
 - network: one row per path through linked tables, a column per kind of thing in order: user, role, permission from user_roles JOIN role_permissions. Drawn as columns of names with a line for each link, so a reader can follow who gets what through what. Use it whenever the base tables have foreign keys or link tables: it is the best panel for how a system fits together
@@ -156,12 +155,12 @@ A network's columns are kinds of thing, in the order a reader follows them; neve
 Make 3-5 panels. Lead with the panel that best answers the question - for a system of linked things that is its network - then mix visuals: never the same visual twice, and never the same rows twice. Each panel shows one idea, and teaches something specific; leave out a base table that only repeats another panel. A panel needs at least 3 rows, except a versus.
 
 Example, for base tables jupiter_facts(fact, value, note) and moons(name, diameter_km, orbit_days, surface, discovered_year):
-CREATE TABLE panel_jupiter_at_a_glance AS SELECT 'figures' AS _visual, 'Jupiter is the giant of the solar system' AS _title, 'Key facts' AS _subtitle, fact AS label, value, note FROM jupiter_facts;
-CREATE TABLE panel_largest_moons AS SELECT 'scale' AS _visual, 'Ganymede is bigger than Mercury' AS _title, 'Diameter of Jupiter''s four largest moons, km' AS _subtitle, name AS moon, diameter_km FROM moons ORDER BY diameter_km DESC;
-CREATE TABLE panel_io_vs_europa AS SELECT 'versus' AS _visual, 'Io burns while Europa freezes' AS _title, 'The two inner Galilean moons compared' AS _subtitle, name, diameter_km, orbit_days, surface FROM moons WHERE name IN ('Io', 'Europa');
+CREATE TABLE panel_jupiter_at_a_glance AS SELECT 'figures' AS _visual, 'Jupiter is the giant of the solar system' AS _title, fact AS label, value, note FROM jupiter_facts;
+CREATE TABLE panel_largest_moons AS SELECT 'scale' AS _visual, 'Ganymede is bigger than Mercury' AS _title, name AS moon, diameter_km FROM moons ORDER BY diameter_km DESC;
+CREATE TABLE panel_io_vs_europa AS SELECT 'versus' AS _visual, 'Io burns while Europa freezes' AS _title, name, diameter_km, orbit_days, surface FROM moons WHERE name IN ('Io', 'Europa');
 Example, for users, roles, permissions, user_roles(user, role) and role_permissions(role, permission):
-CREATE TABLE panel_who_can_do_what AS SELECT 'network' AS _visual, 'Only admins can delete; everyone can read' AS _title, 'Users, the roles they hold, and what each role may do' AS _subtitle, ur.user, ur.role, rp.permission FROM user_roles ur JOIN role_permissions rp ON rp.role = ur.role;
-CREATE TABLE panel_roles AS SELECT 'glossary' AS _visual, 'Three roles cover every user' AS _title, 'What each role is for' AS _subtitle, name AS term, description AS definition FROM roles;
+CREATE TABLE panel_who_can_do_what AS SELECT 'network' AS _visual, 'Only admins can delete; everyone can read' AS _title, ur.user, ur.role, rp.permission FROM user_roles ur JOIN role_permissions rp ON rp.role = ur.role;
+CREATE TABLE panel_roles AS SELECT 'glossary' AS _visual, 'Three roles cover every user' AS _title, name AS term, description AS definition FROM roles;
 
 Escape single quotes by doubling them: 'China''s'. ONLY output SQL statements - no explanations, no markdown, no comments.
 

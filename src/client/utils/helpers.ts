@@ -73,7 +73,7 @@ export function getMessageSql(msg: any, snapshots: Record<string, Snapshot>): st
 }
 
 // The infographic palette, so a table keeps its colour across views.
-const TABLE_COLORS = ['#ef8a5b', '#6ea8dc', '#e3be5c', '#93c47d', '#b49ad8', '#5dbfb2'];
+const TABLE_COLORS = ['#ff8661', '#5fb2ff', '#ffc93c', '#8edc5a', '#b59cff', '#3cc8d8'];
 
 export function getChartColor(index: number, alpha: number): string {
   const colors = [

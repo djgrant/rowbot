@@ -31,15 +31,15 @@
 }
 
 :root {
-  /* One palette for the chrome and the infographics: warm ink on a near-black ground. */
-  --bg: #131211;
-  --surface: #181715;
-  --surface2: #22201d;
-  --border: #2f2c28;
+  /* One palette for the chrome and the infographics: bright ink on a deep blue ground. */
+  --bg: #0e1320;
+  --surface: #131a2a;
+  --surface2: #1b2438;
+  --border: #28324a;
   --border-subtle: #000;
-  --text: #ece7df;
-  --text-dim: #9a948a;
-  --accent: #ef8a5b;
+  --text: #eef1f7;
+  --text-dim: #97a1b8;
+  --accent: #ff8661;
   --accent-dim: color-mix(in srgb, var(--accent) 16%, transparent);
   --accent-highlight: color-mix(in srgb, var(--accent) 30%, transparent);
   --font-ui: -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Segoe UI", Roboto, sans-serif;
@@ -2782,11 +2782,11 @@ tr.ref-highlight {
   --ig-sans: var(--font-ui);
   /* The chart palette, in the order series take it: the accent leads. */
   --spot: var(--accent);
-  --spot-2: #45b9c4;
-  --spot-3: #eeb43f;
-  --spot-4: #e0608f;
-  --spot-5: #a9c94c;
-  --spot-6: #8f86f2;
+  --spot-2: #3cc8d8;
+  --spot-3: #ffc93c;
+  --spot-4: #ff6fa5;
+  --spot-5: #8edc5a;
+  --spot-6: #9d8cff;
   --muted: color-mix(in srgb, var(--ink) 34%, var(--ground));
   flex: 1;
   min-height: 0;
@@ -2797,15 +2797,10 @@ tr.ref-highlight {
 }
 
 .ig-sheet {
-  padding: 28px 0 44px;
+  padding: 0 0 44px;
   color: var(--ink);
   font-family: var(--ig-sans);
   font-variant-numeric: tabular-nums lining-nums;
-  animation: ig-rise 0.4s ease-out both;
-}
-
-.ig-sheet.hidden {
-  display: none;
 }
 
 .ig-grid {
@@ -2824,43 +2819,14 @@ tr.ref-highlight {
   left: 0;
 }
 
-.ig-slot.settled {
-  transition: transform 0.25s ease-out;
-}
-
-@keyframes ig-rise {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: none; }
-}
-
-@keyframes ig-grow {
-  from { transform: scaleX(0); }
-  to { transform: scaleX(1); }
-}
-
-@keyframes ig-grow-up {
-  from { transform: scaleY(0); }
-  to { transform: scaleY(1); }
-}
-
-@keyframes ig-pop {
-  from { opacity: 0; transform: scale(0); }
-  to { opacity: 1; transform: scale(1); }
-}
-
 @keyframes ig-fade {
   from { opacity: 0; }
   to { opacity: 1; }
 }
 
-@keyframes ig-draw {
-  from { stroke-dashoffset: 1; }
-  to { stroke-dashoffset: 0; }
-}
-
 .ig-poster {
   /* Each poster is a panel tinted with the colour its chart is drawn in, a little deeper at the top. */
-  --ground: color-mix(in oklab, var(--spot) 10%, #161513);
+  --ground: color-mix(in oklab, var(--spot) 10%, #121a2b);
   --muted: color-mix(in srgb, var(--ink) 30%, var(--ground));
   --rule: color-mix(in srgb, var(--ink) 10%, transparent);
   container-type: inline-size;
@@ -2880,24 +2846,15 @@ tr.ref-highlight {
 .ig-poster[data-tone="3"] { --spot: var(--spot-4); }
 .ig-poster[data-tone="4"] { --spot: var(--spot-5); }
 .ig-poster[data-tone="5"] { --spot: var(--spot-6); }
-.ig-poster[data-tone="neutral"] { --ground: #1c1b19; background: var(--ground); }
+.ig-poster[data-tone="neutral"] { --ground: #172036; background: var(--ground); }
 
 /* The lead story is set on a deeper tint. */
 .ig-poster.lead {
-  --ground: color-mix(in oklab, var(--spot) 18%, #151412);
+  --ground: color-mix(in oklab, var(--spot) 18%, #111827);
 }
 
 .ig-poster.lead[data-tone="neutral"] {
-  --ground: #211f1c;
-}
-
-.ig-head::before {
-  content: "";
-  width: 32px;
-  height: 4px;
-  margin-bottom: 10px;
-  border-radius: 1px;
-  background: var(--spot);
+  --ground: #1b2540;
 }
 
 .ig-poster a {
@@ -2914,7 +2871,16 @@ tr.ref-highlight {
 .ig-head {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+}
+
+/* A short rule in the panel's colour under its headline. */
+.ig-head::after {
+  content: "";
+  width: 32px;
+  height: 4px;
+  margin-top: 12px;
+  border-radius: 1px;
+  background: var(--spot);
 }
 
 .ig-title {
@@ -2929,14 +2895,6 @@ tr.ref-highlight {
 
 .ig-poster.wide .ig-title {
   font-size: 29px;
-}
-
-.ig-dek {
-  max-width: 62ch;
-  font-size: 14px;
-  line-height: 1.45;
-  color: var(--ink-soft);
-  text-wrap: pretty;
 }
 
 .ig-hero {
@@ -3030,8 +2988,6 @@ tr.ref-highlight {
   min-width: 2px;
   background: var(--spot);
   transform-origin: left;
-  animation: ig-grow 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-  animation-delay: var(--delay, 0ms);
 }
 
 /* Figures */
@@ -3047,8 +3003,6 @@ tr.ref-highlight {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  animation: ig-rise 0.45s ease-out both;
-  animation-delay: var(--delay, 0ms);
 }
 
 .ig-figure-value {
@@ -3098,8 +3052,6 @@ tr.ref-highlight {
   align-items: center;
   gap: 14px;
   min-height: 28px;
-  animation: ig-fade 0.4s ease-out both;
-  animation-delay: var(--delay, 0ms);
 }
 
 .ig-rank-name {
@@ -3140,8 +3092,6 @@ tr.ref-highlight {
   height: 20px;
   background: var(--spot);
   transform-origin: left;
-  animation: ig-grow 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-  animation-delay: var(--delay, 0ms);
 }
 
 .ig-rank-row.negative .ig-rank-bar {
@@ -3188,8 +3138,6 @@ tr.ref-highlight {
 }
 
 .ig-cell {
-  animation: ig-pop 0.25s ease-out both;
-  animation-delay: var(--delay, 0ms);
 }
 
 .ig-legend {
@@ -3287,12 +3235,9 @@ tr.ref-highlight {
   stroke-width: 2.5;
   stroke-linejoin: round;
   stroke-linecap: round;
-  stroke-dasharray: 1;
-  animation: ig-draw 1s cubic-bezier(0.4, 0, 0.2, 1) both;
 }
 
 .ig-line-area {
-  animation: ig-fade 1.2s ease-out both;
 }
 
 .ig-line-dot {
@@ -3366,8 +3311,6 @@ tr.ref-highlight {
   min-height: 2px;
   background: color-mix(in srgb, var(--spot) 38%, var(--ground));
   transform-origin: bottom;
-  animation: ig-grow-up 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-  animation-delay: var(--delay, 0ms);
 }
 
 .ig-col.peak .ig-col-bar {
@@ -3391,8 +3334,6 @@ tr.ref-highlight {
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
-  animation: ig-fade 0.4s ease-out both;
-  animation-delay: calc(var(--delay, 0ms) + 300ms);
 }
 
 .ig-col.peak .ig-col-value {
@@ -3474,8 +3415,6 @@ tr.ref-highlight {
   display: grid;
   grid-template-columns: subgrid;
   align-items: center;
-  animation: ig-fade 0.4s ease-out both;
-  animation-delay: var(--delay, 0ms);
 }
 
 .ig-span-name {
@@ -3510,8 +3449,6 @@ tr.ref-highlight {
   width: max(4px, calc((var(--end) - var(--start)) * 100%));
   background: var(--spot);
   transform-origin: left;
-  animation: ig-grow 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-  animation-delay: var(--delay, 0ms);
 }
 
 /* Timeline */
@@ -3539,8 +3476,6 @@ tr.ref-highlight {
   display: grid;
   grid-template-columns: var(--date-width) 1fr;
   gap: 30px;
-  animation: ig-rise 0.4s ease-out both;
-  animation-delay: var(--delay, 0ms);
 }
 
 .ig-tl-date {
@@ -3594,8 +3529,6 @@ tr.ref-highlight {
   display: grid;
   grid-template-columns: 28px 1fr;
   gap: 14px;
-  animation: ig-rise 0.4s ease-out both;
-  animation-delay: var(--delay, 0ms);
 }
 
 .ig-step:not(:last-child)::before {
@@ -3749,7 +3682,6 @@ tr.ref-highlight {
   min-width: 2px;
   background: var(--series);
   transform-origin: left;
-  animation: ig-grow 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
 .ig-versus-duel .ig-vs-cell.ig-vs-0 .ig-vs-bar {
@@ -3771,8 +3703,6 @@ tr.ref-highlight {
   align-items: center;
   gap: 8px;
   max-width: var(--orb-max);
-  animation: ig-rise 0.45s ease-out both;
-  animation-delay: var(--delay, 0ms);
 }
 
 .ig-orb {
@@ -3843,8 +3773,6 @@ tr.ref-highlight {
 
 .ig-iso-icon {
   display: inline-block;
-  animation: ig-pop 0.3s ease-out both;
-  animation-delay: var(--delay, 0ms);
 }
 
 .ig-iso-icon.partial {
@@ -3876,8 +3804,6 @@ tr.ref-highlight {
   gap: 10px;
   padding-left: 16px;
   border-left: 3px solid var(--spot);
-  animation: ig-rise 0.45s ease-out both;
-  animation-delay: var(--delay, 0ms);
 }
 
 .ig-quote-text {
@@ -3921,8 +3847,6 @@ tr.ref-highlight {
   gap: 16px;
   padding: 8px 0;
   border-bottom: 1px solid var(--rule);
-  animation: ig-fade 0.35s ease-out both;
-  animation-delay: var(--delay, 0ms);
 }
 
 .ig-fact:first-child {
@@ -3982,8 +3906,6 @@ tr.ref-highlight {
   display: flex;
   flex-direction: column;
   gap: 7px;
-  animation: ig-rise 0.4s ease-out both;
-  animation-delay: var(--delay, 0ms);
 }
 
 .ig-spec-track {
@@ -4055,8 +3977,6 @@ tr.ref-highlight {
 }
 
 .ig-mx-point {
-  animation: ig-pop 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-  animation-delay: var(--delay, 0ms);
 }
 
 .ig-mx-dot {
@@ -4087,8 +4007,6 @@ tr.ref-highlight {
   gap: 3px;
   padding: 11px 0;
   border-top: 1px solid var(--rule);
-  animation: ig-rise 0.4s ease-out both;
-  animation-delay: var(--delay, 0ms);
 }
 
 .ig-entry:first-child {
@@ -4123,8 +4041,6 @@ tr.ref-highlight {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  animation: ig-rise 0.4s ease-out both;
-  animation-delay: var(--delay, 0ms);
 }
 
 .ig-card-label {
@@ -4152,7 +4068,7 @@ tr.ref-highlight {
   }
 
   .ig-sheet {
-    padding: 8px 0 28px;
+    padding: 0 0 28px;
   }
 
   .ig-figures {
@@ -4165,14 +4081,6 @@ tr.ref-highlight {
 
   .ig-waffle {
     max-width: 220px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ig-sheet,
-  .ig-sheet * {
-    animation: none !important;
-    transition: none !important;
   }
 }
 
@@ -4217,7 +4125,6 @@ tr.ref-highlight {
   stroke: color-mix(in srgb, var(--series) 45%, var(--ground));
   stroke-width: 1.5;
   transition: stroke 0.15s, opacity 0.15s;
-  animation: ig-fade 0.6s ease-out both 0.2s;
 }
 
 .ig-network.focused .ig-net-link {
@@ -4244,8 +4151,6 @@ tr.ref-highlight {
   text-align: left;
   cursor: default;
   transition: opacity 0.15s, background 0.15s;
-  animation: ig-rise 0.35s ease-out both;
-  animation-delay: var(--delay);
 }
 
 .ig-net-node:focus-visible {
@@ -4365,8 +4270,6 @@ tr.ref-highlight {
   height: 12px;
   border-radius: 50%;
   background: var(--series);
-  animation: ig-pop 0.3s ease-out both;
-  animation-delay: var(--delay);
 }
 
 .ig-gt-wrap .ig-series-key .ig-swatch {
@@ -4383,21 +4286,16 @@ tr.ref-highlight {
   padding: 36px var(--layout-gutter) 0;
 }
 
-.infographic-view .ld-page {
-  padding: 28px 0 0;
-}
-
 .ld-stage {
   display: flex;
   flex-direction: column;
   gap: 16px;
   color: var(--text-dim);
   font-family: var(--font-ui);
-  animation: ig-fade 0.6s ease-out both;
 }
 
 .ld-stage.compact {
-  margin-bottom: 18px;
+  margin-bottom: 16px;
 }
 
 .ld-status {
@@ -4451,14 +4349,12 @@ tr.ref-highlight {
   height: 300px;
   padding: 26px 28px 30px;
   border-radius: 6px;
-  background: color-mix(in oklab, var(--ld-spot) 5%, #161513);
+  background: color-mix(in oklab, var(--ld-spot) 5%, #121a2b);
   overflow: hidden;
-  animation: ig-fade 0.8s ease-out both;
-  animation-delay: calc(var(--i) * 140ms);
 }
 
-.ld-ghost:nth-child(2) { --ld-spot: var(--spot-2, #4fb3bf); }
-.ld-ghost:nth-child(3) { --ld-spot: var(--spot-3, #e8b04a); }
+.ld-ghost:nth-child(2) { --ld-spot: var(--spot-2, #3cc8d8); }
+.ld-ghost:nth-child(3) { --ld-spot: var(--spot-3, #ffc93c); }
 
 /* One sheen crosses each panel in turn, slowly. */
 .ld-ghost::after {
@@ -4481,9 +4377,8 @@ tr.ref-highlight {
   background: color-mix(in srgb, var(--text) 7%, transparent);
 }
 
-.ld-bar.tab { width: 32px; height: 4px; margin-bottom: 4px; background: color-mix(in srgb, var(--ld-spot) 45%, transparent); }
+.ld-bar.tab { width: 32px; height: 4px; margin-top: 2px; background: color-mix(in srgb, var(--ld-spot) 45%, transparent); }
 .ld-bar.title { width: 70%; height: 18px; }
-.ld-bar.dek { width: 44%; height: 9px; }
 
 .ld-block {
   flex: 1;

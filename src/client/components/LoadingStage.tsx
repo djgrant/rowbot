@@ -44,9 +44,8 @@ const LoadingStage: Component<{ compact?: boolean }> = (props) => (
         <For each={Array.from({ length: GHOSTS }, (_, i) => i)}>
           {(i) => (
             <div class="ld-ghost" style={{ '--i': i }}>
-              <span class="ld-bar tab" />
               <span class="ld-bar title" />
-              <span class="ld-bar dek" />
+              <span class="ld-bar tab" />
               <span class="ld-block" />
             </div>
           )}

@@ -286,11 +286,11 @@ const TableViewer: Component<{ showTabs: boolean }> = (props) => {
                 responsive: true,
                 maintainAspectRatio: false,
                 plugins: {
-                  legend: { labels: { color: '#ece7df' } },
+                  legend: { labels: { color: '#eef1f7' } },
                 },
                 scales: {
-                  x: { ticks: { color: '#9a948a' }, grid: { color: '#2f2c28' } },
-                  y: { ticks: { color: '#9a948a' }, grid: { color: '#2f2c28' } },
+                  x: { ticks: { color: '#97a1b8' }, grid: { color: '#28324a' } },
+                  y: { ticks: { color: '#97a1b8' }, grid: { color: '#28324a' } },
                 },
               },
             });
