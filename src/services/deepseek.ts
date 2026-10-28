@@ -6,53 +6,54 @@
 
 export const DEEPSEEK_MODEL_ID = "@cf/deepseek-ai/deepseek-v4.1-flash-1017";
 
-export function factsheetPrompt(userText: string): string {
-  return `The user has asked: ${userText}. Produce a detailed factsheet on this question. Include as much quantitative and structured qualitative data as possible.`;
+export interface DeepseekMessage {
+  role: "user";
+  content: string;
 }
 
-export interface GptOssClient {
-  writeFactsheet(userText: string): Promise<string>;
+export interface DeepseekClient {
+  complete(input: { system: string; messages: DeepseekMessage[] }): Promise<string>;
 }
 
 type FetchImpl = (url: string, init: RequestInit) => Promise<Response>;
 
-export function gptOssRestUrl(accountId: string): string {
+export function deepseekRestUrl(accountId: string): string {
   return `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/ai/run/${DEEPSEEK_MODEL_ID}`;
 }
 
-export function gptOssFromBinding(ai: Ai): GptOssClient {
+export function deepseekFromBinding(ai: Ai): DeepseekClient {
   return {
-    async writeFactsheet(userText) {
-      const raw = await ai.run(DEEPSEEK_MODEL_ID, factsheetInput(userText) as Record<string, unknown>);
-      return textFromGptOssResponse(raw);
+    async complete(input) {
+      const raw = await ai.run(DEEPSEEK_MODEL_ID, completionInput(input) as Record<string, unknown>);
+      return textFromDeepseekResponse(raw);
     },
   };
 }
 
-export function gptOssFromEnv(env: {
+export function deepseekFromEnv(env: {
   CLOUDFLARE_ACCOUNT_ID?: string;
   CLOUDFLARE_API_TOKEN?: string;
   CLOUDFLARE_AUTH_TOKEN?: string;
-}): GptOssClient {
+}): DeepseekClient {
   const accountId = env.CLOUDFLARE_ACCOUNT_ID?.trim() ?? "";
   const apiToken = (env.CLOUDFLARE_API_TOKEN || env.CLOUDFLARE_AUTH_TOKEN)?.trim() ?? "";
   if (!accountId || !apiToken) {
     return {
-      async writeFactsheet() {
+      async complete() {
         throw new Error(
           "Set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN. The local server calls DeepSeek on the Workers AI REST API.",
         );
       },
     };
   }
-  return gptOssFromRest({ accountId, apiToken });
+  return deepseekFromRest({ accountId, apiToken });
 }
 
-export function gptOssFromRest(options: {
+export function deepseekFromRest(options: {
   accountId: string;
   apiToken: string;
   fetchImpl?: FetchImpl;
-}): GptOssClient {
+}): DeepseekClient {
   const accountId = options.accountId.trim();
   const apiToken = options.apiToken.trim();
   if (!accountId || !apiToken) {
@@ -61,14 +62,14 @@ export function gptOssFromRest(options: {
   const fetchImpl = options.fetchImpl ?? ((url, init) => fetch(url, init));
 
   return {
-    async writeFactsheet(userText) {
-      const response = await fetchImpl(gptOssRestUrl(accountId), {
+    async complete(input) {
+      const response = await fetchImpl(deepseekRestUrl(accountId), {
         method: "POST",
         headers: {
           Authorization: `Bearer ${apiToken}`,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify(factsheetInput(userText)),
+        body: JSON.stringify(completionInput(input)),
       });
       const text = await response.text();
       let payload: unknown = null;
@@ -80,12 +81,12 @@ export function gptOssFromRest(options: {
         }
       }
       if (!response.ok) throw new Error(workersAiError(payload, response.status));
-      return textFromGptOssResponse(payload);
+      return textFromDeepseekResponse(payload);
     },
   };
 }
 
-export function textFromGptOssResponse(payload: unknown): string {
+export function textFromDeepseekResponse(payload: unknown): string {
   const output = isApiEnvelope(payload) ? unwrapEnvelope(payload) : payload;
   if (!output || typeof output !== "object" || Array.isArray(output)) {
     throw new Error("DeepSeek response did not include an answer");
@@ -97,28 +98,32 @@ export function textFromGptOssResponse(payload: unknown): string {
       ? (first as { message?: { content?: unknown } }).message?.content
       : undefined;
   if (typeof content !== "string") throw new Error("DeepSeek response did not include an answer");
-  const text = stripFence(content).trim();
+  const text = sqlFromModelText(content);
   if (!text) throw new Error("DeepSeek response did not include an answer");
   return text;
 }
 
-function factsheetInput(userText: string): {
-  messages: [{ role: "user"; content: string }];
+export function sqlFromModelText(content: string): string {
+  const trimmed = content.trim();
+  const whole = trimmed.match(/^```[a-z]*\s*([\s\S]*?)\s*```$/i);
+  if (whole?.[1]) return whole[1].trim();
+  const inner = trimmed.match(/```[a-z]*\s*([\s\S]*?)```/i);
+  if (inner?.[1]) return inner[1].trim();
+  return trimmed;
+}
+
+function completionInput(input: { system: string; messages: DeepseekMessage[] }): {
+  messages: Array<{ role: "system" | "user"; content: string }>;
   reasoning_effort: "none";
   temperature: number;
   max_completion_tokens: number;
 } {
   return {
-    messages: [{ role: "user", content: factsheetPrompt(userText) }],
+    messages: [{ role: "system", content: input.system }, ...input.messages],
     reasoning_effort: "none",
     temperature: 0,
-    max_completion_tokens: 2048,
+    max_completion_tokens: 8192,
   };
-}
-
-function stripFence(content: string): string {
-  const fenced = content.trim().match(/^```[a-z]*\s*([\s\S]*?)\s*```$/i);
-  return fenced?.[1] ?? content;
 }
 
 function isApiEnvelope(payload: unknown): payload is { success: boolean; result?: unknown; errors?: unknown } {

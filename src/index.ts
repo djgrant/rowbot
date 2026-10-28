@@ -2,8 +2,7 @@ import { Hono } from "hono";
 import { serveStatic } from "hono/bun";
 import { watch } from "fs";
 import { BunSqliteAdapter, deleteDb, getOrCreateDb } from "./db/bun-sqlite.ts";
-import { clairicFromEnv } from "./services/clairic.ts";
-import { gptOssFromEnv } from "./services/gpt-oss.ts";
+import { deepseekFromEnv } from "./services/deepseek.ts";
 import { handleChat, handleReset, handleRestore } from "./routes/handlers.ts";
 import type { ChatRequest, ResetRequest, RestoreRequest } from "./types/index.ts";
 
@@ -29,18 +28,11 @@ app.post("/api/chat", async (c) => {
   return handleChat(
     db,
     { conversationId, pinnedTables, messages },
-    {
-      clairic: clairicFromEnv({
-        CLOUDFLARE_ACCOUNT_ID: process.env.CLOUDFLARE_ACCOUNT_ID,
-        CLOUDFLARE_API_TOKEN: process.env.CLOUDFLARE_API_TOKEN,
-        CLOUDFLARE_AUTH_TOKEN: process.env.CLOUDFLARE_AUTH_TOKEN,
-      }),
-      gpt: gptOssFromEnv({
-        CLOUDFLARE_ACCOUNT_ID: process.env.CLOUDFLARE_ACCOUNT_ID,
-        CLOUDFLARE_API_TOKEN: process.env.CLOUDFLARE_API_TOKEN,
-        CLOUDFLARE_AUTH_TOKEN: process.env.CLOUDFLARE_AUTH_TOKEN,
-      }),
-    },
+    deepseekFromEnv({
+      CLOUDFLARE_ACCOUNT_ID: process.env.CLOUDFLARE_ACCOUNT_ID,
+      CLOUDFLARE_API_TOKEN: process.env.CLOUDFLARE_API_TOKEN,
+      CLOUDFLARE_AUTH_TOKEN: process.env.CLOUDFLARE_AUTH_TOKEN,
+    }),
   );
 });
 
@@ -82,7 +74,7 @@ export default {
 
 if (!process.env.CLOUDFLARE_ACCOUNT_ID || !(process.env.CLOUDFLARE_API_TOKEN || process.env.CLOUDFLARE_AUTH_TOKEN)) {
   console.warn(
-    "Set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN to call DeepSeek and Clairic from the local server.",
+    "Set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN to call DeepSeek from the local server.",
   );
 }
 

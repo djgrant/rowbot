@@ -1,15 +1,14 @@
 import type { DatabaseAdapter, ChatRequest, ResetRequest, RestoreRequest } from "../types/index.ts";
-import type { ClairicClient } from "../services/clairic.ts";
-import type { GptOssClient } from "../services/gpt-oss.ts";
+import type { DeepseekClient } from "../services/deepseek.ts";
 import { handleChatStream, getSseHeaders } from "../services/chat.ts";
 
 export async function handleChat(
   db: DatabaseAdapter,
   body: ChatRequest,
-  models: { clairic: ClairicClient; gpt: GptOssClient },
+  model: DeepseekClient,
 ): Promise<Response> {
   const { messages, pinnedTables } = body;
-  const stream = await handleChatStream(db, messages, models, pinnedTables);
+  const stream = await handleChatStream(db, messages, model, pinnedTables);
   return new Response(stream, { headers: getSseHeaders() });
 }
 
