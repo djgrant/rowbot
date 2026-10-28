@@ -15,19 +15,20 @@ const MobileNav: Component = () => {
     if (next) setMobileTablePanelOpen(false);
   };
 
+  const NEXT_VIEW_MODE = { table: 'graph', graph: 'infographic', infographic: 'table' } as const;
   const toggleViewMode = () => {
-    setViewMode(viewMode() === 'table' ? 'graph' : 'table');
+    setViewMode(NEXT_VIEW_MODE[viewMode()]);
   };
 
   return (
     <div class="mobile-nav-buttons" id="mobile-nav-buttons">
       <button
         class="mobile-nav-btn graph-btn"
-        classList={{ active: viewMode() === 'graph' }}
+        classList={{ active: viewMode() !== 'table' }}
         onClick={toggleViewMode}
-        title="Toggle graph view"
+        title="Switch view"
       >
-        <SVG_ICONS.graph />
+        {viewMode() === 'infographic' ? <SVG_ICONS.infographic /> : <SVG_ICONS.graph />}
       </button>
       <button
         class="mobile-nav-btn drawer-btn"

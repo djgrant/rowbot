@@ -80,8 +80,8 @@ export const [mobileTablePanelOpen, setMobileTablePanelOpen] = createSignal(fals
 export const [mobileChatPanelOpen, setMobileChatPanelOpen] = createSignal(false);
 export const [mobileInputOpen, setMobileInputOpen] = createSignal(false);
 
-// View mode for table/graph toggle
-export const [viewMode, setViewMode] = createSignal<'table' | 'graph'>('table');
+// View mode for table/graph/infographic toggle
+export const [viewMode, setViewMode] = createSignal<'table' | 'graph' | 'infographic'>('table');
 export const SIDEBAR_AUTO_OPEN_BREAKPOINT = 1200;
 
 // Hovered ref chip - for highlighting target row

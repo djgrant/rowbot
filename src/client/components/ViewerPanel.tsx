@@ -1,9 +1,10 @@
-import { type Component, Show, createMemo } from 'solid-js';
+import { type Component, Show, Switch, Match, createMemo } from 'solid-js';
 import { viewMode, snapshots, currentSnapshotId } from '../stores/appStore';
 import Logo from './Logo';
 import InputArea from './InputArea';
 import TableViewer from './TableViewer';
 import GraphView from './GraphView';
+import InfographicView from './InfographicView';
 import ViewModeTabs from './ViewModeTabs';
 import WelcomeScreen from './WelcomeScreen';
 import CenteredContainer from './CenteredContainer';
@@ -46,9 +47,14 @@ const ViewerPanel: Component = () => {
           </CenteredContainer>
         }
       >
-        <Show when={viewMode() === 'table'} fallback={<GraphView showTabs={true} />}>
-          <TableViewer showTabs={true} />
-        </Show>
+        <Switch fallback={<TableViewer showTabs={true} />}>
+          <Match when={viewMode() === 'graph'}>
+            <GraphView showTabs={true} />
+          </Match>
+          <Match when={viewMode() === 'infographic'}>
+            <InfographicView />
+          </Match>
+        </Switch>
       </Show>
       
       <InputArea />
