@@ -1,6 +1,7 @@
 /**
  * Converts Wikipedia's rendered (Parsoid) HTML into compact Markdown, keeping
  * prose, lists, tables and infoboxes and dropping citations, navigation and media.
+ * Also collects the article's links, so table cells can link to the same pages.
  * Uses HTMLRewriter, which both Bun and Workers provide.
  */
 
@@ -29,6 +30,8 @@ const SKIPPED_CLASSES = [
 ];
 const VOID_TAGS = new Set(["br", "img", "hr", "link", "meta", "input", "wbr", "source", "col", "area"]);
 const BLOCK_TAGS = new Set(["p", "li", "dt", "dd", "blockquote", "h1", "h2", "h3", "h4", "h5", "h6"]);
+/** Links into these namespaces aren't articles. */
+const NON_ARTICLE_TITLE = /^(file|image|category|help|wikipedia|template|special|portal|talk|module|draft|user):/i;
 /** Sections with no facts worth sending to the model. */
 const SKIPPED_SECTIONS =
   /^(references|notes|see also|external links|further reading|bibliography|sources|citations|footnotes|explanatory notes|gallery)$/i;
@@ -45,7 +48,13 @@ interface Block {
   heading?: number;
 }
 
-export async function wikipediaHtmlToMarkdown(html: Response | string): Promise<string> {
+export interface ConvertedArticle {
+  markdown: string;
+  /** Article titles keyed by text that refers to them: each target's own title first, then link text. */
+  links: Map<string, string>;
+}
+
+export async function wikipediaHtmlToMarkdown(html: Response | string): Promise<ConvertedArticle> {
   const blocks: Block[] = [];
   let line = "";
   let lineHeading: number | undefined;
@@ -55,6 +64,9 @@ export async function wikipediaHtmlToMarkdown(html: Response | string): Promise<
   let caption = "";
   let cell: string | null = null;
   let inCaption = false;
+  const linkTitles = new Map<string, string>();
+  const linkTexts = new Map<string, string>();
+  let link: { title: string; text: string } | null = null;
 
   const flush = () => {
     const text = clean(line);
@@ -70,6 +82,7 @@ export async function wikipediaHtmlToMarkdown(html: Response | string): Promise<
 
   const write = (text: string) => {
     if (skipping) return;
+    if (link) link.text += text;
     if (tableDepth > 0) {
       if (cell !== null) cell += text;
     } else {
@@ -91,6 +104,20 @@ export async function wikipediaHtmlToMarkdown(html: Response | string): Promise<
         if (isSkipped(tag, el.getAttribute("class"))) {
           skip(el);
           return;
+        }
+
+        if (tag === "a") {
+          const title = articleTitle(el.getAttribute("href"), el.getAttribute("title"), el.getAttribute("class"));
+          if (title) {
+            const current = { title, text: "" };
+            link = current;
+            if (!linkTitles.has(title)) linkTitles.set(title, title);
+            el.onEndTag(() => {
+              const text = clean(current.text);
+              if (text && !linkTexts.has(text)) linkTexts.set(text, title);
+              link = null;
+            });
+          }
         }
 
         if (tag === "math") {
@@ -171,9 +198,19 @@ export async function wikipediaHtmlToMarkdown(html: Response | string): Promise<
   await rewriter.transform(response).arrayBuffer();
   flush();
 
-  return dropSkippedSections(blocks)
+  const markdown = dropSkippedSections(blocks)
     .map((b) => b.text)
     .join("\n");
+  for (const [text, title] of linkTexts) if (!linkTitles.has(text)) linkTitles.set(text, title);
+  return { markdown, links: linkTitles };
+}
+
+/** The article a link points to, or null for citations, red links and non-article pages. */
+function articleTitle(href: string | null, title: string | null, className: string | null): string | null {
+  if (!href?.startsWith("./") || !title || href.includes("redlink=1")) return null;
+  if (className?.split(/\s+/).includes("new")) return null;
+  if (NON_ARTICLE_TITLE.test(title)) return null;
+  return title;
 }
 
 function isSkipped(tag: string, className: string | null): boolean {

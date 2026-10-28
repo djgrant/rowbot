@@ -64,9 +64,13 @@ export interface RetryEvent {
   error?: string;
 }
 
+/** Wikipedia URLs keyed by the cell text they link. */
+export type CellLinks = Record<string, string>;
+
 export interface ProgressEvent {
   tableNames: string[];
   tables: DbSnapshot;
+  links: CellLinks;
 }
 
 export interface ResultEvent {
@@ -78,6 +82,7 @@ export interface ResultEvent {
   tables: DbSnapshot;
   /** Wikipedia articles given to the model as reference material. */
   sources: Source[];
+  links: CellLinks;
 }
 
 export interface Source {

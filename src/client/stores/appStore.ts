@@ -31,6 +31,8 @@ export interface Snapshot {
     success: boolean;
     error?: string;
   };
+  /** Wikipedia URLs keyed by the cell text they link. */
+  links?: Record<string, string>;
 }
 
 // Global state

@@ -2,7 +2,7 @@ import { buildSystemPrompt, buildWikipediaTermsPrompt, withReference } from "../
 import { isFenceLine, type CompletionInput, type ModelClient, type ModelMessage, type TokenUsage } from "./model.ts";
 import { actualCostUsd, SpendCapError, utcDay, worstCaseCostUsd, type SpendLedger } from "./spend.ts";
 import { takeCompleteStatements } from "../utils/sql.ts";
-import { articlesToFetch, fetchArticles, formatArticles, parseTermChoice } from "./wikipedia.ts";
+import { articlesToFetch, cellLinks, fetchArticles, formatArticles, linkIndex, parseTermChoice } from "./wikipedia.ts";
 import type {
   DatabaseAdapter,
   DbSnapshot,
@@ -92,8 +92,8 @@ async function lookUpReference(
   tableInfo: string,
   messages: ChatMessage[],
   onFetching: (terms: string[]) => void,
-): Promise<{ text: string; sources: Source[] }> {
-  const none = { text: "", sources: [] };
+): Promise<{ text: string; sources: Source[]; links: Map<string, string> }> {
+  const none = { text: "", sources: [], links: new Map<string, string>() };
   const input = { system: buildWikipediaTermsPrompt(tableInfo), messages: [termRequest(messages)] };
   try {
     let output = "";
@@ -106,7 +106,11 @@ async function lookUpReference(
     onFetching(terms);
     const articles = await fetchArticles(terms);
     console.info("Wikipedia reference", { ...choice, fetched: terms, articles: articles.map((a) => a.title) });
-    return { text: formatArticles(articles), sources: articles.map(({ title, url }) => ({ title, url })) };
+    return {
+      text: formatArticles(articles),
+      sources: articles.map(({ title, url }) => ({ title, url })),
+      links: linkIndex(articles),
+    };
   } catch (err) {
     if (err instanceof SpendCapError) throw err;
     console.warn("Wikipedia reference lookup failed", err);
@@ -273,6 +277,7 @@ export async function handleChatStream(
 
       const runner = new StatementRunner(db);
       let reportedCount = 0;
+      let linkTargets = new Map<string, string>();
       const onProgress = async () => {
         if (runner.executed.length === reportedCount) return;
         reportedCount = runner.executed.length;
@@ -280,7 +285,11 @@ export async function handleChatStream(
         const tables = Object.fromEntries(
           Object.entries(await db.getSnapshot()).filter(([, table]) => table.rows.length > 0),
         );
-        send("progress", { tableNames: Object.keys(tables), tables } as ProgressEvent);
+        send("progress", {
+          tableNames: Object.keys(tables),
+          tables,
+          links: cellLinks(tables, linkTargets),
+        } as ProgressEvent);
       };
 
       try {
@@ -292,6 +301,7 @@ export async function handleChatStream(
           send("status", { status: "researching", terms } as StatusEvent);
         });
         if (researched) send("status", { status: "generating" } as StatusEvent);
+        linkTargets = reference.links;
         const systemPrompt = buildSystemPrompt(tableInfo, formatPinnedInfo(pinnedTables));
         const conversation: ModelMessage[] = [...userMessages];
         const latest = conversation.at(-1);
@@ -334,6 +344,7 @@ export async function handleChatStream(
           execution: debugInfo ? { ...execution, debug: debugInfo } : execution,
           tables: newSnapshot,
           sources: reference.sources,
+          links: cellLinks(newSnapshot, linkTargets),
         } as ResultEvent);
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : "Workers AI request failed";

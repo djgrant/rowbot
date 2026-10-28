@@ -117,6 +117,7 @@ export async function dropTables(
     sql: dropSql,
     tables: data.tables,
     execution: { success: true },
+    links: snapshots[currentSnapshotId()!]?.links,
   });
 
   setMessages(messages.length - 1, "snapshotId", newSnapshotId);
@@ -172,8 +173,11 @@ export async function sendMessage(
   let shownProgress = false;
 
   // Render tables as the server executes each statement.
-  const showProgress = (tables: Snapshot["tables"]) => {
-    const progress: Snapshot = { sql: "", tables, execution: { success: true } };
+  // Cells keep links from earlier turns, e.g. after a follow-up that didn't need Wikipedia.
+  const withEarlierLinks = (links?: Snapshot["links"]) => ({ ...previousSnapshot?.links, ...links });
+
+  const showProgress = (tables: Snapshot["tables"], links?: Snapshot["links"]) => {
+    const progress: Snapshot = { sql: "", tables, execution: { success: true }, links: withEarlierLinks(links) };
     setSnapshots(progressId, progress);
     setCurrentSnapshotId(progressId);
     setVisibleTables(nextVisibleTables(progress));
@@ -245,7 +249,7 @@ export async function sendMessage(
           if (eventType === "status") {
             setMessages(placeholderIndex, "researching", eventData.status === "researching" ? eventData.terms : undefined);
           } else if (eventType === "progress") {
-            showProgress(eventData.tables);
+            showProgress(eventData.tables, eventData.links);
           } else if (eventType === "retry" || eventData.attempt !== undefined) {
             // Retry event - replace placeholder with updated retry info
             setMessages(placeholderIndex, {
@@ -287,6 +291,7 @@ export async function sendMessage(
       sql: data.sql,
       tables: data.tables,
       execution: data.execution,
+      links: withEarlierLinks(data.links),
     });
     // Replace placeholder with final message
     setMessages(placeholderIndex, {

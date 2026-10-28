@@ -607,6 +607,17 @@ const TableViewer: Component<{ showTabs: boolean }> = (props) => {
                               );
                             }
 
+                            const link = typeof value === 'string' ? snap?.links?.[value.trim()] : undefined;
+                            if (link) {
+                              return (
+                                <td>
+                                  <a class="cell-link" href={link} target="_blank" rel="noopener noreferrer">
+                                    {value}
+                                  </a>
+                                </td>
+                              );
+                            }
+
                             return <td innerHTML={escapeHtml(String(value ?? ''))} />;
                           }}
                         </For>

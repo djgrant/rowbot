@@ -2242,6 +2242,19 @@ body.resize-in-progress * {
   line-height: 0;
 }
 
+.cell-link {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--text-dim);
+  text-decoration-style: dotted;
+  text-underline-offset: 2px;
+}
+
+.cell-link:hover {
+  text-decoration-color: currentColor;
+  text-decoration-style: solid;
+}
+
 .ref-chip {
   --chip-color: #4ade80;
   display: inline-flex;
