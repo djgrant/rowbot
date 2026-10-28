@@ -46,6 +46,8 @@ const TABLE_FILLER_ROW_RATIO = 1; // Keep filler rendering in sync with masonry 
 // Track which wrapper is being hovered for pin icon swap
 const [localHoveredWrapper, setLocalHoveredWrapper] = createSignal<string | null>(null);
 
+const INFOGRAPHIC_COLUMNS = new Set(['_visual', '_title', '_subtitle']);
+
 function tableSignature(schema: any[], rows: any[]): string {
   return JSON.stringify([schema, rows]);
 }
@@ -275,11 +277,11 @@ const TableViewer: Component<{ showTabs: boolean }> = (props) => {
                 responsive: true,
                 maintainAspectRatio: false,
                 plugins: {
-                  legend: { labels: { color: '#e0e0e0' } },
+                  legend: { labels: { color: '#ece7df' } },
                 },
                 scales: {
-                  x: { ticks: { color: '#888' }, grid: { color: '#2a2a2a' } },
-                  y: { ticks: { color: '#888' }, grid: { color: '#2a2a2a' } },
+                  x: { ticks: { color: '#9a948a' }, grid: { color: '#2f2c28' } },
+                  y: { ticks: { color: '#9a948a' }, grid: { color: '#2f2c28' } },
                 },
               },
             });
@@ -437,8 +439,8 @@ const TableViewer: Component<{ showTabs: boolean }> = (props) => {
     const isPinned = () => pinnedTables().has(tableName);
     const isHovered = () => localHoveredWrapper() === tableName;
     const sort = () => sortState[tableName] || { column: null, direction: 'asc' as const };
-    // _visual only tells the infographic how to draw the table.
-    const columns = schema.map((c: any) => c.name).filter((c: string) => c !== '_visual');
+    // These only tell the infographic how to draw and title the table.
+    const columns = schema.map((c: any) => c.name).filter((c: string) => !INFOGRAPHIC_COLUMNS.has(c));
 
     const sortedRows = () => {
       const s = sort();

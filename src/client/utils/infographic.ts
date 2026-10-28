@@ -149,7 +149,7 @@ const CASED = new Map(
 );
 
 /** Units a column name can end with, as in height_m, gdp_usd_bn or speed_km_s. */
-const CURRENCIES: Record<string, string> = { usd: '$', dollars: '$', gbp: '£', pounds: '£', eur: '€', euros: '€', jpy: '¥', yen: '¥', inr: '₹' };
+const CURRENCIES: Record<string, string> = { usd: '$', dollar: '$', dollars: '$', gbp: '£', pounds: '£', eur: '€', euros: '€', jpy: '¥', yen: '¥', inr: '₹' };
 const SCALES: Record<string, number> = {
   thousand: 1e3, thousands: 1e3, k: 1e3,
   million: 1e6, millions: 1e6, mn: 1e6, mil: 1e6,
@@ -218,7 +218,7 @@ export function parseUnit(name: string): { base: string; unit: Unit } {
       if (SUFFIXES[last] === '%') unit.percent = true;
       else unit.suffix = SUFFIXES[last]!;
       tokens.pop();
-    } else if (last === 'in' || last === 'per') {
+    } else if (last === 'in' || last === 'per' || last === 'intl') {
       tokens.pop();
     } else {
       break;
@@ -665,6 +665,7 @@ function share(t: TableReader, label: Column, measure: Measure): InfographicDesi
 }
 
 const MAX_SERIES = 3;
+const MAX_CHANGE = 9.99;
 
 function trend(t: TableReader, label: Column, measure: Measure, others: Measure[] = []): InfographicDesign {
   const name = measure.col.name;
@@ -719,7 +720,8 @@ function trend(t: TableReader, label: Column, measure: Measure, others: Measure[
   const last = points.at(-1)?.value;
   const stats: InfographicStat[] = [];
   if (peak?.value != null) stats.push({ label: `Peak, ${peak.label}`, value: formatMeasure(peak.value, unit) });
-  if (first && last != null && points.length > 1) {
+  // A change from almost nothing, like deaths from 1 to 1.5m, isn't a meaningful percentage.
+  if (first && last != null && points.length > 1 && Math.abs((last - first) / first) <= MAX_CHANGE) {
     const change = ((last - first) / Math.abs(first)) * 100;
     const sign = change > 0 ? '+' : change < 0 ? '−' : '';
     stats.push({ label: `Since ${points[0]!.label}`, value: `${sign}${formatNumber(Math.abs(Math.round(change)))}%` });

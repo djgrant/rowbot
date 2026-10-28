@@ -71,16 +71,17 @@ export function getMessageSql(msg: any, snapshots: Record<string, Snapshot>): st
   return snapshot?.sql ?? msg.content;
 }
 
-const TABLE_COLORS = ['#4ade80', '#60a5fa', '#fb923c', '#f472b6', '#a78bfa', '#facc15'];
+// The infographic palette, so a table keeps its colour across views.
+const TABLE_COLORS = ['#ef8a5b', '#6ea8dc', '#e3be5c', '#93c47d', '#b49ad8', '#5dbfb2'];
 
 export function getChartColor(index: number, alpha: number): string {
   const colors = [
-    `rgba(74, 222, 128, ${alpha})`,
-    `rgba(96, 165, 250, ${alpha})`,
-    `rgba(251, 146, 60, ${alpha})`,
-    `rgba(244, 114, 182, ${alpha})`,
-    `rgba(167, 139, 250, ${alpha})`,
-    `rgba(250, 204, 21, ${alpha})`,
+    `rgba(239, 138, 91, ${alpha})`,
+    `rgba(110, 168, 220, ${alpha})`,
+    `rgba(227, 190, 92, ${alpha})`,
+    `rgba(147, 196, 125, ${alpha})`,
+    `rgba(180, 154, 216, ${alpha})`,
+    `rgba(93, 191, 178, ${alpha})`,
   ];
   return colors[index % colors.length]!;
 }

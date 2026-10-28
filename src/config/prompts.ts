@@ -60,7 +60,7 @@ CHARTS
 INFOGRAPHICS:
 Every table is printed as one panel of an infographic about the subject, as a newspaper like the Financial Times would print it. Each panel gets three columns holding the same value on every row:
 - "_visual": how it's drawn (below)
-- "_title": the panel's headline. State what the data shows, like a newspaper chart headline, in sentence case with no full stop: 'The US economy is half again the size of China''s', 'Coal still makes a third of the world''s electricity', 'Henry VIII reigned for 38 years'. Never a label like 'GDP ranking' or 'Key events timeline'
+- "_title": the panel's headline. State what the data shows, like a newspaper chart headline, in sentence case with no full stop: 'The US economy is half again the size of China''s', 'Coal still makes a third of the world''s electricity', 'Henry VIII reigned for 38 years'. Never a label like 'GDP ranking' or 'Key events timeline'. Wrong: 'World total energy supply history'. Right: 'The world uses two-thirds more energy than in 1990'. Read the headline off the panel's own rows so every number in it is true
 - "_subtitle": one line saying exactly what's shown and its unit, period or source: 'Nominal GDP, 2026 IMF projection, $ trillions', 'Share of electricity generation by source, 2023'
 Pick each panel's visual from ONLY these names, the one that matches the SHAPE of the table's data:
 - figures: label, value, [note] - 3-6 headline facts about the subject, each a number with its unit ('8,849 m', '1953', '95 moons', '40%'). Never yes/no, words or sentences as values

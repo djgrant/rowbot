@@ -296,8 +296,8 @@ body {
   align-items: center;
   justify-content: center;
   background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 6px;
+  border: 0;
+  border-radius: 50%;
   color: var(--text-dim);
   -webkit-tap-highlight-color: transparent;
   transition:
@@ -308,7 +308,6 @@ body {
 
 .mobile-nav-btn:hover {
   background: var(--surface2);
-  border-color: var(--accent);
   color: var(--text);
 }
 
@@ -317,9 +316,8 @@ body {
 }
 
 .mobile-nav-btn.active {
-  background: var(--accent-dim);
-  border-color: var(--accent);
-  color: var(--accent);
+  background: var(--surface2);
+  color: var(--text);
 }
 
 .mobile-nav-btn svg {
@@ -2476,13 +2474,12 @@ tr.ref-highlight {
 }
 
 .welcome-heading {
-  font-family:
-    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  font-size: 28px;
-  font-weight: 600;
+  font-family: var(--font-serif);
+  font-size: 32px;
+  font-weight: 700;
   color: var(--text);
   text-align: center;
-  letter-spacing: -0.5px;
+  letter-spacing: -0.01em;
 }
 
 .welcome-prompts {
@@ -2499,8 +2496,8 @@ tr.ref-highlight {
   gap: 8px;
   padding: 16px 20px;
   background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  border: 0;
+  border-radius: 12px;
   color: var(--text);
   font-family:
     -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -2519,7 +2516,6 @@ tr.ref-highlight {
 
 .welcome-prompt-card:hover {
   background: var(--surface2);
-  border-color: var(--accent);
   transform: none;
 }
 
