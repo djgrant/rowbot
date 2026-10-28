@@ -1,14 +1,13 @@
 import { type Component, type JSX, For, Show, createEffect, createMemo, createSignal, createUniqueId, onCleanup, onMount } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
-import { snapshots, currentSnapshotId, visibleTables, messages } from '../stores/appStore';
+import { snapshots, currentSnapshotId, visibleTables, messages, type TableData } from '../stores/appStore';
 import { computeChangedTables } from '../utils/helpers';
 import LoadingStage, { pendingMessage } from './LoadingStage';
-import { designInfographic, formatMeasure, parseYear, type InfographicDesign, type InfographicItem } from '../utils/infographic';
+import { designInfographic, formatMeasure, isPanel, parseYear, type InfographicDesign, type InfographicItem } from '../utils/infographic';
+import { designPaths, designRelations } from '../utils/relations';
 
 const WAFFLE_CELLS = 100;
 const MIN_POSTER_WIDTH = 400;
-// A column no wider than a newspaper chart, so a short answer isn't stretched across the screen.
-const MAX_POSTER_WIDTH = 720;
 const POSTER_GAP = 20;
 // Hues a poster drawn in one ink can take, in the order posters take them.
 const TONES = 6;
@@ -31,6 +30,11 @@ const LONG_FACT = 32;
 const LONG_FIGURE = 16;
 // This many numbers in common mark one poster as a repeat of another.
 const SAME_NUMBERS = 2;
+const NODE_HEIGHT = 30;
+const NODE_GAP = 8;
+const NETWORK_HEAD = 34;
+const NETWORK_MIN_GAP = 48;
+const NODE_MAX_WIDTH = 240;
 
 /** Round values for a chart's gridlines, spanning lo to hi. */
 function niceTicks(lo: number, hi: number, count: number): number[] {
@@ -743,6 +747,192 @@ const Cards: Component<VisualProps> = (props) => (
   </ol>
 );
 
+/** Things of each kind in a column, with a line for every link between neighbouring kinds. */
+const Network: Component<VisualProps> = (props) => {
+  const [measure, width] = useWidth();
+  const layers = () => props.design.layers ?? [];
+  const links = () => props.design.links ?? [];
+  // The thing being pointed at, as layer:key; what it reaches is lit and the rest dimmed.
+  const [active, setActive] = createSignal<string | null>(null);
+  const id = (layer: number, key: string) => `${layer}:${key}`;
+
+  const geometry = createMemo(() => {
+    const n = layers().length;
+    // Names keep to a readable width, and the room left over goes to the links between them.
+    const nodeWidth = Math.max(0, Math.min(NODE_MAX_WIDTH, (width() - NETWORK_MIN_GAP * (n - 1)) / n));
+    const gap = n > 1 ? (width() - nodeWidth * n) / (n - 1) : 0;
+    const tallest = Math.max(1, ...layers().map((l) => l.nodes.length));
+    const at = new Map<string, { x: number; y: number }>();
+    layers().forEach((l, i) => {
+      // Shorter columns are centred against the tallest.
+      const offset = ((tallest - l.nodes.length) * (NODE_HEIGHT + NODE_GAP)) / 2;
+      l.nodes.forEach((node, k) => at.set(id(i, node.key), { x: i * (nodeWidth + gap), y: offset + k * (NODE_HEIGHT + NODE_GAP) }));
+    });
+    return { gap, nodeWidth, at, height: tallest * (NODE_HEIGHT + NODE_GAP) - NODE_GAP };
+  });
+
+  // Everything the active thing connects to, following the links out both ways.
+  const lit = createMemo(() => {
+    const a = active();
+    if (!a) return null;
+    const split = a.indexOf(':');
+    const layer = Number(a.slice(0, split));
+    const nodes = new Set([a]);
+    const edges = new Set<string>();
+    let frontier = new Set([a.slice(split + 1)]);
+    for (let i = layer; i < links().length; i++) {
+      const next = new Set<string>();
+      for (const l of links()[i]!) if (frontier.has(l.from)) (next.add(l.to), edges.add(`${i}:${l.from}>${l.to}`), nodes.add(id(i + 1, l.to)));
+      frontier = next;
+    }
+    frontier = new Set([a.slice(split + 1)]);
+    for (let i = layer - 1; i >= 0; i--) {
+      const next = new Set<string>();
+      for (const l of links()[i]!) if (frontier.has(l.to)) (next.add(l.from), edges.add(`${i}:${l.from}>${l.to}`), nodes.add(id(i, l.from)));
+      frontier = next;
+    }
+    return { nodes, edges };
+  });
+
+  const curve = (i: number, from: string, to: string) => {
+    const { at, nodeWidth } = geometry();
+    const a = at.get(id(i, from));
+    const b = at.get(id(i + 1, to));
+    if (!a || !b) return '';
+    const x1 = a.x + nodeWidth;
+    const y1 = a.y + NODE_HEIGHT / 2;
+    const x2 = b.x;
+    const y2 = b.y + NODE_HEIGHT / 2;
+    const mid = (x1 + x2) / 2;
+    return `M${x1.toFixed(1)},${y1.toFixed(1)} C${mid.toFixed(1)},${y1.toFixed(1)} ${mid.toFixed(1)},${y2.toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)}`;
+  };
+  const degree = (i: number, key: string) =>
+    (links()[i]?.filter((l) => l.from === key).length ?? 0) + (links()[i - 1]?.filter((l) => l.to === key).length ?? 0);
+
+  return (
+    <div class="ig-network" classList={{ focused: !!lit() }}>
+      <div ref={measure} class="ig-net-plot" style={{ height: `${geometry().height + NETWORK_HEAD}px` }}>
+        <Show when={width() > 0}>
+          <For each={layers()}>
+            {(layer, i) => (
+              <span class={`ig-net-head ig-series-${i()}`} style={{ left: `${i() * (geometry().nodeWidth + geometry().gap)}px`, width: `${geometry().nodeWidth}px` }}>
+                {layer.name}
+              </span>
+            )}
+          </For>
+          <svg class="ig-net-links" width={width()} height={geometry().height} style={{ top: `${NETWORK_HEAD}px` }}>
+            <For each={links()}>
+              {(group, i) => (
+                <For each={group}>
+                  {(l) => (
+                    <path
+                      class={`ig-net-link ig-series-${i()}`}
+                      classList={{ lit: !!lit()?.edges.has(`${i()}:${l.from}>${l.to}`) }}
+                      d={curve(i(), l.from, l.to)}
+                    />
+                  )}
+                </For>
+              )}
+            </For>
+          </svg>
+          <For each={layers()}>
+            {(layer, i) => (
+              <For each={layer.nodes}>
+                {(node, k) => {
+                  const at = () => geometry().at.get(id(i(), node.key))!;
+                  const key = id(i(), node.key);
+                  return (
+                    <button
+                      type="button"
+                      class={`ig-net-node ig-series-${i()}`}
+                      classList={{ lit: !!lit()?.nodes.has(key), lone: degree(i(), node.key) === 0 }}
+                      style={{ left: `${at().x}px`, top: `${at().y + NETWORK_HEAD}px`, width: `${geometry().nodeWidth}px`, height: `${NODE_HEIGHT}px`, ...delay(k(), 30) }}
+                      title={node.note ?? node.label}
+                      onMouseEnter={() => setActive(key)}
+                      onMouseLeave={() => setActive(null)}
+                      onFocus={() => setActive(key)}
+                      onBlur={() => setActive(null)}
+                    >
+                      <span class="ig-net-label">{node.label}</span>
+                    </button>
+                  );
+                }}
+              </For>
+            )}
+          </For>
+        </Show>
+      </div>
+      <p class="ig-net-hint">Point at a name to follow its links</p>
+    </div>
+  );
+};
+
+/** Two kinds of thing as rows and columns, with a mark wherever one links to the other. */
+const Grid: Component<VisualProps> = (props) => {
+  const rows = () => props.design.layers?.[0]?.nodes ?? [];
+  const cols = () => props.design.layers?.[1]?.nodes ?? [];
+  const linked = createMemo(() => new Map((props.design.links?.[0] ?? []).map((l) => [`${l.from}\u0000${l.to}`, l.label ?? ''])));
+  // Kinds of link, like read and write, each take a colour.
+  const kinds = createMemo(() => [...new Set([...linked().values()].filter(Boolean))]);
+  const [hover, setHover] = createSignal<{ row: number; col: number } | null>(null);
+
+  return (
+    <div class="ig-gt-wrap">
+      <Show when={kinds().length > 1}>
+        <ul class="ig-series-key">
+          <For each={kinds()}>
+            {(kind, k) => (
+              <li>
+                <span class={`ig-swatch ig-series-${k()}`} />
+                {kind}
+              </li>
+            )}
+          </For>
+        </ul>
+      </Show>
+      <div class="ig-gt" style={{ '--cols': cols().length }} onMouseLeave={() => setHover(null)}>
+        <span class="ig-gt-corner">
+          <span>{props.design.layers?.[1]?.name} →</span>
+          <span>{props.design.layers?.[0]?.name} ↓</span>
+        </span>
+        <For each={cols()}>
+          {(col, c) => (
+            <span class="ig-gt-col" classList={{ hot: hover()?.col === c() }} title={col.note ?? col.label}>
+              <span>{col.label}</span>
+            </span>
+          )}
+        </For>
+        <For each={rows()}>
+          {(row, r) => (
+            <>
+              <span class="ig-gt-row" classList={{ hot: hover()?.row === r() }} title={row.note ?? row.label}>
+                {row.label}
+              </span>
+              <For each={cols()}>
+                {(col, c) => {
+                  const kind = () => linked().get(`${row.key}\u0000${col.key}`);
+                  return (
+                    <span
+                      class="ig-gt-cell"
+                      classList={{ hot: hover()?.row === r() || hover()?.col === c() }}
+                      onMouseEnter={() => setHover({ row: r(), col: c() })}
+                      title={kind() !== undefined ? `${row.label} · ${col.label}${kind() ? ` · ${kind()}` : ''}` : undefined}
+                    >
+                      <Show when={kind() !== undefined}>
+                        <span class={`ig-gt-dot ig-series-${Math.max(0, kinds().indexOf(kind()!))}`} style={delay(r() + c(), 18)} />
+                      </Show>
+                    </span>
+                  );
+                }}
+              </For>
+            </>
+          )}
+        </For>
+      </div>
+    </div>
+  );
+};
+
 const VISUALS: Record<InfographicDesign['kind'], Component<VisualProps>> = {
   figures: Figures,
   ranking: Ranking,
@@ -761,11 +951,14 @@ const VISUALS: Record<InfographicDesign['kind'], Component<VisualProps>> = {
   matrix: Matrix,
   glossary: Glossary,
   cards: Cards,
+  network: Network,
+  grid: Grid,
 };
 
 /** Charts that tell series or slices apart by colour, so their panel stays neutral. */
 const usesPalette = (d: InfographicDesign) =>
-  d.kind === 'share' || d.kind === 'versus' || d.kind === 'matrix' || (d.subjects?.length ?? 0) > 1;
+  d.kind === 'share' || d.kind === 'versus' || d.kind === 'matrix' || d.kind === 'network' || (d.subjects?.length ?? 0) > 1 ||
+  (d.kind === 'grid' && new Set(d.links?.[0]?.map((l) => l.label).filter(Boolean)).size > 1);
 
 const Poster: Component<{ design: InfographicDesign; links: Record<string, string>; tone: string; lead: boolean }> = (props) => (
   <article class={`ig-poster ig-${props.design.kind}-poster`} classList={{ wide: props.design.wide, lead: props.lead }} data-tone={props.tone}>
@@ -857,17 +1050,38 @@ const InfographicView: Component = () => {
     const snap = snapshot();
     if (!snap) return [];
     const changed = computeChangedTables(previousSnapshot(), snap);
-    const designs = Object.entries(snap.tables)
-      .filter(([name, data]) => visibleTables().has(name) && data.rows.length > 0)
-      .map(([name, data]) => ({
-        design: designInfographic(
-          name,
-          data.schema,
-          data.rows,
-          new Set(data.foreignKeys?.map((fk) => fk.from) ?? []),
-        ),
-      }))
+    const tables = Object.fromEntries(Object.entries(snap.tables).filter(([name, data]) => visibleTables().has(name) && data.rows.length > 0));
+    const design = (name: string, data: TableData) => {
+      const visual = String(data.rows[0]?._visual ?? '').trim().toLowerCase();
+      if (visual === 'network' || visual === 'grid') return designPaths(name, data.schema, data.rows, visual, snap.tables);
+      return designInfographic(name, data.schema, data.rows, new Set(data.foreignKeys?.map((fk) => fk.from) ?? []));
+    };
+    // The panels are queries over the base tables, which the table view shows; an answer from
+    // before there were panels draws every table.
+    const panels = Object.entries(tables).filter(([name]) => isPanel(name));
+    // Tables that link to each other are also drawn as one picture of how their things connect,
+    // unless a panel already draws one. It takes the place of the link tables and of tables of bare names.
+    const pictured = panels.some(([, data]) => /^(network|grid)$/i.test(String(data.rows[0]?._visual ?? '')));
+    const base = Object.fromEntries(Object.entries(tables).filter(([name]) => !isPanel(name)));
+    const relations = pictured ? { designs: [], drawn: new Set<string>() } : designRelations(base);
+    if (panels.length) {
+      return finish(changed, [...relations.designs.map((d) => ({ design: d })), ...panels.map(([name, data]) => ({ design: design(name, data) }))].filter(({ design }) => design.items.length > 0));
+    }
+    const placed = new Set<InfographicDesign>();
+    const designs = Object.entries(tables)
+      .flatMap(([name, data]) => {
+        // Each picture goes where the first of its tables would.
+        const pictures = relations.designs.filter((d) => !placed.has(d) && d.sources?.includes(name));
+        pictures.forEach((d) => placed.add(d));
+        const own = relations.drawn.has(name) ? [] : [design(name, data)];
+        return [...pictures, ...own].map((design) => ({ design }));
+      })
       .filter(({ design }) => design.items.length > 0);
+    return finish(changed, designs);
+  });
+
+  /** Drops repeats, then orders the posters and gives each its tone. */
+  function finish(changed: Set<string>, designs: Array<{ design: InfographicDesign }>) {
     // A table that only repeats an earlier one, as a follow-up sometimes makes, isn't shown twice.
     const seen = new Set<string>();
     const rowsOf = (d: InfographicDesign) => d.items.map((i) => `${i.label}\u0000${i.value ?? i.display}`);
@@ -884,7 +1098,12 @@ const InfographicView: Component = () => {
         return true;
       }),
     );
-    const unique = designs.filter((d) => kept.has(d)).filter(({ design }, _, all) => {
+    // A grid of links a network already draws, between two of its neighbouring columns, is shown once.
+    const linkKeys = (links: InfographicDesign['links']) => new Set((links ?? []).flatMap((group) => group.map((l) => `${l.from}\u0000${l.to}`)));
+    const networks = designs.filter((d) => d.design.kind === 'network').map((d) => linkKeys(d.design.links));
+    const repeated = (d: InfographicDesign) =>
+      d.kind === 'grid' && [...linkKeys(d.links)].every((k) => networks.some((n) => n.has(k)));
+    const unique = designs.filter((d) => kept.has(d) && !repeated(d.design)).filter(({ design }, _, all) => {
       // Headline figures that are only the top of a ranking beside them say nothing new.
       if (design.kind !== 'figures') return true;
       const own = rowsOf(design);
@@ -892,53 +1111,62 @@ const InfographicView: Component = () => {
     });
     // What the latest answer added leads the page, so a follow-up's panels aren't buried under earlier ones.
     // Within each, full-width posters lead, like a front-page banner.
-    const fresh = unique.filter((p) => changed.has(p.design.table));
-    const earlier = unique.filter((p) => !changed.has(p.design.table));
-    const banner = (list: typeof unique) => [...list.filter((p) => p.design.wide), ...list.filter((p) => !p.design.wide)];
+    const isFresh = (d: InfographicDesign) => (d.sources ?? [d.table]).some((t) => changed.has(t));
+    const fresh = unique.filter((p) => isFresh(p.design));
+    const earlier = unique.filter((p) => !isFresh(p.design));
+    // A picture of how the subject's things connect leads, then full-width posters, like a front-page banner.
+    const pictures = (list: typeof unique) => list.filter((p) => p.design.kind === 'network' || p.design.kind === 'grid');
+    const banner = (list: typeof unique) => {
+      const first = pictures(list);
+      const rest = list.filter((p) => !first.includes(p));
+      return [...first, ...rest.filter((p) => p.design.wide), ...rest.filter((p) => !p.design.wide)];
+    };
     let hue = 0;
     return [...banner(fresh), ...banner(earlier)].map((p, i) => ({
       ...p,
       tone: usesPalette(p.design) ? 'neutral' : String(hue++ % TONES),
       lead: i === 0 && !!p.design.wide,
     }));
-  });
+  }
 
-  // Each poster drops into the currently shortest column; wide ones span them all.
+  // Each poster drops into the currently shortest column; ones laid out like a table take as many
+  // columns as they need to read, and wide ones span them all.
   const layout = createMemo(() => {
     const narrow = posters().filter((p) => !p.design.wide).length;
     const fit = Math.max(1, Math.floor((width() + POSTER_GAP) / (MIN_POSTER_WIDTH + POSTER_GAP)));
     // Only as many columns as there are posters to fill them.
     const columns = Math.max(1, Math.min(fit, narrow || 1));
-    const w = Math.min(width(), columns * MAX_POSTER_WIDTH + POSTER_GAP * (columns - 1));
-    const columnWidth = (w - POSTER_GAP * (columns - 1)) / columns;
+    const columnWidth = (width() - POSTER_GAP * (columns - 1)) / columns;
     const columnHeights = new Array<number>(columns).fill(0);
     const measured = heights();
     const positions = new Map<string, { x: number; y: number; width: number; measured: boolean }>();
     for (const p of posters()) {
       const height = measured[p.design.table];
       const advance = (height ?? 0) + POSTER_GAP;
-      if (p.design.wide) {
-        const y = Math.max(...columnHeights);
-        positions.set(p.design.table, { x: 0, y, width: w, measured: height !== undefined });
-        columnHeights.fill(y + advance);
-        continue;
+      const needs = Math.ceil(((p.design.minWidth ?? 0) + POSTER_GAP) / (columnWidth + POSTER_GAP));
+      const span = p.design.wide ? columns : Math.max(1, Math.min(columns, needs));
+      // The run of columns that is lowest at its highest point.
+      let start = 0;
+      let top = Infinity;
+      for (let c = 0; c + span <= columns; c++) {
+        const y = Math.max(...columnHeights.slice(c, c + span));
+        if (y < top) (top = y), (start = c);
       }
-      const column = columnHeights.indexOf(Math.min(...columnHeights));
       positions.set(p.design.table, {
-        x: column * (columnWidth + POSTER_GAP),
-        y: columnHeights[column]!,
-        width: columnWidth,
+        x: start * (columnWidth + POSTER_GAP),
+        y: top,
+        width: span * columnWidth + (span - 1) * POSTER_GAP,
         measured: height !== undefined,
       });
-      columnHeights[column]! += advance;
+      columnHeights.fill(top + advance, start, start + span);
     }
-    return { positions, width: w, height: Math.max(0, Math.max(...columnHeights) - POSTER_GAP) };
+    return { positions, width: width(), height: Math.max(0, Math.max(...columnHeights) - POSTER_GAP) };
   });
 
   return (
     <div class="infographic-view">
       <Show when={pendingMessage() && !posters().length}>
-        <div class="ld-center">
+        <div class="ld-page">
           <LoadingStage />
         </div>
       </Show>

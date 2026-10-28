@@ -21,7 +21,11 @@ export const VISUALS = [
 ] as const;
 
 export type Visual = (typeof VISUALS)[number];
-export type InfographicKind = Visual | 'breakdown' | 'cards';
+
+/** Tables the infographic draws, made by querying the base tables; the table view shows the rest. */
+export const PANEL_PREFIX = 'panel_';
+export const isPanel = (table: string) => table.startsWith(PANEL_PREFIX);
+export type InfographicKind = Visual | 'breakdown' | 'cards' | 'network' | 'grid';
 
 /** Other names the model (or a _chart_type) might use for a visual. */
 const ALIASES: Record<string, Visual> = {
@@ -118,6 +122,33 @@ export interface InfographicDesign {
   ticks?: Array<{ at: number; label: string }>;
   /** How many things one icon stands for. */
   perIcon?: number;
+  /** The narrowest width the visual reads at, for ones laid out like a table. */
+  minWidth?: number;
+  /** The tables a design is drawn from, when it joins several. */
+  sources?: string[];
+  /** Kinds of thing, in the order a network lays them out left to right. */
+  layers?: RelationLayer[];
+  /** links[i] joins layers[i] to layers[i + 1]. */
+  links?: RelationLink[][];
+}
+
+export interface RelationNode {
+  key: string;
+  label: string;
+  /** What the thing is, from its own table. */
+  note?: string;
+}
+
+export interface RelationLayer {
+  name: string;
+  nodes: RelationNode[];
+}
+
+export interface RelationLink {
+  from: string;
+  to: string;
+  /** A kind of link, such as read or write, when the link table names one. */
+  label?: string;
 }
 
 interface Column {
@@ -842,6 +873,14 @@ function steps(t: TableReader): InfographicDesign | null {
   });
 }
 
+// A versus sets this many things side by side at most.
+const MAX_SUBJECTS = 3;
+// The first column of a versus written with attributes as rows.
+const ATTRIBUTE_COLUMN = /^(criteri(on|a)|dimension|category|measure|parameter|spec|specification|quality|qualities|trait)s?$/i;
+// Room for a versus laid out as a table: the attribute, then each subject.
+const VERSUS_LABEL_WIDTH = 150;
+const VERSUS_COLUMN = 140;
+const VERSUS_WIDE_COLUMN = 200;
 const GENERIC_SUBJECT = /^(factor|option|item|type|subject|choice|kind|thing|entity|col|column)_?([a-z]|\d+)?$/i;
 
 function versus(t: TableReader): InfographicDesign | null {
@@ -855,6 +894,9 @@ function versus(t: TableReader): InfographicDesign | null {
     const rows = rest.map((row) => Object.fromEntries([[attribute.name, row[attribute.name]], ...subjects.map((c, i) => [renamed[i]!.name, row[c.name]])]));
     return versus(new TableReader(t.table, schema, rows.map((r) => ({ ...r, _title: t.title, _subtitle: t.subtitle }))));
   }
+  // One row per thing compared, with its attributes as columns, as a query of the base tables gives it.
+  const compareRows = t.rows.length >= 2 && t.rows.length <= MAX_SUBJECTS && !FACT_COLUMN.test(attribute.name) && !ATTRIBUTE_COLUMN.test(attribute.name);
+  if (compareRows && !t.isNumeric(attribute)) return versusOfRows(t, attribute, subjects);
   // One numeric attribute across the subjects is a ranking of them.
   if (t.rows.length === 1 && subjects.every((c) => t.isNumeric(c))) return rankSubjects(t, attribute, subjects);
   // Each row is a different attribute; repeats mean it's really a list of things.
@@ -865,7 +907,10 @@ function versus(t: TableReader): InfographicDesign | null {
     if (series) return series;
   }
   const compared = subjects.slice(0, 3);
+  // Three subjects are a table, and need room for each column; long entries need more.
+  const longest = Math.max(...compared.map((c) => Math.max(...t.rows.map((r) => cell(r, c).length))));
   return t.design('versus', {
+    minWidth: compared.length > 2 ? VERSUS_LABEL_WIDTH + compared.length * (longest > LONG_TEXT ? VERSUS_WIDE_COLUMN : VERSUS_COLUMN) : undefined,
     subjects: compared.map((c) => t.name(c)),
     unit: parseUnit(attribute.name).unit,
     items: t.rows.slice(0, MAX_ITEMS).map((row) => {
@@ -886,6 +931,37 @@ function versus(t: TableReader): InfographicDesign | null {
         })),
       };
     }),
+  });
+}
+
+/** Two or three things side by side, each attribute a row: what a versus is, read from one row per thing. */
+function versusOfRows(t: TableReader, name: Column, attributes: Column[]): InfographicDesign {
+  const things = t.rows.slice(0, MAX_SUBJECTS);
+  const longest = Math.max(...attributes.flatMap((c) => things.map((r) => t.format(r, c).length)));
+  return t.design('versus', {
+    minWidth: things.length > 2 ? VERSUS_LABEL_WIDTH + things.length * (longest > LONG_TEXT ? VERSUS_WIDE_COLUMN : VERSUS_COLUMN) : undefined,
+    subjects: things.map((r) => cell(r, name)),
+    items: attributes
+      .filter((c) => things.some((r) => !isMissing(r[c.name])))
+      .slice(0, MAX_ITEMS)
+      .map((c) => {
+        const values = things.map((r) => (isMissing(r[c.name]) ? null : toNumber(r[c.name])));
+        // Years are compared as dates, not as sizes.
+        const numeric = t.isNumeric(c) && !isYearLike(c, t) && values.every((v) => v !== null);
+        const max = Math.max(...values.map((v) => Math.abs(v ?? 0))) || 1;
+        return {
+          label: measureName(c.name),
+          value: null,
+          display: '',
+          ratio: 1,
+          details: [],
+          cells: things.map((r, i) => ({
+            display: isMissing(r[c.name]) ? '—' : t.format(r, c),
+            ratio: numeric ? Math.abs(values[i]!) / max : null,
+            value: values[i],
+          })),
+        };
+      }),
   });
 }
 
@@ -1174,6 +1250,7 @@ const MIN_TALLY = 3;
 // Columns that hold a fact's value or a note about it, not a subject to compare.
 const NOT_A_SUBJECT = /^(values?|amounts?|figures?|numbers?|counts?|years?|dates?|notes?|sources?|descriptions?|details?|comments?|context|units?|examples?)$/i;
 const FIGURES_TO_COMPARE = 4;
+const SELF_COUNT = /\b(listed|mentioned|covered|included|featured|shown|in (this|these) (table|panel|list)s?)\b/i;
 const MEASURED_KINDS = new Set<InfographicKind>(['figures', 'ranking', 'isotype', 'breakdown', 'scale']);
 
 /** Picks a visual from the shape of the data when the model didn't choose one. */
@@ -1297,7 +1374,9 @@ export function designInfographic(
 
 /** Catches designs that would say nothing, or something silly, whichever visual was asked for. */
 function sensible(d: InfographicDesign): InfographicDesign {
-  const items = d.items;
+  // A count of the answer's own rows, like '6 breakthroughs listed', says nothing about the subject.
+  const items = d.kind === 'figures' ? d.items.filter((i) => !SELF_COUNT.test(i.label)) : d.items;
+  if (items.length < d.items.length) return sensible({ ...d, items });
   // Rows that all carry the same name aren't a list of anything.
   if (d.kind !== 'quote' && items.length >= 2 && new Set(items.map((i) => i.label)).size === 1) return { ...d, items: [] };
   // The same number for every row, like a count of 1 for each kind, measures nothing; the rows are a list of kinds.

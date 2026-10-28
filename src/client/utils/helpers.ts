@@ -10,6 +10,7 @@ export function escapeHtml(text: string): string {
 export function pendingStep(msg: Message): string {
   if (msg.retry) return `Retrying (attempt ${msg.retry.attempt}/${msg.retry.maxRetries})`;
   if (msg.researching) return `Reading Wikipedia: ${msg.researching.join(', ')}`;
+  if (msg.designing) return 'Drawing the panels';
   const drawn = msg.drawing?.at(-1);
   if (drawn) return `Drawing ${drawn.replace(/_/g, ' ')}`;
   return 'Generating';

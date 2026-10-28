@@ -11,6 +11,8 @@ export interface Message {
   researching?: string[];
   /** Tables drawn so far while the SQL streams in. */
   drawing?: string[];
+  /** Set once the base tables are written and the panels are being drawn from them. */
+  designing?: boolean;
   /** Wikipedia articles the model was given for this turn. */
   sources?: Array<{ title: string; url: string }>;
   retry?: {

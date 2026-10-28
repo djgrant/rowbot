@@ -38,17 +38,24 @@ const ViewerPanel: Component = () => {
       <Show
         when={hasTables()}
         fallback={
-          <CenteredContainer
-            outerClassName="viewer-empty-center"
-            className="viewer-empty-content"
-            minHeightClass="min-h-screen"
-            offsetRatio={0.05}
+          // The first answer is drawn where its posters will appear.
+          <Show
+            when={pendingMessage()}
+            fallback={
+              <CenteredContainer
+                outerClassName="viewer-empty-center"
+                className="viewer-empty-content"
+                minHeightClass="min-h-screen"
+                offsetRatio={0.05}
+              >
+                <WelcomeScreen />
+              </CenteredContainer>
+            }
           >
-            {/* The first answer is drawn where its posters will appear. */}
-            <Show when={pendingMessage()} fallback={<WelcomeScreen />}>
+            <div class="ld-page">
               <LoadingStage />
-            </Show>
-          </CenteredContainer>
+            </div>
+          </Show>
         }
       >
         <Switch fallback={<TableViewer showTabs={true} />}>

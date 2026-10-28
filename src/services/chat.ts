@@ -1,4 +1,4 @@
-import { buildSystemPrompt, buildWikipediaTermsPrompt, withReference } from "../config/prompts.ts";
+import { buildPanelsPrompt, buildSystemPrompt, buildWikipediaTermsPrompt, withReference } from "../config/prompts.ts";
 import { isFenceLine, type CompletionInput, type ModelClient, type ModelMessage, type TokenUsage } from "./model.ts";
 import { actualCostUsd, SpendCapError, utcDay, worstCaseCostUsd, type SpendLedger } from "./spend.ts";
 import { takeCompleteStatements } from "../utils/sql.ts";
@@ -34,6 +34,38 @@ async function hashSnapshot(snapshot: DbSnapshot): Promise<string> {
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("")
     .slice(0, 16);
+}
+
+/** Tables the infographic draws, made by querying the base tables. */
+export const PANEL_PREFIX = "panel_";
+const isPanel = (name: string) => name.startsWith(PANEL_PREFIX);
+// Enough rows and text for the panels call to see what's there and read headlines off it.
+const MAX_ROWS_SHOWN = 40;
+const MAX_CELL_SHOWN = 120;
+
+function baseTables(snapshot: DbSnapshot): DbSnapshot {
+  return Object.fromEntries(Object.entries(snapshot).filter(([name]) => !isPanel(name)));
+}
+
+/** The base tables with their columns, links and rows, for the call that draws panels from them. */
+export function formatTableData(snapshot: DbSnapshot): string {
+  const literal = (v: unknown) => {
+    if (v === null || v === undefined) return "NULL";
+    if (typeof v === "number") return String(v);
+    const text = String(v);
+    return `'${(text.length > MAX_CELL_SHOWN ? `${text.slice(0, MAX_CELL_SHOWN)}…` : text).replace(/'/g, "''")}'`;
+  };
+  return Object.entries(baseTables(snapshot))
+    .map(([name, { schema, rows, foreignKeys }]) => {
+      const cols = schema.map((c: { name: string; type: string; pk?: number }) => {
+        const fk = foreignKeys?.find((f) => f.from === c.name);
+        return `${c.name} ${c.type}${c.pk ? " PRIMARY KEY" : ""}${fk ? ` REFERENCES ${fk.table}(${fk.to})` : ""}`;
+      });
+      const shown = rows.slice(0, MAX_ROWS_SHOWN).map((r) => `  (${schema.map((c: { name: string }) => literal(r[c.name])).join(", ")})`);
+      const more = rows.length > shown.length ? [`  ... ${rows.length - shown.length} more rows`] : [];
+      return [`${name} (${cols.join(", ")}): ${rows.length} rows`, ...shown, ...more].join("\n");
+    })
+    .join("\n\n");
 }
 
 export function formatTableInfo(snapshot: DbSnapshot): string {
@@ -156,6 +188,8 @@ function statementTarget(statement: string): string | null {
   return statement.match(STATEMENT_TARGET)?.[1]?.toLowerCase() ?? null;
 }
 const FOREIGN_KEY_ERROR = /FOREIGN KEY constraint failed/i;
+const UNIQUE_ERROR = /UNIQUE constraint failed/i;
+const PLAIN_INSERT = /^\s*insert\s+into\b/i;
 
 /**
  * Runs statements in order and records the ones that succeed.
@@ -169,7 +203,17 @@ class StatementRunner {
   constructor(private db: DatabaseAdapter) {}
 
   async run(statement: string): Promise<PassResult["failure"]> {
-    const result = await this.db.executeSQL(statement);
+    let result = await this.db.executeSQL(statement);
+    // A repeated name in a multi-row insert fails every row; keeping the first of each is what was meant.
+    if (!result.success && UNIQUE_ERROR.test(result.error ?? "") && PLAIN_INSERT.test(statement)) {
+      const lenient = statement.replace(PLAIN_INSERT, "INSERT OR IGNORE INTO");
+      const retried = await this.db.executeSQL(lenient);
+      if (retried.success) {
+        console.warn("Skipped repeated rows", { error: result.error });
+        statement = lenient;
+        result = retried;
+      }
+    }
     if (!result.success) {
       const error = result.error ?? "SQL failed";
       if (DROP_TABLE.test(statement) && FOREIGN_KEY_ERROR.test(error)) {
@@ -214,6 +258,8 @@ async function runPass(
   input: CompletionInput,
   runner: StatementRunner,
   onProgress: () => Promise<void>,
+  allowed: (target: string | null) => boolean = () => true,
+  lint: (statement: string) => string | undefined = () => undefined,
 ): Promise<PassResult> {
   let lineBuffer = "";
   let sqlBuffer = "";
@@ -228,8 +274,14 @@ async function runPass(
     }
     for (const statement of statements) {
       const target = statementTarget(statement);
+      if (!allowed(target)) {
+        console.warn("Skipped a statement outside the pass's tables", { statement });
+        continue;
+      }
       if (target !== lastTarget) await onProgress();
       lastTarget = target;
+      const objection = lint(statement);
+      if (objection) return { statement, error: objection };
       const failure = await runner.run(statement);
       if (failure) return failure;
     }
@@ -261,6 +313,61 @@ function joinStatements(statements: string[]): string {
   return statements.map((s) => `${s};`).join("\n");
 }
 
+/** Runs a pass, then continues it from each failed statement until it succeeds or runs out of retries. */
+async function runWithRetries(
+  access: ModelAccess,
+  db: DatabaseAdapter,
+  input: CompletionInput,
+  runner: StatementRunner,
+  onProgress: () => Promise<void>,
+  onRetry: (event: RetryEvent, failure: { statement: string; error: string }, attempt: number) => void,
+  remaining: string,
+  allowed?: (target: string | null) => boolean,
+  lint?: (statement: string) => string | undefined,
+): Promise<PassResult> {
+  const conversation = [...input.messages];
+  const start = runner.executed.length;
+  let pass = await runPass(access, input, runner, onProgress, allowed, lint);
+  for (let attempt = 1; pass.failure && attempt <= MAX_RETRIES; attempt++) {
+    const { statement, error } = pass.failure;
+    console.warn("SQL statement failed", { attempt, statement, error });
+    onRetry({ attempt, maxRetries: MAX_RETRIES, error }, pass.failure, attempt);
+    // Continue from the failed statement instead of regenerating everything.
+    // Naming the tables so far stops the model treating the fix as the whole answer.
+    const made = Object.keys(await db.getSnapshot()).filter((t) => (allowed ? allowed(t) : !isPanel(t)));
+    conversation.push(
+      { role: "assistant", content: joinStatements([...runner.executed.slice(start), statement]) },
+      {
+        role: "user",
+        content: `The last statement failed: ${error}\nEvery statement before it ran and is already in the database${made.length ? ` (tables: ${made.join(", ")})` : ""}. Output a corrected version of the failed statement, then ${remaining}. Do not repeat statements that already ran.`,
+      },
+    );
+    pass = await runPass(access, { system: input.system, messages: conversation }, runner, onProgress, allowed, lint);
+  }
+  if (pass.failure) console.warn("Gave up after retries", pass.failure);
+  return pass;
+}
+
+// Numbers a panel makes up from the tables' shape rather than reading from them.
+const COUNT_OF_TABLE = /\(\s*select\s+count\s*\(\s*\*?\s*\)\s+from\s+["'`\[]?\w+["'`\]]?\s*\)/i;
+const LENGTH_OF_TEXT = /\blength\s*\(/i;
+
+/** Why a panel would chart something that isn't a fact about the subject, if it would. */
+function lintPanel(statement: string): string | undefined {
+  if (COUNT_OF_TABLE.test(statement)) {
+    return "A panel can't chart how many rows a table has: that counts the answer, not the subject. Chart numbers stored in the tables, or counts of links per thing with GROUP BY, or use a different visual.";
+  }
+  if (LENGTH_OF_TEXT.test(statement)) return "A panel can't chart the length of text; chart numbers stored in the tables.";
+  return undefined;
+}
+
+/** The user's requests, latest last, for the call that draws the panels. */
+function formatRequests(messages: ChatMessage[]): string {
+  const requests = messages.filter((m) => m.role === "user").map((m) => m.content);
+  const latest = requests.pop() ?? "";
+  return [...requests.map((r) => `Earlier: ${JSON.stringify(r)}`), `Latest question: ${JSON.stringify(latest)}`].join("\n");
+}
+
 export async function handleChatStream(
   db: DatabaseAdapter,
   messages: ChatMessage[],
@@ -268,8 +375,9 @@ export async function handleChatStream(
   pinnedTables?: string[],
 ): Promise<ReadableStream> {
   const snapshot = await db.getSnapshot();
-  const tableInfo = formatTableInfo(snapshot);
+  const tableInfo = formatTableInfo(baseTables(snapshot));
   const userMessages = getUserMessages(messages);
+  const pinned = new Set(pinnedTables ?? []);
 
   return new ReadableStream({
     async start(controller) {
@@ -291,6 +399,12 @@ export async function handleChatStream(
           links: cellLinks(tables, linkTargets),
         } as ProgressEvent);
       };
+      let debugInfo: RetryDebugInfo | undefined;
+      const onRetry = (event: RetryEvent, failure: { statement: string; error: string }, attempt: number) => {
+        debugInfo ??= { attemptedFix: true, originalSql: failure.statement, originalError: failure.error, attempts: 0 };
+        debugInfo.attempts = attempt;
+        send("retry", event);
+      };
 
       try {
         send("status", { status: "generating" } as StatusEvent);
@@ -302,39 +416,51 @@ export async function handleChatStream(
         });
         if (researched) send("status", { status: "generating" } as StatusEvent);
         linkTargets = reference.links;
+
+        // First the base tables: the facts of the answer, modelled as a database.
         const systemPrompt = buildSystemPrompt(tableInfo, formatPinnedInfo(pinnedTables));
         const conversation: ModelMessage[] = [...userMessages];
         const latest = conversation.at(-1);
         if (reference.text && latest) {
           conversation[conversation.length - 1] = { ...latest, content: withReference(reference.text, latest.content) };
         }
-        let pass = await runPass(access, { system: systemPrompt, messages: conversation }, runner, onProgress);
-        let debugInfo: RetryDebugInfo | undefined;
+        const modelled = await runWithRetries(
+          access,
+          db,
+          { system: systemPrompt, messages: conversation },
+          runner,
+          onProgress,
+          onRetry,
+          "every remaining table the answer needs, with its rows, so it still models the whole subject in 3-7 tables",
+          (target) => !target || !isPanel(target),
+        );
 
-        for (let attempt = 1; pass.failure && attempt <= MAX_RETRIES; attempt++) {
-          const { statement, error } = pass.failure;
-          debugInfo ??= { attemptedFix: true, originalSql: statement, originalError: error, attempts: 0 };
-          debugInfo.attempts = attempt;
-          console.warn("SQL statement failed", { attempt, statement, error });
-          send("retry", { attempt, maxRetries: MAX_RETRIES, error } as RetryEvent);
-
-          // Continue from the failed statement instead of regenerating everything.
-          // Naming the tables so far stops the model treating the fix as the whole answer.
-          const made = Object.keys(await db.getSnapshot());
-          conversation.push(
-            { role: "assistant", content: joinStatements([...runner.executed, statement]) },
-            {
-              role: "user",
-              content: `The last statement failed: ${error}\nEvery statement before it ran and is already in the database${made.length ? ` (tables: ${made.join(", ")})` : ""}. Output a corrected version of the failed statement, then every remaining statement the answer needs, so it still has 3-5 panels in all. Do not repeat statements that already ran.`,
-            },
-          );
-          pass = await runPass(access, { system: systemPrompt, messages: conversation }, runner, onProgress);
+        // Then the panels, drawn afresh from the base tables as they now stand.
+        send("status", { status: "designing" } as StatusEvent);
+        for (const name of Object.keys(await db.getSnapshot())) {
+          if (isPanel(name) && !pinned.has(name)) await runner.run(`DROP TABLE IF EXISTS "${name}"`);
         }
+        const base = await db.getSnapshot();
+        const panelsPrompt = buildPanelsPrompt(
+          formatRequests(messages),
+          formatTableData(base),
+          formatPinnedInfo(pinnedTables?.filter(isPanel)),
+        );
+        const drawn = await runWithRetries(
+          access,
+          db,
+          { system: panelsPrompt, messages: [{ role: "user", content: "Write the panels for the latest question." }] },
+          runner,
+          onProgress,
+          onRetry,
+          "the remaining panels, so there are 3-5 in all",
+          (target) => !!target && isPanel(target),
+          lintPanel,
+        );
+        const pass = drawn.failure ? drawn : modelled;
 
         const stillBlocked = await runner.retryBlockedDrops();
         if (stillBlocked.length > 0) console.warn("DROP TABLE blocked by foreign keys", { stillBlocked });
-        if (pass.failure) console.warn("Gave up after retries", pass.failure);
-
         const newSnapshot = await db.getSnapshot();
         const execution = pass.failure ? { success: false, error: pass.failure.error } : { success: true };
 

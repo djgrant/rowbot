@@ -27,6 +27,7 @@ import { SVG_ICONS } from '../utils/icons';
 import RefChip from './RefChip';
 import TextCell from './TextCell';
 import LoadingStage, { pendingMessage } from './LoadingStage';
+import { isPanel } from '../utils/infographic';
 
 declare const Chart: any;
 
@@ -61,8 +62,10 @@ const TableViewer: Component<{ showTabs: boolean }> = (props) => {
     if (!snap) return [];
     // The infographic columns only say how to draw and title a table, so they
     // are neither shown nor measured for packing.
+    // The table view shows the base data; the panels drawn from it are the infographic's.
+    const base = Object.keys(snap.tables).some((name) => !isPanel(name));
     return Object.entries(snap.tables)
-      .filter(([name]) => visibleTables().has(name))
+      .filter(([name]) => visibleTables().has(name) && !(base && isPanel(name)))
       .map(([name, data]) => [name, { ...data, schema: data.schema.filter((c: any) => !INFOGRAPHIC_COLUMNS.has(c.name)) }] as const);
   };
 
@@ -176,10 +179,11 @@ const TableViewer: Component<{ showTabs: boolean }> = (props) => {
   // Convert tables to TableData format for masonry engine (includes charts)
   const tableDataForLayout = createMemo((): TableData[] => {
     return tablesToRender()
-      .map(([name, { schema, rows }]) => ({ 
-        name, 
-        schema, 
+      .map(([name, { schema, rows, foreignKeys }]) => ({
+        name,
+        schema,
         rows,
+        chipColumns: foreignKeys?.map((fk) => fk.from),
         isChart: isChartTable(schema, rows),
       }));
   });
@@ -566,7 +570,7 @@ const TableViewer: Component<{ showTabs: boolean }> = (props) => {
                           class={sortClass}
                           data-column={col}
                           data-table={tableName}
-                          style={{ width: width() ? `${width()}px` : undefined }}
+                          style={{ width: width() ? `${width()}px` : undefined, 'max-width': width() ? `${width()}px` : undefined }}
                           onClick={(e) => {
                             if ((e.target as HTMLElement).classList.contains('col-resizer')) return;
                             handleSort(tableName, col);
@@ -596,15 +600,18 @@ const TableViewer: Component<{ showTabs: boolean }> = (props) => {
                     return (
                       <tr classList={{ 'ref-highlight': isHighlighted() }}>
                         <For each={columns}>
-                          {(col) => {
+                          {(col, colIndex) => {
                             const value = row[col];
+                            // The packed width holds, so long text ends in an ellipsis inside its box.
+                            const width = () => columnWidth(colIndex());
+                            const style = () => (width() ? { 'max-width': `${width()}px` } : {});
                             const snap = snapshot();
                             const fkInfo = snap ? getForeignKeyInfo(tableName, col, snap.tables) : null;
 
                             if (fkInfo && value != null) {
                               const targetColor = getTableColor(tableNames(), fkInfo.table);
                               return (
-                                <td>
+                                <td style={style()}>
                                   <RefChip
                                     value={String(value)}
                                     targetTable={fkInfo.table}
@@ -616,7 +623,7 @@ const TableViewer: Component<{ showTabs: boolean }> = (props) => {
                             }
 
                             const link = typeof value === 'string' ? snap?.links?.[value.trim()] : undefined;
-                            return <TextCell value={String(value ?? '')} column={col} link={link} />;
+                            return <TextCell value={String(value ?? '')} column={col} link={link} style={style()} />;
                           }}
                         </For>
                       </tr>

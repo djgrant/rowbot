@@ -248,6 +248,7 @@ export async function sendMessage(
 
           if (eventType === "status") {
             setMessages(placeholderIndex, "researching", eventData.status === "researching" ? eventData.terms : undefined);
+            if (eventData.status === "designing") setMessages(placeholderIndex, "designing", true);
           } else if (eventType === "progress") {
             setMessages(placeholderIndex, "drawing", Object.keys(eventData.tables));
             showProgress(eventData.tables, eventData.links);

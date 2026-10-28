@@ -1,10 +1,11 @@
-import { type Component, createEffect, createSignal, onCleanup, Show } from 'solid-js';
+import { type Component, type JSX, createEffect, createSignal, onCleanup, Show } from 'solid-js';
 import { Portal } from 'solid-js/web';
 
 interface TextCellProps {
   value: string;
   column: string;
   link?: string;
+  style?: JSX.CSSProperties;
 }
 
 const VIEWPORT_GAP = 12;
@@ -63,6 +64,7 @@ const TextCell: Component<TextCellProps> = (props) => {
   return (
     <td
       ref={cellRef}
+      style={props.style}
       classList={{ 'cell-truncated': truncated() }}
       onMouseEnter={measure}
       onClick={handleClick}

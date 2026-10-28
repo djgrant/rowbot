@@ -10,6 +10,7 @@ const MAX_COL_WIDTH = 400; // .data-table td max-width
 const CHAR_WIDTH = 7.2; // Monospace char width at 13px font-size
 const CELL_H_PADDING = 30; // th/td padding: 15px * 2
 const SORT_ICON_WIDTH = 16; // .sort-icon margin-left + icon width
+const CHIP_EXTRA = 34; // .ref-chip padding, border, gap and link icon, beyond its text
 
 // Heights
 const TH_HEIGHT = 41; // th: padding 10px*2 + font 12px + border 1px + line-height
@@ -54,6 +55,7 @@ export interface TableData {
   schema: Array<{ name: string; type?: string }>;
   rows: Array<Record<string, any>>;
   isChart?: boolean; // If true, uses fixed chart dimensions
+  chipColumns?: string[]; // Foreign keys, drawn as chips that need room around their text
 }
 
 export interface TableLayout {
@@ -185,6 +187,7 @@ interface TableWidthRange {
 function calculateColumnWidthRange(
   columnName: string,
   rows: Array<Record<string, any>>,
+  chip = false,
 ): ColumnWidthRange {
   // Header width (headers must always be fully visible without truncation)
   const headerWidth = Math.ceil(
@@ -200,7 +203,7 @@ function calculateColumnWidthRange(
     maxChars = Math.max(maxChars, strValue.length);
   }
   const maxContentWidth = Math.ceil(
-    maxChars * CHAR_WIDTH + CELL_H_PADDING + SORT_ICON_WIDTH,
+    maxChars * CHAR_WIDTH + CELL_H_PADDING + SORT_ICON_WIDTH + (chip ? CHIP_EXTRA : 0),
   );
 
   // Column width bands
@@ -235,7 +238,7 @@ function calculateTableWidthRange(
   }
 
   const columnRanges = table.schema.map((col) =>
-    calculateColumnWidthRange(col.name, table.rows),
+    calculateColumnWidthRange(col.name, table.rows, !!table.chipColumns?.includes(col.name)),
   );
 
   const headerFloor = Math.ceil(

@@ -56,7 +56,9 @@ export interface RetryDebugInfo {
 export type StatusEvent =
   | { status: "generating" }
   /** Fetching Wikipedia articles for these search terms. */
-  | { status: "researching"; terms: string[] };
+  | { status: "researching"; terms: string[] }
+  /** Drawing the infographic's panels from the base tables. */
+  | { status: "designing" };
 
 export interface RetryEvent {
   attempt: number;
