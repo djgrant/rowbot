@@ -1,6 +1,7 @@
 import { type Component, type JSX, For, Show, createEffect, createMemo, createSignal, onCleanup, onMount } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
-import { snapshots, currentSnapshotId, visibleTables } from '../stores/appStore';
+import { snapshots, currentSnapshotId, visibleTables, messages } from '../stores/appStore';
+import { computeChangedTables } from '../utils/helpers';
 import { designInfographic, type InfographicDesign, type InfographicItem } from '../utils/infographic';
 
 /** Spot inks, one per poster, as on a risograph. */
@@ -14,6 +15,8 @@ const MATRIX_LABEL_WIDTH = 60;
 const MATRIX_LABEL_HEIGHT = 13;
 const TREND_LABELS = 12;
 const TREND_ALL_VALUES = 8;
+// Longer facts read as a sentence under their label rather than beside it.
+const LONG_FACT = 32;
 // Spot-ink fills, so neighbouring circles differ without a glaring light one.
 const ORB_FILLS = [0, 6, 2, 4];
 
@@ -61,7 +64,9 @@ const Figures: Component<VisualProps> = (props) => (
           <Show when={item.icon}>
             <span class="ig-figure-icon">{item.icon}</span>
           </Show>
-          <span class="ig-figure-value" classList={{ long: item.display.length > 7 }}>{item.display}</span>
+          <span class="ig-figure-value" classList={{ words: !/\d/.test(item.display) }} style={{ '--chars': item.display.length }}>
+            {item.display}
+          </span>
           <span class="ig-figure-label"><Label text={item.label} links={props.links} /></span>
           <Show when={item.note}>
             <p class="ig-figure-note">{item.note}</p>
@@ -73,7 +78,7 @@ const Figures: Component<VisualProps> = (props) => (
 );
 
 const Ranking: Component<VisualProps> = (props) => (
-  <ol class="ig-ranking">
+  <ol class="ig-ranking" classList={{ ordinal: !!props.design.ordinal }}>
     <For each={props.design.items}>
       {(item, i) => (
         <li class="ig-rank-row" style={{ '--ratio': item.ratio, ...delay(i()) }}>
@@ -145,11 +150,53 @@ const Trend: Component<VisualProps> = (props) => {
   const showValue = (i: number) =>
     items().length <= TREND_ALL_VALUES || i === 0 || i === last() || i === peakIndex();
 
+  const series = () => props.design.subjects ?? [];
+
   return (
-    <div class="ig-trend">
+    <Show
+      when={series().length < 2}
+      fallback={
+        <div class="ig-trend-multi">
+          <ul class="ig-series-key">
+            <For each={series()}>
+              {(name, s) => (
+                <li>
+                  <span class={`ig-swatch ig-series-${s()}`} />
+                  {name}
+                </li>
+              )}
+            </For>
+          </ul>
+          <div class="ig-trend" style={{ '--base': props.design.baseline ?? 0 }}>
+            <For each={items()}>
+              {(item, i) => (
+                <div class="ig-col" style={delay(i(), 40)}>
+                  <div class="ig-col-plot ig-col-group">
+                    <For each={item.cells}>
+                      {(c, s) => (
+                        <span class={`ig-col-slot ig-series-${s()}`} classList={{ negative: (c.ratio ?? 0) < 0 }} style={{ '--ratio': c.ratio ?? 0 }}>
+                          <span class="ig-col-value" classList={{ hidden: items().length * series().length > TREND_ALL_VALUES * 2 }}>
+                            {c.display}
+                          </span>
+                          <span class="ig-col-bar" />
+                        </span>
+                      )}
+                    </For>
+                  </div>
+                  <span class="ig-col-label" classList={{ hidden: i() % every() !== 0 && i() !== last() }}>
+                    {item.label}
+                  </span>
+                </div>
+              )}
+            </For>
+          </div>
+        </div>
+      }
+    >
+    <div class="ig-trend" style={{ '--base': props.design.baseline ?? 0 }}>
       <For each={items()}>
         {(item, i) => (
-          <div class="ig-col" classList={{ peak: i() === peakIndex() }} style={{ '--ratio': item.ratio, ...delay(i(), 40) }}>
+          <div class="ig-col" classList={{ peak: i() === peakIndex(), negative: item.ratio < 0 }} style={{ '--ratio': item.ratio, ...delay(i(), 40) }}>
             <div class="ig-col-plot">
               <span class="ig-col-value" classList={{ hidden: !showValue(i()) }}>{item.display}</span>
               <span class="ig-col-bar" />
@@ -161,6 +208,7 @@ const Trend: Component<VisualProps> = (props) => {
         )}
       </For>
     </div>
+    </Show>
   );
 };
 
@@ -182,6 +230,37 @@ const Timeline: Component<VisualProps> = (props) => (
       )}
     </For>
   </ol>
+);
+
+/** Periods as bars along one run of years, like reigns or lifespans. */
+const Spans: Component<VisualProps> = (props) => (
+  <div class="ig-spans">
+    <For each={props.design.items}>
+      {(item, i) => (
+        <div class="ig-span-row" style={{ '--start': item.start ?? 0, '--end': item.end ?? 0, ...delay(i()) }}>
+          <div class="ig-span-head">
+            <span class="ig-span-label">
+              <Show when={item.icon}>{item.icon} </Show>
+              <Label text={item.label} links={props.links} />
+            </span>
+            <span class="ig-span-dates">{item.display}</span>
+          </div>
+          <div class="ig-span-track">
+            <span class="ig-span-bar" />
+          </div>
+          <Details item={item} links={props.links} />
+        </div>
+      )}
+    </For>
+    <Show when={props.design.range}>
+      {(range) => (
+        <div class="ig-span-axis">
+          <span>{range()[0]}</span>
+          <span>{range()[1]}</span>
+        </div>
+      )}
+    </Show>
+  </div>
 );
 
 const Steps: Component<VisualProps> = (props) => (
@@ -343,7 +422,7 @@ const Profile: Component<VisualProps> = (props) => (
   <dl class="ig-profile">
     <For each={props.design.items}>
       {(item, i) => (
-        <div class="ig-fact" style={delay(i(), 40)}>
+        <div class="ig-fact" classList={{ long: item.display.length > LONG_FACT }} style={delay(i(), 40)}>
           <dt>{item.label}</dt>
           <dd><Label text={item.display} links={props.links} /></dd>
         </div>
@@ -479,7 +558,17 @@ const Cards: Component<VisualProps> = (props) => (
       {(item, i) => (
         <li class="ig-card" style={delay(i(), 50)}>
           <span class="ig-card-label"><Label text={item.label} links={props.links} /></span>
-          <Details item={item} links={props.links} />
+          <Show when={item.details[0]}>
+            {(lead) => (
+              <span class="ig-card-lead">
+                <Show when={lead().label}>
+                  <span class="ig-detail-label">{lead().label}</span>{' '}
+                </Show>
+                <Label text={lead().value} links={props.links} />
+              </span>
+            )}
+          </Show>
+          <Details item={{ ...item, details: item.details.slice(1) }} links={props.links} />
         </li>
       )}
     </For>
@@ -492,6 +581,7 @@ const VISUALS: Record<InfographicDesign['kind'], Component<VisualProps>> = {
   share: Share,
   trend: Trend,
   timeline: Timeline,
+  spans: Spans,
   steps: Steps,
   versus: Versus,
   scale: Scale,
@@ -577,9 +667,19 @@ const InfographicView: Component = () => {
     heightObserver.disconnect();
   });
 
+  /** The answer before the one on screen, or before the one still streaming in. */
+  const previousSnapshot = () => {
+    const id = currentSnapshotId();
+    const index = messages.findIndex((m) => m.snapshotId === id);
+    const earlier = index === -1 ? messages : messages.slice(0, index);
+    const prev = [...earlier].reverse().find((m) => m.role === 'assistant' && m.snapshotId && m.snapshotId !== id && snapshots[m.snapshotId]);
+    return prev ? snapshots[prev.snapshotId!]! : null;
+  };
+
   const posters = createMemo(() => {
     const snap = snapshot();
     if (!snap) return [];
+    const changed = computeChangedTables(previousSnapshot(), snap);
     const designs = Object.entries(snap.tables)
       .filter(([name, data]) => visibleTables().has(name) && data.rows.length > 0)
       .map(([name, data], i) => ({
@@ -591,8 +691,20 @@ const InfographicView: Component = () => {
           new Set(data.foreignKeys?.map((fk) => fk.from) ?? []),
         ),
       }));
-    // Full-width posters lead the page, like a front-page banner.
-    return [...designs.filter((p) => p.design.wide), ...designs.filter((p) => !p.design.wide)];
+    // A table that only repeats an earlier one, as a follow-up sometimes makes, isn't shown twice.
+    const seen = new Set<string>();
+    const unique = designs.filter(({ design }) => {
+      const key = JSON.stringify([design.kind, design.items.map((i) => [i.label, i.display])]);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+    // What the latest answer added leads the page, so a follow-up's panels aren't buried under earlier ones.
+    // Within each, full-width posters lead, like a front-page banner.
+    const fresh = unique.filter((p) => changed.has(p.design.table));
+    const earlier = unique.filter((p) => !changed.has(p.design.table));
+    const banner = (list: typeof unique) => [...list.filter((p) => p.design.wide), ...list.filter((p) => !p.design.wide)];
+    return [...banner(fresh), ...banner(earlier)];
   });
 
   // Each poster drops into the currently shortest column; wide ones span them all.

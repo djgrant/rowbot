@@ -249,6 +249,7 @@ export async function sendMessage(
           if (eventType === "status") {
             setMessages(placeholderIndex, "researching", eventData.status === "researching" ? eventData.terms : undefined);
           } else if (eventType === "progress") {
+            setMessages(placeholderIndex, "drawing", Object.keys(eventData.tables));
             showProgress(eventData.tables, eventData.links);
           } else if (eventType === "retry" || eventData.attempt !== undefined) {
             // Retry event - replace placeholder with updated retry info

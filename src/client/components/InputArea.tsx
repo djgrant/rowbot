@@ -1,6 +1,7 @@
 import { type Component, createSignal, onMount, Show } from 'solid-js';
 import { isLoading, setIsLoading, setMobileInputOpen, mobileInputOpen, setRememberedInputState, rememberedInputState, inputAreaClass, setInputAreaClass, inputValue, setInputValue, setWelcomeHidden, messages } from '../stores/appStore';
 import { sendMessage } from '../utils/api';
+import { pendingStep } from '../utils/helpers';
 import { SVG_ICONS } from '../utils/icons';
 
 const InputArea: Component = () => {
@@ -124,10 +125,14 @@ const InputArea: Component = () => {
   });
 
   const placeholder = () => {
-    if (isLoading()) {
-      return 'Thinking' + thinkingDots();
-    }
+    if (isLoading()) return '';
     return messages.length === 0 ? 'Explore anything' : 'Ask follow-up';
+  };
+
+  // Mirrors the pending entry in the history sidebar, which is often hidden behind the infographic.
+  const step = () => {
+    const pending = messages.findLast((m) => m.pending);
+    return pending ? pendingStep(pending) : 'Thinking';
   };
 
   return (
@@ -163,6 +168,12 @@ const InputArea: Component = () => {
               data-theme="dark"
               data-size="compact"
             />
+          </Show>
+          <Show when={isLoading()}>
+            <div class="input-step" aria-live="polite">
+              <span class="input-step-text">{step()}</span>
+              <span class="input-step-dots">{thinkingDots()}</span>
+            </div>
           </Show>
           <textarea
             ref={textareaRef}

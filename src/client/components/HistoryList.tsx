@@ -15,6 +15,7 @@ import {
   filterDropStatements,
   getMessageSql,
   hashTableData,
+  pendingStep,
 } from "../utils/helpers";
 
 interface HistoryListProps {
@@ -320,9 +321,7 @@ const HistoryList: Component<HistoryListProps> = (props) => {
                     <div class="snapshot-card">
                       <div class="generating-indicator">
                         <span class="generating-spinner" />
-                        <Show when={message().researching} fallback={<span>Generating...</span>}>
-                          {(terms) => <span>Reading Wikipedia: {terms().join(", ")}...</span>}
-                        </Show>
+                        <span>{pendingStep(message())}...</span>
                       </div>
                     </div>
                   </div>
@@ -337,10 +336,7 @@ const HistoryList: Component<HistoryListProps> = (props) => {
                   <div class="snapshot-card">
                     <div class="retry-indicator">
                       <span class="retry-spinner" />
-                      <span>
-                        Retrying (attempt {message().retry!.attempt}/
-                        {message().retry!.maxRetries})
-                      </span>
+                      <span>{pendingStep(message())}</span>
                     </div>
                   </div>
                 </div>

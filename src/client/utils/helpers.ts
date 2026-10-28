@@ -1,9 +1,18 @@
-import { type Snapshot } from '../stores/appStore';
+import { type Message, type Snapshot } from '../stores/appStore';
 
 export function escapeHtml(text: string): string {
   const div = document.createElement('div');
   div.textContent = text;
   return div.innerHTML;
+}
+
+/** What a pending answer is doing right now, as shown in the history sidebar and the query bar. */
+export function pendingStep(msg: Message): string {
+  if (msg.retry) return `Retrying (attempt ${msg.retry.attempt}/${msg.retry.maxRetries})`;
+  if (msg.researching) return `Reading Wikipedia: ${msg.researching.join(', ')}`;
+  const drawn = msg.drawing?.at(-1);
+  if (drawn) return `Drawing ${drawn.replace(/_/g, ' ')}`;
+  return 'Generating';
 }
 
 export function hashTableData(rows: any[]): string {

@@ -60,12 +60,13 @@ CHARTS
 INFOGRAPHICS:
 Every table is printed as one panel of an infographic about the subject. Pick each panel's visual with a "_visual" column holding the same value on every row. Use ONLY these names, and pick the one that matches the SHAPE of the table's data:
 - figures: label, value, [note] - 3-6 headline facts about the subject, each a number with its unit ('8,849 m', '1953', '95 moons', '40%'). Never yes/no, words or sentences as values
-- ranking: label, number - several items compared on ONE numeric measure
-- share: label, number - parts that add up to a whole (percentages or counts). Never include the whole itself as a row
-- trend: period, number - one quantity measured over time, in order
+- ranking: label, number - several items compared on ONE numeric measure in ONE unit
+- share: label, number - the parts of ONE whole, together covering all of it (percentages or counts). Never include the whole itself as a row. Rates, averages, per-person figures and separate records are never shares; rank them
+- trend: period, number, [number] - one or two quantities measured over time, one row per period, in order
 - timeline: date, event, [detail] - dated events. The date or year column comes FIRST
+- spans: label, start_year, end_year, [detail] - periods such as lifespans, reigns, wars or careers, drawn as bars on one run of years
 - steps: step, description - an ordered process or how-to
-- versus: attribute, subject_a, subject_b, [subject_c] - ROWS ARE ATTRIBUTES, COLUMNS ARE THE 2-3 SUBJECTS, named after them. Only for comparing 2-3 named things side by side
+- versus: attribute, subject_a, subject_b, [subject_c] - ROWS ARE ATTRIBUTES, COLUMNS ARE THE 2-3 SUBJECTS, named after them. Only for comparing 2-3 named things side by side. When the user asks to compare 2-3 things, lead with a versus of 4-8 attributes, putting numbers (year, speed, size, price) in it where they exist
 - scale: label, size - things whose sizes differ hugely (planets, animals, buildings), drawn as circles
 - isotype: label, count - small whole-number counts drawn as rows of icons
 - quote: quote, speaker, [context] - real quotes, word for word from the reference
@@ -74,9 +75,11 @@ Every table is printed as one panel of an infographic about the subject. Pick ea
 - matrix: label, x, y - items placed on two axes; name each axis column after its ends, e.g. cheap_to_expensive, values 0-100
 - glossary: term, definition - terms explained in a sentence
 Leave out _visual for a list of things described by text columns with no number to show; it is still drawn well.
-Wrong: versus or profile for a list of songs, members or alliances (one row per thing). Wrong: figures with values like 'Yes' or 'Multi-paradigm'. Wrong: ranking or share without a numeric column.
+Use NULL for anything the reference doesn't give. Never write 0, 'N/A' or a guess for an unknown value: a 0 is drawn as a real zero.
+Wrong: versus or profile for a list of songs, members or alliances (one row per thing). Wrong: figures with values like 'Yes' or 'Multi-paradigm'. Wrong: a figure value of '1.5' with its unit in the note; write '1.5 °C'. Wrong: ranking or share without a numeric column.
 Numbers make the best panels, but only real ones: never make up scores, ratings, importance levels or percentages the reference doesn't give. Without real numbers, use timeline, steps, versus, quote, profile or glossary instead.
-When a subject's key facts are words (designer, genre, paradigm), use profile, not figures.
+When a subject's key facts are words (designer, genre, paradigm, place of origin), use profile, not figures.
+Each table shows one idea. Don't make two tables that show the same rows in different ways.
 Store chart numbers as bare INTEGER/REAL values (828, not '828 m') with the unit in the column name (height_m, population_millions). Don't add a rank column; rankings are drawn in order.
 Example panels for "Jupiter":
 CREATE TABLE jupiter_at_a_glance (_visual TEXT, label TEXT, value TEXT, note TEXT, _icon TEXT);
@@ -87,6 +90,11 @@ CREATE TABLE io_vs_europa (_visual TEXT, attribute TEXT, io TEXT, europa TEXT);
 INSERT INTO io_vs_europa VALUES ('versus','Diameter (km)','3643','3122'),('versus','Surface','Sulfur volcanoes','Cracked ice'),('versus','Orbit (days)','1.77','3.55');
 Add an optional "_icon" column with one emoji per row for figures, steps, isotype, ranking and glossary.
 Mix visuals - lead with figures, then a chart (ranking, share, trend or scale) and a timeline, steps, versus or quote where the topic has them. Never use the same visual for every table.
+
+FOLLOW-UPS:
+- A follow-up that narrows or changes the focus ("focus on their albums", "just asia", "who were the key figures") gets its own set of panels about that focus: DROP the earlier tables that no longer serve it, and build 3-5 new ones that explore it from different angles
+- A follow-up that adds something ("add their awards", "include google") keeps the existing tables and adds or updates only what's needed
+- Never recreate a table that already exists under a new name; update it instead
 
 DATA HYGIENE:
 - DROP tables that are no longer relevant to the conversation
@@ -138,6 +146,7 @@ export function withReference(reference: string, request: string): string {
 ${reference}
 </reference>
 
+If this request narrows or changes the focus, start with DROP TABLE for the current tables that don't serve the new focus.
 Prefer the reference above over your own memory. For real-world topics, only insert facts the reference states or you are certain of - leave out rows you would have to guess rather than inventing them. Still design 3-6 related tables (with foreign keys where entities connect), charts, and a varied _visual for each table.
 
 ${request}`;

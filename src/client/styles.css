@@ -902,6 +902,7 @@ body.resize-in-progress * {
   border-spacing: 0;
   font-size: 12px;
   width: max-content;
+  min-width: 100%;
 }
 
 .data-table th {
@@ -1095,6 +1096,33 @@ body.resize-in-progress * {
     max-width: 620px;
     margin: 0 auto;
   }
+}
+
+#input-form:has(.input-step) textarea {
+  display: none;
+}
+
+.input-step {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  padding: 10px 12px;
+  color: var(--text-dim);
+  font-family:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.input-step-text {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.input-step-dots {
+  flex: none;
+  width: 1.5ch;
 }
 
 #input-form textarea {
@@ -2848,6 +2876,7 @@ tr.ref-highlight {
 .ig-poster {
   --spot: #ff6b3d;
   --spot-tint: color-mix(in srgb, var(--spot) 38%, var(--ground));
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: 20px;
@@ -2998,6 +3027,7 @@ tr.ref-highlight {
 }
 
 .ig-figure {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -3025,13 +3055,25 @@ tr.ref-highlight {
 }
 
 .ig-figure-value {
-  font-size: clamp(48px, 5vw, 76px);
+  /* As large as the column allows for the figure's length; condensed digits are about half an em wide. */
+  font-size: clamp(28px, calc(100cqi / (var(--chars, 4) * 0.56)), 76px);
+  line-height: 0.95;
   overflow-wrap: anywhere;
 }
 
-.ig-figure-value.long {
-  font-size: clamp(30px, 2.8vw, 42px);
-  line-height: 0.95;
+/* A word stands in for a number, as in a place of origin; it reads as a heading, not a figure. */
+.ig-figure-value.words {
+  font-family: var(--ig-serif);
+  font-stretch: normal;
+  font-size: clamp(24px, 2.2vw, 32px);
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: 0;
+}
+
+.ig-hero-value,
+.ig-figure-value {
+  word-spacing: 0.12em;
 }
 
 .ig-figure-label {
@@ -3126,6 +3168,14 @@ tr.ref-highlight {
   align-items: start;
 }
 
+/* In a narrow poster the waffle gives up width so legend labels don't wrap word by word. */
+@container (max-width: 520px) {
+  .ig-share {
+    grid-template-columns: 130px minmax(0, 1fr);
+    gap: 18px;
+  }
+}
+
 .ig-waffle {
   display: grid;
   grid-template-columns: repeat(10, 1fr);
@@ -3147,7 +3197,7 @@ tr.ref-highlight {
 
 .ig-legend-row {
   display: grid;
-  grid-template-columns: 14px auto 1fr auto;
+  grid-template-columns: 14px max-content minmax(0, 1fr) auto;
   align-items: baseline;
   gap: 10px;
   padding: 7px 0;
@@ -3166,6 +3216,7 @@ tr.ref-highlight {
 }
 
 .ig-legend-pct {
+  white-space: nowrap;
   font-family: var(--ig-condensed);
   font-stretch: condensed;
   font-size: 22px;
@@ -3216,7 +3267,7 @@ tr.ref-highlight {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 0;
+  bottom: calc(var(--base, 0) * (100% - 22px));
   height: calc(var(--ratio) * (100% - 22px));
   min-height: 2px;
   background: color-mix(in srgb, var(--ink) 28%, transparent);
@@ -3229,10 +3280,19 @@ tr.ref-highlight {
   background: var(--spot);
 }
 
+/* Below zero, a bar hangs from the baseline. */
+.ig-col.negative .ig-col-bar,
+.ig-col-slot.negative .ig-col-bar {
+  bottom: auto;
+  top: calc((1 - var(--base, 0)) * (100% - 22px) + 22px);
+  height: calc(var(--ratio) * -1 * (100% - 22px));
+  transform-origin: top;
+}
+
 .ig-col-value {
   position: absolute;
   left: 50%;
-  bottom: calc(var(--ratio) * (100% - 22px) + 4px);
+  bottom: calc((var(--base, 0) + max(var(--ratio), 0)) * (100% - 22px) + 4px);
   transform: translateX(-50%);
   font-family: var(--ig-condensed);
   font-stretch: condensed;
@@ -3262,6 +3322,124 @@ tr.ref-highlight {
 
 .ig-col .hidden {
   visibility: hidden;
+}
+
+/* Several measures per period, side by side */
+.ig-trend-multi {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ig-series-key {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+.ig-series-key li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.ig-series-0 { --series: var(--spot); }
+.ig-series-1 { --series: color-mix(in srgb, var(--ink) 55%, transparent); }
+.ig-series-2 { --series: color-mix(in srgb, var(--spot) 40%, var(--ground)); }
+
+.ig-series-key .ig-swatch {
+  background: var(--series);
+}
+
+.ig-col-group {
+  display: flex;
+  gap: 2px;
+}
+
+.ig-col-slot {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.ig-col-group .ig-col-bar {
+  background: var(--series);
+}
+
+.ig-col-group .ig-col-value {
+  font-size: 11px;
+}
+
+/* Spans: periods along one run of years */
+.ig-spans {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ig-span-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  animation: ig-rise 0.4s ease-out both;
+  animation-delay: var(--delay, 0ms);
+}
+
+.ig-span-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ig-span-label {
+  font-family: var(--ig-serif);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.25;
+  min-width: 0;
+}
+
+.ig-span-dates {
+  flex: none;
+  font-family: var(--ig-condensed);
+  font-stretch: condensed;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--spot);
+}
+
+.ig-span-track {
+  position: relative;
+  height: 10px;
+  background: repeating-linear-gradient(90deg, var(--ink-faint) 0 1px, transparent 1px 4px);
+}
+
+.ig-span-bar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--start) * 100%);
+  width: max(6px, calc((var(--end) - var(--start)) * 100%));
+  background: var(--spot);
+  transform-origin: left;
+  animation: ig-grow 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: var(--delay, 0ms);
+}
+
+.ig-span-axis {
+  display: flex;
+  justify-content: space-between;
+  padding-top: 6px;
+  border-top: 1px solid var(--ink-soft);
+  font-family: var(--ig-condensed);
+  font-stretch: condensed;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-soft);
 }
 
 /* Timeline */
@@ -3724,6 +3902,26 @@ tr.ref-highlight {
   color: var(--ink-soft);
 }
 
+.ig-ranking.ordinal .ig-bar {
+  display: none;
+}
+
+.ig-fact.long {
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ig-fact.long dt {
+  max-width: none;
+}
+
+.ig-fact.long dd {
+  margin-left: 0;
+  text-align: left;
+  font-size: 15px;
+  font-weight: 400;
+}
+
 .ig-fact dd {
   margin-left: auto;
   text-align: right;
@@ -3935,6 +4133,13 @@ tr.ref-highlight {
 
 .ig-card .ig-details {
   flex-direction: column;
+}
+
+.ig-card-lead {
+  font-family: var(--ig-serif);
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--ink);
 }
 
 @media (max-width: 768px) {
