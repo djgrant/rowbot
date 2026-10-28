@@ -3035,8 +3035,9 @@ tr.ref-highlight {
 /* Figures */
 .ig-figures {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-  gap: 26px 32px;
+  /* Figures stay together rather than spreading across a wide page. */
+  grid-template-columns: repeat(auto-fit, minmax(170px, 260px));
+  gap: 26px 40px;
 }
 
 .ig-figure {
@@ -3109,6 +3110,11 @@ tr.ref-highlight {
 .ig-rank-name .ig-details {
   justify-content: flex-end;
   font-size: 11px;
+}
+
+/* Beside a bar, two details are as many as read at a glance. */
+.ig-rank-name .ig-detail:nth-child(n + 3) {
+  display: none;
 }
 
 .ig-rank-label {

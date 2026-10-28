@@ -162,11 +162,14 @@ const SUFFIXES: Record<string, string> = {
   pct: '%', percent: '%', percentage: '%',
   km: 'km', m: 'm', cm: 'cm', mm: 'mm', mi: 'miles', miles: 'miles', ft: 'ft', au: 'AU', ly: 'light years',
   km2: 'km²', sqkm: 'km²', kg: 'kg', g: 'g', tonnes: 'tonnes', tons: 'tons', lbs: 'lb',
-  twh: 'TWh', gwh: 'GWh', mwh: 'MWh', kwh: 'kWh', gw: 'GW', mw: 'MW', kw: 'kW',
+  twh: 'TWh', gwh: 'GWh', mwh: 'MWh', kwh: 'kWh', gw: 'GW', mw: 'MW', kw: 'kW', pwh: 'PWh', mtoe: 'Mtoe', ej: 'EJ', mt: 'Mt', gt: 'Gt',
+  deg: '°', degrees: '°',
   kmh: 'km/h', kph: 'km/h', mph: 'mph', ms: 'ms', s: 's', seconds: 's', minutes: 'min', mins: 'min', hours: 'hours', hrs: 'hours',
   days: 'days', years: 'years', yrs: 'years', c: '°C', celsius: '°C', f: '°F', fahrenheit: '°F',
 };
-const PAIRED_SUFFIXES: Record<string, string> = { km_s: 'km/s', m_s: 'm/s', sq_km: 'km²', sq_mi: 'sq miles', km_h: 'km/h', light_years: 'light years' };
+const PAIRED_SUFFIXES: Record<string, string> = {
+  km_s: 'km/s', m_s: 'm/s', m_s2: 'm/s²', g_cm3: 'g/cm³', kg_m3: 'kg/m³', sq_km: 'km²', sq_mi: 'sq miles', km_h: 'km/h', light_years: 'light years',
+};
 
 export interface Unit {
   /** A currency symbol written before the number. */
@@ -228,6 +231,7 @@ export function parseUnit(name: string): { base: string; unit: Unit } {
 function caseWord(word: string, first: boolean): string {
   const known = CASED.get(word.toLowerCase());
   if (known) return known;
+  if (!first && ROMAN.test(word)) return word.toUpperCase();
   // Words the name already capitalises, like Tudor or Henry, keep their capital.
   if (/^[A-Z]/.test(word) && !first) return word;
   return first ? word.charAt(0).toUpperCase() + word.slice(1).toLowerCase() : word.toLowerCase();
@@ -239,13 +243,16 @@ export function sentence(name: string): string {
   return words.map((w, i) => caseWord(w, i === 0)).join(' ');
 }
 
-/** A name as a title, for things such as the subjects of a versus: pixel_9 → Pixel 9. */
+const ROMAN = /^(i{1,3}|iv|vi{0,3}|ix|xi{0,3}|xiv|xv)$/i;
+
+/** A name as a title, for things such as the subjects of a versus: pixel_9 → Pixel 9, henry_viii → Henry VIII. */
 export function humanize(name: string): string {
   return name
     .replace(/^_+/, '')
     .split(/[_\s-]+/)
     .filter(Boolean)
-    .map((w) => CASED.get(w.toLowerCase()) ?? w.charAt(0).toUpperCase() + w.slice(1))
+    .flatMap((w) => (CASED.has(w.toLowerCase()) ? [w] : w.split(/(?<=[a-z]{3})(?=\d)/i)))
+    .map((w, i) => CASED.get(w.toLowerCase()) ?? (i > 0 && ROMAN.test(w) ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1)))
     .join(' ');
 }
 
@@ -301,7 +308,7 @@ export function formatMeasure(n: number, unit: Unit, withSuffix = true): string 
   if (unit.percent) return `${plain(value)}%`;
   const sign = value < 0 ? '−' : '';
   const body = formatNumber(Math.abs(value), !!unit.suffix);
-  const suffix = unit.suffix && withSuffix ? (unit.suffix === '°C' || unit.suffix === '°F' ? unit.suffix : ` ${unit.suffix}`) : '';
+  const suffix = unit.suffix && withSuffix ? (unit.suffix.startsWith('°') ? unit.suffix : ` ${unit.suffix}`) : '';
   return `${sign}${unit.prefix}${body}${suffix}`;
 }
 
@@ -322,8 +329,11 @@ function formatValue(raw: unknown, unit: Unit = NO_UNIT, withSuffix = true): str
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /** Writes an ISO date as 7 Jan 1610; a 1 January date is usually a stand-in for the year. */
+/** Hyphens and dashes of every kind, as the model writes them in dates and ranges. */
+const DASHES = /[\u2010-\u2015\u2212]/g;
+
 function formatDate(value: string): string | null {
-  const match = value.match(/^(\d{3,4})-(\d{2})(?:-(\d{2}))?$/);
+  const match = value.replace(DASHES, '-').match(/^(\d{3,4})-(\d{2})(?:-(\d{2}))?$/);
   if (!match) return null;
   const [, year, month, day] = match;
   const name = MONTHS[Number(month) - 1];
@@ -339,7 +349,7 @@ const MONTH_NAMES = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.
 export function parseYear(value: unknown): number | null {
   if (typeof value === 'number') return Number.isInteger(value) && value > -10000 && value < 3000 ? value : null;
   if (typeof value !== 'string') return null;
-  const text = value.trim();
+  const text = value.trim().replace(DASHES, '-');
   const era = /\b(BC|BCE)\b/i.test(text) ? -1 : 1;
   const century = text.match(/^(?:early |mid-?|late )?(\d{1,2})(?:st|nd|rd|th)[ -]century/i);
   if (century) return era * ((Number(century[1]) - 1) * 100 + 50);
@@ -512,6 +522,8 @@ class TableReader {
       .slice(0, MAX_DETAILS)
       .map((c) => {
         const n = toNumber(row[c.name]);
+        // A bare yes or no means nothing without what it answers: Rings yes.
+        if (/^(yes|no|true|false)$/i.test(cell(row, c))) return { label: measureName(c.name), value: cell(row, c).toLowerCase() };
         if (n === null || isYearColumn(c.name, this.numeric.get(c.name) ?? [])) return { value: formatDate(cell(row, c)) ?? cell(row, c) };
         return { label: measureName(c.name), value: this.format(row, c) };
       });
@@ -542,6 +554,7 @@ class TableReader {
 // when the table doesn't have what it needs.
 
 const MAX_FIGURE_LENGTH = 16;
+const MANY_FIGURES = 7;
 const ORDINAL = /(^|_)(rank|ranking|position|place|placing|peak|chart)(_|$)/i;
 
 function figures(t: TableReader): InfographicDesign | null {
@@ -655,12 +668,23 @@ const MAX_SERIES = 3;
 
 function trend(t: TableReader, label: Column, measure: Measure, others: Measure[] = []): InfographicDesign {
   const name = measure.col.name;
-  const years = t.rows.map((row) => parseYear(row[label.name]));
-  const rows = years.every((y) => y !== null)
-    ? [...t.rows].sort((a, b) => parseYear(a[label.name])! - parseYear(b[label.name])!)
-    : t.rows;
   const series = [measure, ...others].slice(0, MAX_SERIES);
   const unit = t.unit(measure.col);
+  const known = t.rows.filter((row) => series.some((m) => toNumber(row[m.col.name]) !== null));
+  // A single period is a set of headline figures, not a trend.
+  if (known.length === 1) {
+    const row = known[0]!;
+    return t.design('figures', {
+      wide: true,
+      items: series
+        .filter((m) => toNumber(row[m.col.name]) !== null)
+        .map((m) => ({ label: measureName(m.col.name), value: toNumber(row[m.col.name]), display: t.format(row, m.col), ratio: 1, details: [], note: cell(row, label) })),
+    });
+  }
+  const years = known.map((row) => parseYear(row[label.name]));
+  const rows = years.every((y) => y !== null)
+    ? [...known].sort((a, b) => parseYear(a[label.name])! - parseYear(b[label.name])!)
+    : known;
   // Bars run up from zero, and down from it when values are negative.
   const all = series.flatMap((m) => m.values);
   const top = Math.max(...all, 0);
@@ -809,22 +833,37 @@ function versus(t: TableReader): InfographicDesign | null {
     subjects: compared.map((c) => humanize(c.name)),
     unit: parseUnit(attribute.name).unit,
     items: t.rows.slice(0, MAX_ITEMS).map((row) => {
+      const { label, unit } = attributeUnit(cell(row, attribute));
       const values = compared.map((c) => (isMissing(row[c.name]) ? null : toNumber(row[c.name])));
       const numeric = values.every((v) => v !== null);
       const max = Math.max(...values.map((v) => Math.abs(v ?? 0))) || 1;
       return {
-        label: cell(row, attribute),
+        label,
         value: null,
         display: '',
         ratio: 1,
         details: [],
         cells: compared.map((c, i) => ({
-          display: formatValue(row[c.name], t.unit(c)),
+          display: hasUnit(unit) && values[i] != null && /^[-\d,.\s]+$/.test(cell(row, c)) ? formatMeasure(values[i]!, unit) : formatValue(row[c.name], t.unit(c)),
           ratio: numeric ? Math.abs(values[i]!) / max : null,
         })),
       };
     }),
   });
+}
+
+/** An attribute such as 'Nominal GDP (US$ bn)' or 'Orbital period days' names the unit of its values. */
+function attributeUnit(text: string): { label: string; unit: Unit } {
+  const inner = text.match(/^(.*?)\s*\(([^()]+)\)\s*$/);
+  const tokens = (s: string) => s.replace(/int\$|us\$|\$/gi, ' usd ').replace(/[%]/g, ' pct ').replace(/[/²]/g, (c) => (c === '/' ? '_' : '2')).trim().replace(/\s+/g, '_');
+  if (inner) {
+    const { base, unit } = parseUnit(`x_${tokens(inner[2]!)}`);
+    // Every word in the brackets was a unit, so the label drops them.
+    if (base === 'x' && hasUnit(unit)) return { label: inner[1]!, unit };
+    return { label: text, unit: NO_UNIT };
+  }
+  const { base, unit } = parseUnit(tokens(text));
+  return hasUnit(unit) && base ? { label: sentence(base), unit } : { label: text, unit: NO_UNIT };
 }
 
 /** Turns a one-row comparison sideways, so each subject is ranked on the attribute. */
@@ -992,6 +1031,11 @@ function requested(t: TableReader, visual: Visual): InfographicDesign | null {
     case 'figures':
       // Figures for a run of years are one quantity changing over time.
       if (label && isPeriodColumn(t, label) && t.columns.length >= 2) return periodTrend(t) ?? figures(t);
+      // One measure across many things, like moons per planet, is a comparison of them.
+      if (label && measure && t.rows.length >= MANY_FIGURES && !hasMixedUnits(t, label)) {
+        if (SIZE_MEASURE.test(measure.col.name)) return scale(t, label, measure);
+        return ranking(t, label, measure, t.others(label, measure.col).filter((c) => !t.isNumeric(c)));
+      }
       return figures(t);
     case 'ranking':
       // Ranked by year, the rows are really a series over time.

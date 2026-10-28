@@ -21,8 +21,11 @@ const LINE_HEIGHT = 230;
 const LINE_PAD = { top: 22, right: 64, bottom: 28 };
 const LINE_TICKS = 4;
 const LINE_X_LABELS = 6;
+const LINE_LABEL_GAP = 52;
 // Longer facts read as a sentence under their label rather than beside it.
 const LONG_FACT = 32;
+// A figure longer than this is a phrase, set as text rather than a big number.
+const LONG_FIGURE = 16;
 
 /** Round values for a chart's gridlines, spanning lo to hi. */
 function niceTicks(lo: number, hi: number, count: number): number[] {
@@ -89,7 +92,7 @@ const Figures: Component<VisualProps> = (props) => (
     <For each={props.design.items}>
       {(item, i) => (
         <div class="ig-figure" style={delay(i(), 80)}>
-          <span class="ig-figure-value" classList={{ words: !/\d/.test(item.display) }} style={{ '--chars': item.display.length }}>
+          <span class="ig-figure-value" classList={{ words: !/\d/.test(item.display) || item.display.length > LONG_FIGURE }} style={{ '--chars': item.display.length }}>
             {item.display}
           </span>
           <span class="ig-figure-label"><Label text={item.label} links={props.links} /></span>
@@ -207,13 +210,15 @@ const Line: Component<VisualProps> = (props) => {
     });
     return d;
   };
-  // First, last and evenly spaced years between, so labels never crowd.
+  // First, last and evenly spaced years between, kept clear of each other on screen.
   const xLabels = createMemo(() => {
     const n = items().length;
     const step = Math.max(1, Math.ceil((n - 1) / (LINE_X_LABELS - 1)));
-    const picked = new Set<number>([0, n - 1]);
-    for (let i = step; i < n - 1; i += step) if (n - 1 - i >= step / 2) picked.add(i);
-    return [...picked].sort((a, b) => a - b);
+    const candidates = [0, n - 1];
+    for (let i = step; i < n - 1; i += step) candidates.push(i);
+    const placed: number[] = [];
+    for (const i of candidates) if (placed.every((p) => Math.abs(x(p) - x(i)) >= LINE_LABEL_GAP)) placed.push(i);
+    return placed.sort((a, b) => a - b);
   });
   const unit = () => props.design.unit ?? { prefix: '', suffix: '', scale: 1, percent: false };
   const lastIndex = (values: Array<number | null>) => values.findLastIndex((v) => v !== null);

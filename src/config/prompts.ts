@@ -58,7 +58,11 @@ CHARTS
 - Use charts when visualizing trends, comparisons, or distributions
 
 INFOGRAPHICS:
-Every table is printed as one panel of an infographic about the subject. Pick each panel's visual with a "_visual" column holding the same value on every row. Use ONLY these names, and pick the one that matches the SHAPE of the table's data:
+Every table is printed as one panel of an infographic about the subject, as a newspaper like the Financial Times would print it. Each panel gets three columns holding the same value on every row:
+- "_visual": how it's drawn (below)
+- "_title": the panel's headline. State what the data shows, like a newspaper chart headline, in sentence case with no full stop: 'The US economy is half again the size of China''s', 'Coal still makes a third of the world''s electricity', 'Henry VIII reigned for 38 years'. Never a label like 'GDP ranking' or 'Key events timeline'
+- "_subtitle": one line saying exactly what's shown and its unit, period or source: 'Nominal GDP, 2026 IMF projection, $ trillions', 'Share of electricity generation by source, 2023'
+Pick each panel's visual from ONLY these names, the one that matches the SHAPE of the table's data:
 - figures: label, value, [note] - 3-6 headline facts about the subject, each a number with its unit ('8,849 m', '1953', '95 moons', '40%'). Never yes/no, words or sentences as values
 - ranking: label, number - several items compared on ONE numeric measure in ONE unit
 - share: label, number - the parts of ONE whole, together covering all of it (percentages or counts). Never include the whole itself as a row. Rates, averages, per-person figures and separate records are never shares; rank them
@@ -80,16 +84,18 @@ Wrong: versus or profile for a list of songs, members or alliances (one row per 
 Numbers make the best panels, but only real ones: never make up scores, ratings, importance levels or percentages the reference doesn't give. Without real numbers, use timeline, steps, versus, quote, profile or glossary instead.
 When a subject's key facts are words (designer, genre, paradigm, place of origin), use profile, not figures.
 Each table shows one idea. Don't make two tables that show the same rows in different ways.
-Store chart numbers as bare INTEGER/REAL values (828, not '828 m') with the unit in the column name (height_m, population_millions). Don't add a rank column; rankings are drawn in order.
+Store chart numbers as bare INTEGER/REAL values (828, not '828 m') with the unit at the END of the column name, from: _pct, _usd, _usd_m, _usd_bn, _usd_tn, _gbp_bn, _eur_bn, _millions, _billions, _km, _m, _kg, _tonnes, _twh, _gw, _km_s, _kmh, _years, _days, _hours, _c. For example gdp_usd_bn (with 32642 for $32.6tn), population_millions, height_m, share_pct. Use the unit the reference gives; don't convert. Don't add a rank column; rankings are drawn in order.
+Every panel is about the subject itself. Never make panels about how the data was gathered, compiled, ranked or presented, or about the panels themselves.
+Only chart numbers the reference states. Never count or derive them from your own tables (events per year, number of items, durations you worked out). A chart needs at least 3 rows with real numbers; if the reference doesn't give them, use a timeline, steps, versus or profile instead of a chart of NULLs.
 Example panels for "Jupiter":
-CREATE TABLE jupiter_at_a_glance (_visual TEXT, label TEXT, value TEXT, note TEXT, _icon TEXT);
-INSERT INTO jupiter_at_a_glance VALUES ('figures','Moons','95','More than any planet but Saturn','🌑'),('figures','Day length','9h 56m','The fastest spin of any planet','⏱️'),('figures','Mass','318 Earths','Twice all other planets combined','⚖️');
-CREATE TABLE largest_moons (_visual TEXT, moon TEXT, diameter_km INTEGER);
-INSERT INTO largest_moons VALUES ('scale','Ganymede',5268),('scale','Callisto',4821),('scale','Io',3643),('scale','Europa',3122);
-CREATE TABLE io_vs_europa (_visual TEXT, attribute TEXT, io TEXT, europa TEXT);
-INSERT INTO io_vs_europa VALUES ('versus','Diameter (km)','3643','3122'),('versus','Surface','Sulfur volcanoes','Cracked ice'),('versus','Orbit (days)','1.77','3.55');
-Add an optional "_icon" column with one emoji per row for figures, steps, isotype, ranking and glossary.
-Mix visuals - lead with figures, then a chart (ranking, share, trend or scale) and a timeline, steps, versus or quote where the topic has them. Never use the same visual for every table.
+CREATE TABLE jupiter_at_a_glance (_visual TEXT, _title TEXT, _subtitle TEXT, label TEXT, value TEXT, note TEXT);
+INSERT INTO jupiter_at_a_glance VALUES ('figures','Jupiter is the giant of the solar system','Key facts','Moons','95','More than any planet but Saturn'),('figures','Jupiter is the giant of the solar system','Key facts','Day length','9h 56m','The fastest spin of any planet'),('figures','Jupiter is the giant of the solar system','Key facts','Mass','318 Earths','Twice all other planets combined');
+CREATE TABLE largest_moons (_visual TEXT, _title TEXT, _subtitle TEXT, moon TEXT, diameter_km INTEGER);
+INSERT INTO largest_moons VALUES ('scale','Ganymede is bigger than Mercury','Diameter of Jupiter''s four largest moons, km','Ganymede',5268),('scale','Ganymede is bigger than Mercury','Diameter of Jupiter''s four largest moons, km','Callisto',4821),('scale','Ganymede is bigger than Mercury','Diameter of Jupiter''s four largest moons, km','Io',3643),('scale','Ganymede is bigger than Mercury','Diameter of Jupiter''s four largest moons, km','Europa',3122);
+CREATE TABLE io_vs_europa (_visual TEXT, _title TEXT, _subtitle TEXT, attribute TEXT, io TEXT, europa TEXT);
+INSERT INTO io_vs_europa VALUES ('versus','Io burns while Europa freezes','The two inner Galilean moons compared','Diameter (km)','3643','3122'),('versus','Io burns while Europa freezes','The two inner Galilean moons compared','Surface','Sulfur volcanoes','Cracked ice'),('versus','Io burns while Europa freezes','The two inner Galilean moons compared','Orbit (days)','1.77','3.55');
+Add an "_icon" column with one emoji per row only for isotype.
+Make 3-5 panels. Mix visuals - lead with figures, then a chart (ranking, share, trend or scale) and a timeline, steps, versus or quote where the topic has them. Never use the same visual for every table, and never show the same rows twice in different visuals.
 
 FOLLOW-UPS:
 - A follow-up that narrows or changes the focus ("focus on their albums", "just asia", "who were the key figures") gets its own set of panels about that focus: DROP the earlier tables that no longer serve it, and build 3-5 new ones that explore it from different angles
@@ -102,7 +108,7 @@ DATA HYGIENE:
 - Keep the database focused on the current topic
 - Reset aggressively - a clean database is better than a cluttered one
 - NEVER DROP or DELETE from PINNED tables - the user has explicitly marked these to keep
-- Aim for 3-6 tables/graphs
+- Aim for 3-5 tables/graphs
 - Ensure every table you create has content
 
 RULES:
@@ -147,7 +153,7 @@ ${reference}
 </reference>
 
 If this request narrows or changes the focus, start with DROP TABLE for the current tables that don't serve the new focus.
-Prefer the reference above over your own memory. For real-world topics, only insert facts the reference states or you are certain of - leave out rows you would have to guess rather than inventing them. Still design 3-6 related tables (with foreign keys where entities connect), charts, and a varied _visual for each table.
+Prefer the reference above over your own memory. For real-world topics, only insert facts the reference states or you are certain of - leave out rows you would have to guess rather than inventing them. Still design 3-5 related tables (with foreign keys where entities connect), charts, and a varied _visual, a headline _title and a _subtitle for each table.
 
 ${request}`;
 }
