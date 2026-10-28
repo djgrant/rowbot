@@ -239,9 +239,39 @@ function tableOfKeys(values: string[], tables: DbSnapshot): string | undefined {
 export function designPaths(table: string, schema: Column[], rows: Row[], kind: 'network' | 'grid', tables: DbSnapshot): InfographicDesign {
   // Dates aren't things a reader follows a link to; a path through them says nothing a timeline wouldn't.
   const columns = visible(schema).filter((c) => !rows.every((r) => DATE.test(text(r[c.name]))));
+  // Sentences describe the thing before them rather than being things themselves.
+  const describes = (c: Column) => {
+    const values = rows.map((r) => text(r[c.name])).filter(Boolean);
+    return values.reduce((sum, v) => sum + v.length, 0) / (values.length || 1) > NOTE_LENGTH * 1.5;
+  };
   // A grid's third column, if any, is the kind of each link.
-  const path = kind === 'grid' ? columns.slice(0, 2) : columns;
+  let path = kind === 'grid' ? columns.slice(0, 2) : columns.filter((c) => !describes(c));
   const kindCol = kind === 'grid' ? columns[2]?.name : undefined;
+  const notes = new Map<string, string>();
+  columns.forEach((c, i) => {
+    const thing = columns[i - 1];
+    if (kind === 'network' && thing && describes(c) && !describes(thing)) for (const r of rows) notes.set(text(r[thing.name]), text(r[c.name]));
+  });
+  // A column whose links follow from the one before last, like every colour of a phone sold in every
+  // region the phone is, is a cross product rather than links of its own: stop before it.
+  const valuesBy = (by: Column, of: Column) => {
+    const sets = new Map<string, Set<string>>();
+    for (const r of rows) sets.set(text(r[by.name]), (sets.get(text(r[by.name])) ?? new Set()).add(text(r[of.name])));
+    return sets;
+  };
+  const same = (a: Set<string>, b: Set<string>) => a.size === b.size && [...a].every((v) => b.has(v));
+  for (let i = 2; i < path.length; i++) {
+    const viaParent = valuesBy(path[i - 2]!, path[i]!);
+    const viaThing = valuesBy(path[i - 1]!, path[i]!);
+    const inherited = rows.every((r) => {
+      const parent = viaParent.get(text(r[path[i - 2]!.name]))!;
+      return parent.size > 1 && same(parent, viaThing.get(text(r[path[i - 1]!.name]))!);
+    });
+    if (inherited) {
+      path = path.slice(0, i);
+      break;
+    }
+  }
   let layers: RelationLayer[] = path.map((col) => {
     const values = [...new Set(rows.map((r) => text(r[col.name])).filter(Boolean))];
     const source = tableOfKeys(values, tables);
@@ -249,7 +279,7 @@ export function designPaths(table: string, schema: Column[], rows: Row[], kind: 
     // The query names each column for its part in the path: predator and prey, both species.
     return {
       name: humanize(col.name),
-      nodes: values.slice(0, MAX_NODES).map((v) => ({ key: v, label: known.get(v)?.label ?? v, note: known.get(v)?.note })),
+      nodes: values.slice(0, MAX_NODES).map((v) => ({ key: v, label: known.get(v)?.label ?? v, note: notes.get(v) ?? known.get(v)?.note })),
     };
   });
   const links: RelationLink[][] = path.slice(1).map((col, i) => {

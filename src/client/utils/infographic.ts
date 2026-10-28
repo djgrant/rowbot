@@ -1390,22 +1390,21 @@ function sensible(d: InfographicDesign): InfographicDesign {
   const values = items.map((i) => i.value);
   const constant = items.length >= 2 && values.every((v) => v !== null && v === values[0]);
   if (MEASURED_KINDS.has(d.kind) && constant && (d.kind !== 'figures' || Math.abs(values[0]!) <= 1)) {
-    return {
-      ...d,
-      kind: 'glossary',
-      measure: null,
-      unit: undefined,
-      items: items.map((i) => {
-        const note = i.note ?? (i.details.map((x) => x.value).join(', ') || undefined);
-        return { ...i, value: null, display: '', note, details: i.note ? i.details : [] };
-      }),
-    };
+    const terms = items.map((i) => {
+      const note = i.note ?? (i.details.map((x) => x.value).join(', ') || undefined);
+      return { ...i, value: null, display: '', note, details: i.note ? i.details : [] };
+    });
+    // Names with nothing said about them are a list that teaches nothing.
+    if (!terms.some((i) => i.note)) return { ...d, items: [] };
+    return { ...d, kind: 'glossary', wide: false, stats: [], hero: null, measure: null, unit: undefined, items: terms };
   }
   // Values that only number the rows, 1, 2, 3, count nothing; the rows are a list of kinds.
   const numbering = items.length >= 2 && values.every((v, n) => v === n + 1);
   if (MEASURED_KINDS.has(d.kind) && numbering) return sensible({ ...d, items: items.map((i) => ({ ...i, value: 1 })) });
-  // One moment or one period isn't a timeline; it's a dated fact.
-  if ((d.kind === 'timeline' || d.kind === 'spans') && items.length === 1) {
+  // One point isn't a trend, and one or two moments aren't a timeline; they're dated facts.
+  if (d.kind === 'trend' && items.length === 1) return { ...d, kind: 'figures', stats: [], items: items.map((i) => ({ ...i, note: i.label, label: d.measure ?? i.label })) };
+  if ((d.kind === 'timeline' && items.length <= 2) || (d.kind === 'spans' && items.length === 1)) {
+    if (items.length === 2) return { ...d, kind: 'figures', items: items.map((i) => ({ ...i, note: i.details.map((x) => x.value).join(', ') || undefined, details: [] })) };
     const [only] = items;
     return { ...d, kind: 'figures', items: [{ ...only!, note: only!.details.map((x) => x.value).join(', ') || undefined, details: [] }] };
   }

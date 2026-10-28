@@ -39,6 +39,7 @@ For an idea or a system rather than a real-world record (access control, a datab
 - Measurements over time: one row per period, the period first (year, value columns)
 - Dated events: date or year first, then the event and what it meant
 - A process: an ordered table (step INTEGER, name, description), one row per step
+- Model the subject, not the tools used on it. Wrong for "ai-solved maths": a table of AI models, or of AI methods. Right: a table of the problems, with the system that solved each as a column
 - Problems, discoveries, inventions and works: what each one is or asks, its field, who made or posed it, and when, as columns; link them to the people or fields they belong to. ai-solved maths: problems (name TEXT PRIMARY KEY, field TEXT, posed_by TEXT, year_posed INTEGER, year_solved INTEGER, what_it_asks TEXT, solved_by TEXT)
 - Headline facts about one subject: a facts table (fact TEXT, value TEXT, note TEXT), each value a number with its unit ('8,849 m', '95 moons', '1953')
 - Real quotes, word for word from the reference: quotes (quote, speaker, context)
@@ -149,6 +150,8 @@ VISUALS - pick the one that matches the SHAPE of the panel's rows:
 Leave out _visual for a list of things described by text columns with no number to show.
 
 Keep to the question's subject. "ai-solved maths" is about the problems - what each asks, its field, who posed it, how long it stood open - so its panels show the problems; the AI systems that solved them are a column, never a ranking or a network of their own.
+Wrong for "ai-solved maths": 'OpenAI models ranked by problems solved', 'OpenAI model vs Fable 5', a glossary of AI methods. Right: a timeline of the problems as they fell, a glossary of what each problem asks, a network of problems and their fields.
+A network shows real links between things. Wrong: every colour linked to every region, or a column of descriptions; put a description in a glossary.
 A network's columns are kinds of thing, in the order a reader follows them; never dates or numbers. Don't draw the same links twice, as a network and again as a grid.
 Make 3-5 panels. Lead with the panel that best answers the question - for a system of linked things that is its network - then mix visuals: never the same visual twice, and never the same rows twice. Each panel shows one idea, and teaches something specific; leave out a base table that only repeats another panel. A panel needs at least 3 rows, except a versus.
 

@@ -4183,6 +4183,11 @@ tr.ref-highlight {
   gap: 10px;
 }
 
+.ig-net-frame {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
 .ig-net-plot {
   position: relative;
 }

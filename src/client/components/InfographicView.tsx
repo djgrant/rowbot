@@ -35,6 +35,8 @@ const NODE_GAP = 8;
 const NETWORK_HEAD = 34;
 const NETWORK_MIN_GAP = 48;
 const NODE_MAX_WIDTH = 240;
+const NODE_MIN_WIDTH = 112;
+const NETWORK_NARROW_GAP = 28;
 
 /** Round values for a chart's gridlines, spanning lo to hi. */
 function niceTicks(lo: number, hi: number, count: number): number[] {
@@ -759,8 +761,9 @@ const Network: Component<VisualProps> = (props) => {
   const geometry = createMemo(() => {
     const n = layers().length;
     // Names keep to a readable width, and the room left over goes to the links between them.
-    const nodeWidth = Math.max(0, Math.min(NODE_MAX_WIDTH, (width() - NETWORK_MIN_GAP * (n - 1)) / n));
-    const gap = n > 1 ? (width() - nodeWidth * n) / (n - 1) : 0;
+    // On a narrow screen the names keep a readable width and the diagram scrolls sideways.
+    const nodeWidth = Math.max(NODE_MIN_WIDTH, Math.min(NODE_MAX_WIDTH, (width() - NETWORK_MIN_GAP * (n - 1)) / n));
+    const gap = n > 1 ? Math.max(NETWORK_NARROW_GAP, (width() - nodeWidth * n) / (n - 1)) : 0;
     const tallest = Math.max(1, ...layers().map((l) => l.nodes.length));
     const at = new Map<string, { x: number; y: number }>();
     layers().forEach((l, i) => {
@@ -768,7 +771,7 @@ const Network: Component<VisualProps> = (props) => {
       const offset = ((tallest - l.nodes.length) * (NODE_HEIGHT + NODE_GAP)) / 2;
       l.nodes.forEach((node, k) => at.set(id(i, node.key), { x: i * (nodeWidth + gap), y: offset + k * (NODE_HEIGHT + NODE_GAP) }));
     });
-    return { gap, nodeWidth, at, height: tallest * (NODE_HEIGHT + NODE_GAP) - NODE_GAP };
+    return { gap, nodeWidth, at, height: tallest * (NODE_HEIGHT + NODE_GAP) - NODE_GAP, width: nodeWidth * n + gap * (n - 1) };
   });
 
   // Everything the active thing connects to, following the links out both ways.
@@ -811,7 +814,8 @@ const Network: Component<VisualProps> = (props) => {
 
   return (
     <div class="ig-network" classList={{ focused: !!lit() }}>
-      <div ref={measure} class="ig-net-plot" style={{ height: `${geometry().height + NETWORK_HEAD}px` }}>
+      <div ref={measure} class="ig-net-frame">
+      <div class="ig-net-plot" style={{ height: `${geometry().height + NETWORK_HEAD}px`, width: `${geometry().width}px` }}>
         <Show when={width() > 0}>
           <For each={layers()}>
             {(layer, i) => (
@@ -820,7 +824,7 @@ const Network: Component<VisualProps> = (props) => {
               </span>
             )}
           </For>
-          <svg class="ig-net-links" width={width()} height={geometry().height} style={{ top: `${NETWORK_HEAD}px` }}>
+          <svg class="ig-net-links" width={geometry().width} height={geometry().height} style={{ top: `${NETWORK_HEAD}px` }}>
             <For each={links()}>
               {(group, i) => (
                 <For each={group}>
@@ -861,6 +865,7 @@ const Network: Component<VisualProps> = (props) => {
             )}
           </For>
         </Show>
+      </div>
       </div>
       <p class="ig-net-hint">Point at a name to follow its links</p>
     </div>
@@ -1062,6 +1067,8 @@ const InfographicView: Component = () => {
     // Before panels, tables that link to each other are also drawn as one picture of how their things
     // connect, in place of the link tables and of tables of bare names.
     if (panels.length) return finish(changed, panels.map(([name, data]) => ({ design: design(name, data) })).filter(({ design }) => design.items.length > 0));
+    // While the base tables are being written, the panels drawn from them are still to come.
+    if (pendingMessage()) return [];
     const relations = designRelations(tables);
     const placed = new Set<InfographicDesign>();
     const designs = Object.entries(tables)
