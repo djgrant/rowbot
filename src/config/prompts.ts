@@ -70,7 +70,7 @@ Pick each panel's visual from ONLY these names, the one that matches the SHAPE o
 - timeline: date, event, [detail] - dated events. The date or year column comes FIRST
 - spans: label, start_year, end_year, [detail] - periods such as lifespans, reigns, wars or careers, drawn as bars on one run of years
 - steps: step, description - an ordered process or how-to
-- versus: attribute, subject_a, subject_b, [subject_c] - ROWS ARE ATTRIBUTES, COLUMNS ARE THE 2-3 SUBJECTS, named after them. Only for comparing 2-3 named things side by side. When the user asks to compare 2-3 things, lead with a versus of 4-8 attributes, putting numbers (year, speed, size, price) in it where they exist
+- versus: attribute, subject_a, subject_b, [subject_c] - ROWS ARE ATTRIBUTES, COLUMNS ARE THE 2-3 SUBJECTS, named after them (io, europa; never factor_a or option_1), with a value in every cell. Only for comparing 2-3 named things side by side. When the user asks to compare 2-3 things, lead with a versus of 4-8 attributes, putting numbers (year, speed, size, price) in it where they exist
 - scale: label, size - things whose sizes differ hugely (planets, animals, buildings), drawn as circles
 - isotype: label, count - small whole-number counts drawn as rows of icons
 - quote: quote, speaker, [context] - real quotes, word for word from the reference
@@ -86,6 +86,9 @@ When a subject's key facts are words (designer, genre, paradigm, place of origin
 Each table shows one idea. Don't make two tables that show the same rows in different ways.
 Store chart numbers as bare INTEGER/REAL values (828, not '828 m') with the unit at the END of the column name, from: _pct, _usd, _usd_m, _usd_bn, _usd_tn, _gbp_bn, _eur_bn, _millions, _billions, _km, _m, _kg, _tonnes, _twh, _gw, _km_s, _kmh, _years, _days, _hours, _c. For example gdp_usd_bn (with 32642 for $32.6tn), population_millions, height_m, share_pct. Use the unit the reference gives; don't convert. Don't add a rank column; rankings are drawn in order.
 Every panel is about the subject itself. Never make panels about how the data was gathered, compiled, ranked or presented, or about the panels themselves.
+Read the question as the reader means it, and cover all of it. A word with several senses takes the one the question implies ("authentication and access control" is computer security), and reference about another sense (authenticating antiques or banknotes) is left out. A question naming two things ("X and Y", "X vs Y") gets panels on each and on how they relate.
+Every panel teaches the reader something specific: how a thing works, what its kinds are and how they differ, the real numbers that size it, or when it changed. A list of names teaches nothing; give each row what it means or does. For an idea or a system with few statistics, explain it: steps for how it works, a versus of the main alternatives on 4-8 attributes, a glossary of its key terms, a timeline of how it developed, and figures only for numbers the reference states.
+Never a number column that is the same on every row, like a count of 1 for each kind, or that only numbers the rows. Wrong: figures of 'Something you know' 1, 'Something you have' 1. Right: a glossary of the three factors, each with what it is and an example. A panel needs at least 3 rows; a timeline needs 3 dated events.
 Only chart numbers the reference states. Never count or derive them from your own tables (events per year, number of items, durations you worked out). A chart needs at least 3 rows with real numbers; if the reference doesn't give them, use a timeline, steps, versus or profile instead of a chart of NULLs.
 Example panels for "Jupiter":
 CREATE TABLE jupiter_at_a_glance (_visual TEXT, _title TEXT, _subtitle TEXT, label TEXT, value TEXT, note TEXT);
@@ -153,7 +156,7 @@ ${reference}
 </reference>
 
 If this request narrows or changes the focus, start with DROP TABLE for the current tables that don't serve the new focus.
-Prefer the reference above over your own memory. For real-world topics, only insert facts the reference states or you are certain of - leave out rows you would have to guess rather than inventing them. Still design 3-5 related tables (with foreign keys where entities connect), charts, and a varied _visual, a headline _title and a _subtitle for each table.
+Prefer the reference above over your own memory. For real-world topics, only insert facts the reference states or you are certain of - leave out rows you would have to guess rather than inventing them. Cover every part of the question, in the sense the question means, and make every panel teach something specific. Still design 3-5 related tables (with foreign keys where entities connect), charts, and a varied _visual, a headline _title and a _subtitle for each table.
 
 ${request}`;
 }

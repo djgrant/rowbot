@@ -29,6 +29,8 @@ const LINE_LABEL_GAP = 52;
 const LONG_FACT = 32;
 // A figure longer than this is a phrase, set as text rather than a big number.
 const LONG_FIGURE = 16;
+// This many numbers in common mark one poster as a repeat of another.
+const SAME_NUMBERS = 2;
 
 /** Round values for a chart's gridlines, spanning lo to hi. */
 function niceTicks(lo: number, hi: number, count: number): number[] {
@@ -456,7 +458,7 @@ const Versus: Component<VisualProps> = (props) => {
   const VsCell: Component<{ item: InfographicItem; index: number }> = (p) => {
     const c = () => p.item.cells![p.index]!;
     return (
-      <div class={`ig-vs-cell ig-vs-${p.index}`} classList={{ lead: c().ratio === 1 }} style={{ '--ratio': c().ratio ?? 0 }}>
+      <div class={`ig-vs-cell ig-vs-${p.index}`} classList={{ lead: c().ratio === 1, yes: /^yes$/i.test(c().display), no: /^no$/i.test(c().display) }} style={{ '--ratio': c().ratio ?? 0 }}>
         <span class="ig-vs-value"><Label text={c().display} links={props.links} /></span>
         <Show when={c().ratio !== null}>
           <span class="ig-vs-bar" />
@@ -869,12 +871,20 @@ const InfographicView: Component = () => {
     // A table that only repeats an earlier one, as a follow-up sometimes makes, isn't shown twice.
     const seen = new Set<string>();
     const rowsOf = (d: InfographicDesign) => d.items.map((i) => `${i.label}\u0000${i.value ?? i.display}`);
-    const unique = designs.filter(({ design }) => {
-      const key = JSON.stringify([design.kind, rowsOf(design)]);
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    }).filter(({ design }, _, all) => {
+    // The same numbers drawn twice, say as a chart and again as a comparison, are shown once.
+    const numbersOf = (d: InfographicDesign) =>
+      d.items.flatMap((i) => [i.value, ...(i.cells?.map((c) => c.value) ?? [])]).filter((v): v is number => typeof v === 'number').sort((a, b) => a - b);
+    // Of two that repeat each other, the full-width chart is kept.
+    const kept = new Set(
+      [...designs.filter((d) => d.design.wide), ...designs.filter((d) => !d.design.wide)].filter(({ design }) => {
+        const numbers = numbersOf(design);
+        const keys = [JSON.stringify([design.kind, rowsOf(design)]), ...(numbers.length >= SAME_NUMBERS ? [JSON.stringify(numbers)] : [])];
+        if (keys.some((k) => seen.has(k))) return false;
+        keys.forEach((k) => seen.add(k));
+        return true;
+      }),
+    );
+    const unique = designs.filter((d) => kept.has(d)).filter(({ design }, _, all) => {
       // Headline figures that are only the top of a ranking beside them say nothing new.
       if (design.kind !== 'figures') return true;
       const own = rowsOf(design);

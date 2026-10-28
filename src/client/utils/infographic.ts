@@ -487,6 +487,21 @@ class TableReader {
     return col ? parseUnit(col.name).unit : NO_UNIT;
   }
 
+  /** A column named as a subject, without its unit, keeping acronyms the table writes in capitals: acl → ACL. */
+  name(col: Column): string {
+    this.capitals ??= new Set(
+      [this.title, this.subtitle ?? '', ...this.rows.flatMap((r) => Object.values(r).filter((v): v is string => typeof v === 'string'))]
+        .join(' ')
+        .match(/\b[A-Z][A-Z0-9]{1,5}\b/g) ?? [],
+    );
+    return humanize(parseUnit(col.name).base || col.name)
+      .split(' ')
+      .map((w) => (this.capitals!.has(w.toUpperCase()) ? w.toUpperCase() : w))
+      .join(' ');
+  }
+
+  private capitals?: Set<string>;
+
   /** A cell as it's printed, in its column's unit. */
   format(row: Row, col: Column, withSuffix = true): string {
     if (isYearColumn(col.name, this.numeric.get(col.name) ?? [])) return cell(row, col) || '—';
@@ -830,9 +845,14 @@ function versus(t: TableReader): InfographicDesign | null {
   if (t.rows.length === 1 && subjects.every((c) => t.isNumeric(c))) return rankSubjects(t, attribute, subjects);
   // Each row is a different attribute; repeats mean it's really a list of things.
   if (new Set(t.rows.map((row) => cell(row, attribute))).size < t.rows.length) return null;
+  // Numbers compared period by period are series over time.
+  if (t.rows.length >= MIN_TREND_POINTS && isPeriodColumn(t, attribute) && subjects.every((c) => t.isNumeric(c))) {
+    const series = periodTrend(t);
+    if (series) return series;
+  }
   const compared = subjects.slice(0, 3);
   return t.design('versus', {
-    subjects: compared.map((c) => humanize(c.name)),
+    subjects: compared.map((c) => t.name(c)),
     unit: parseUnit(attribute.name).unit,
     items: t.rows.slice(0, MAX_ITEMS).map((row) => {
       const { label, unit } = attributeUnit(cell(row, attribute));
@@ -848,6 +868,7 @@ function versus(t: TableReader): InfographicDesign | null {
         cells: compared.map((c, i) => ({
           display: hasUnit(unit) && values[i] != null && /^[-\d,.\s]+$/.test(cell(row, c)) ? formatMeasure(values[i]!, unit) : formatValue(row[c.name], t.unit(c)),
           ratio: numeric ? Math.abs(values[i]!) / max : null,
+          value: values[i],
         })),
       };
     }),
@@ -876,7 +897,7 @@ function rankSubjects(t: TableReader, attribute: Column, subjects: Column[]): In
   return t.design('ranking', {
     measure: cell(row, attribute),
     items: subjects
-      .map((c, i) => ({ label: humanize(c.name), value: values[i]!, display: formatValue(row[c.name], t.unit(c)), ratio: Math.abs(values[i]!) / max, details: [] }))
+      .map((c, i) => ({ label: t.name(c), value: values[i]!, display: formatValue(row[c.name], t.unit(c)), ratio: Math.abs(values[i]!) / max, details: [] }))
       .sort((a, b) => b.value - a.value),
   });
 }
@@ -1079,6 +1100,11 @@ function requested(t: TableReader, visual: Visual): InfographicDesign | null {
     }
     case 'profile':
       if (t.rows.length === 1 && t.columns.length > 2) return profileOfRow(t);
+      // An attribute with a column for each subject, as in (Voting rights, yes, no), compares them.
+      if (t.columns.length >= 3 && t.rows.length >= 2 && t.columns.slice(1).every((c) => !NOT_A_SUBJECT.test(c.name) && !isYearLike(c, t))) {
+        const compared = versus(t);
+        if (compared) return compared;
+      }
       // Many columns over several rows is a list of things, not one fact sheet.
       return t.columns.length <= 3 ? profile(t) : null;
     case 'spectrum':
@@ -1128,7 +1154,13 @@ const MIN_TREND_POINTS = 3;
 const SIZE_MEASURE = /(diameter|radius|size|area|mass|weight|height|length|volume|width)/i;
 const FACT_COLUMN = /^(fact|attribute|property|key|metric|stat|feature|field|characteristic|aspect)s?$/i;
 const STEP_COLUMN = /^(step|stage|phase)s?(_?(number|no|num|order))?$|^order$/i;
-const LONG_TEXT = 50;
+const LONG_TEXT = 30;
+// A tally whose biggest group is smaller than this counts nothing worth drawing.
+const MIN_TALLY = 3;
+// Columns that hold a fact's value or a note about it, not a subject to compare.
+const NOT_A_SUBJECT = /^(values?|amounts?|figures?|numbers?|counts?|years?|dates?|notes?|sources?|descriptions?|details?|comments?|context|units?|examples?)$/i;
+const FIGURES_TO_COMPARE = 4;
+const MEASURED_KINDS = new Set<InfographicKind>(['figures', 'ranking', 'isotype', 'breakdown', 'scale']);
 
 /** Picks a visual from the shape of the data when the model didn't choose one. */
 function inferred(t: TableReader, foreignKeyColumns: Set<string>): InfographicDesign {
@@ -1214,7 +1246,7 @@ function inferred(t: TableReader, foreignKeyColumns: Set<string>): InfographicDe
     }
     const sorted = [...members.entries()].sort((a, b) => b[1].length - a[1].length);
     const max = sorted[0]?.[1].length ?? 1;
-    return t.design('breakdown', {
+    if (max >= MIN_TALLY) return t.design('breakdown', {
       measure: sentence(categoryCol.name),
       perIcon: iconUnit(max),
       items: sorted.map(([label, names]) => ({
@@ -1246,5 +1278,48 @@ export function designInfographic(
 ): InfographicDesign {
   const t = new TableReader(table, schema, rows);
   const visual = requestedVisual(rows);
-  return (visual && t.columns.length ? requested(t, visual) : null) ?? inferred(t, foreignKeyColumns);
+  return sensible((visual && t.columns.length ? requested(t, visual) : null) ?? inferred(t, foreignKeyColumns));
+}
+
+/** Catches designs that would say nothing, or something silly, whichever visual was asked for. */
+function sensible(d: InfographicDesign): InfographicDesign {
+  const items = d.items;
+  // Rows that all carry the same name aren't a list of anything.
+  if (d.kind !== 'quote' && items.length >= 2 && new Set(items.map((i) => i.label)).size === 1) return { ...d, items: [] };
+  // The same number for every row, like a count of 1 for each kind, measures nothing; the rows are a list of kinds.
+  const values = items.map((i) => i.value);
+  const constant = items.length >= 2 && values.every((v) => v !== null && v === values[0]);
+  if (MEASURED_KINDS.has(d.kind) && constant && (d.kind !== 'figures' || Math.abs(values[0]!) <= 1)) {
+    return {
+      ...d,
+      kind: 'glossary',
+      measure: null,
+      unit: undefined,
+      items: items.map((i) => {
+        const note = i.note ?? (i.details.map((x) => x.value).join(', ') || undefined);
+        return { ...i, value: null, display: '', note, details: i.note ? i.details : [] };
+      }),
+    };
+  }
+  // One moment or one period isn't a timeline; it's a dated fact.
+  if ((d.kind === 'timeline' || d.kind === 'spans') && items.length === 1) {
+    const [only] = items;
+    return { ...d, kind: 'figures', items: [{ ...only!, note: only!.details.map((x) => x.value).join(', ') || undefined, details: [] }] };
+  }
+  if (d.kind === 'steps' && items.length === 1) return { ...d, kind: 'glossary' };
+  // Several things each given a number in one named unit, like reigns in years, are compared better as bars.
+  // Bare numbers are left alone: they may be years, or counts of different things.
+  const units = items.map((i) => i.display.replace(/[-\d,.\s]+/g, ' ').trim());
+  if (d.kind === 'figures' && items.length >= FIGURES_TO_COMPARE && !constant && items.every((i) => i.value !== null && i.value >= 0) && units[0] && new Set(units).size === 1) {
+    const max = Math.max(...values.map((v) => v!)) || 1;
+    return {
+      ...d,
+      kind: 'ranking',
+      wide: false,
+      items: [...items]
+        .sort((a, b) => b.value! - a.value!)
+        .map((i, n) => ({ ...i, ratio: i.value! / max, details: i.note ? [{ value: i.note }] : i.details, note: undefined, display: n === 0 ? i.display : i.display.replace(units[0]!, '').trim() || i.display })),
+    };
+  }
+  return d;
 }

@@ -319,11 +319,13 @@ export async function handleChatStream(
           send("retry", { attempt, maxRetries: MAX_RETRIES, error } as RetryEvent);
 
           // Continue from the failed statement instead of regenerating everything.
+          // Naming the tables so far stops the model treating the fix as the whole answer.
+          const made = Object.keys(await db.getSnapshot());
           conversation.push(
             { role: "assistant", content: joinStatements([...runner.executed, statement]) },
             {
               role: "user",
-              content: `The last statement failed: ${error}\nEvery statement before it ran and is already in the database. Output a corrected version of the failed statement, then the rest of the SQL needed to finish. Do not repeat statements that already ran.`,
+              content: `The last statement failed: ${error}\nEvery statement before it ran and is already in the database${made.length ? ` (tables: ${made.join(", ")})` : ""}. Output a corrected version of the failed statement, then every remaining statement the answer needs, so it still has 3-5 panels in all. Do not repeat statements that already ran.`,
             },
           );
           pass = await runPass(access, { system: systemPrompt, messages: conversation }, runner, onProgress);

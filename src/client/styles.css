@@ -3067,6 +3067,7 @@ tr.ref-highlight {
   font-size: clamp(20px, 1.9vw, 26px);
   line-height: 1.15;
   color: var(--ink);
+  overflow-wrap: break-word;
 }
 
 .ig-figure-label {
@@ -3648,7 +3649,7 @@ tr.ref-highlight {
 }
 
 .ig-versus-grid {
-  grid-template-columns: minmax(70px, 0.7fr) repeat(var(--subjects), minmax(0, 1fr));
+  grid-template-columns: minmax(96px, 0.7fr) repeat(var(--subjects), minmax(0, 1fr));
 }
 
 .ig-versus > * {
@@ -3669,6 +3670,16 @@ tr.ref-highlight {
   font-weight: 700;
   line-height: 1.1;
   align-self: end;
+}
+
+/* Yes and no read at a glance: the subject's colour for yes, faint for no. */
+.ig-vs-cell.yes .ig-vs-value {
+  color: var(--series);
+  font-weight: 600;
+}
+
+.ig-vs-cell.no .ig-vs-value {
+  color: var(--ink-soft);
 }
 
 .ig-vs-0 { --series: var(--spot); }
@@ -3694,6 +3705,7 @@ tr.ref-highlight {
 .ig-vs-attr {
   font-size: 12px;
   color: var(--ink-soft);
+  hyphens: auto;
 }
 
 .ig-versus-duel .ig-vs-attr {
