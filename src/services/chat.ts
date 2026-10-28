@@ -86,7 +86,12 @@ async function* meteredStream(access: ModelAccess, input: CompletionInput): Asyn
  * Asks the model which Wikipedia articles would help, then fetches them.
  * Returns "" when none are relevant or the lookup fails, so the turn goes ahead without them.
  */
-async function lookUpReference(access: ModelAccess, tableInfo: string, messages: ModelMessage[]): Promise<string> {
+async function lookUpReference(
+  access: ModelAccess,
+  tableInfo: string,
+  messages: ModelMessage[],
+  onFetching: (terms: string[]) => void,
+): Promise<string> {
   try {
     let output = "";
     for await (const delta of meteredStream(access, { system: buildWikipediaTermsPrompt(tableInfo), messages })) {
@@ -94,6 +99,7 @@ async function lookUpReference(access: ModelAccess, tableInfo: string, messages:
     }
     const terms = parseSearchTerms(output);
     if (terms.length === 0) return "";
+    onFetching(terms);
     const articles = await fetchArticles(terms);
     console.info("Wikipedia reference", { terms, articles: articles.map((a) => a.title) });
     return formatArticles(articles);
@@ -251,7 +257,12 @@ export async function handleChatStream(
       try {
         send("status", { status: "generating" } as StatusEvent);
 
-        const reference = await lookUpReference(access, tableInfo, userMessages);
+        let researched = false;
+        const reference = await lookUpReference(access, tableInfo, userMessages, (terms) => {
+          researched = true;
+          send("status", { status: "researching", terms } as StatusEvent);
+        });
+        if (researched) send("status", { status: "generating" } as StatusEvent);
         const systemPrompt = buildSystemPrompt(tableInfo, formatPinnedInfo(pinnedTables), reference);
         const conversation: ModelMessage[] = [...userMessages];
         let pass = await runPass(access, { system: systemPrompt, messages: conversation }, runner, onProgress);

@@ -299,7 +299,9 @@ const HistoryList: Component<HistoryListProps> = (props) => {
                     <div class="snapshot-card">
                       <div class="generating-indicator">
                         <span class="generating-spinner" />
-                        <span>Generating...</span>
+                        <Show when={message().researching} fallback={<span>Generating...</span>}>
+                          {(terms) => <span>Reading Wikipedia: {terms().join(", ")}...</span>}
+                        </Show>
                       </div>
                     </div>
                   </div>

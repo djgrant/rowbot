@@ -51,9 +51,10 @@ export interface RetryDebugInfo {
   attempts: number;
 }
 
-export interface StatusEvent {
-  status: "generating";
-}
+export type StatusEvent =
+  | { status: "generating" }
+  /** Fetching Wikipedia articles for these search terms. */
+  | { status: "researching"; terms: string[] };
 
 export interface RetryEvent {
   attempt: number;

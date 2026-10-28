@@ -7,6 +7,8 @@ export interface Message {
   snapshotId?: string;
   error?: string;
   pending?: boolean;
+  /** Wikipedia search terms being fetched before the SQL is written. */
+  researching?: string[];
   retry?: {
     attempt: number;
     maxRetries: number;
