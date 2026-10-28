@@ -2,12 +2,15 @@
  * Looks up Wikipedia articles so the SQL model can work from facts rather than memory.
  */
 
+import { wikipediaHtmlToMarkdown } from "./wikipedia-markdown.ts";
+
 const API_URL = "https://en.wikipedia.org/w/api.php";
+const HTML_URL = "https://en.wikipedia.org/api/rest_v1/page/html/";
 // Wikimedia asks API clients to identify themselves: https://meta.wikimedia.org/wiki/User-Agent_policy
 const USER_AGENT = "RowBot/1.0 (https://github.com/djgrant/rowbot)";
 const MAX_TERMS = 3;
-const MAX_CHARS_PER_ARTICLE = 6000;
-const TIMEOUT_MS = 2000;
+const MAX_CHARS_PER_ARTICLE = 10000;
+const TIMEOUT_MS = 3000;
 
 export interface WikipediaArticle {
   title: string;
@@ -48,7 +51,6 @@ async function fetchTopArticle(
   fetchImpl: typeof fetch,
   signal: AbortSignal,
 ): Promise<WikipediaArticle | null> {
-  // Full-page extracts come one page per request, hence a request per term.
   const params = new URLSearchParams({
     action: "query",
     format: "json",
@@ -56,24 +58,26 @@ async function fetchTopArticle(
     generator: "search",
     gsrsearch: term,
     gsrlimit: "1",
-    prop: "extracts|info",
-    explaintext: "1",
+    prop: "info",
     inprop: "url",
     redirects: "1",
   });
-  const response = await fetchImpl(`${API_URL}?${params}`, { headers: { "User-Agent": USER_AGENT }, signal });
-  if (!response.ok) throw new Error(`Wikipedia request failed (${response.status})`);
-  const data = (await response.json()) as {
-    query?: { pages?: Array<{ title?: string; fullurl?: string; extract?: string }> };
-  };
+  const init = { headers: { "User-Agent": USER_AGENT }, signal };
+  const search = await fetchImpl(`${API_URL}?${params}`, init);
+  if (!search.ok) throw new Error(`Wikipedia search failed (${search.status})`);
+  const data = (await search.json()) as { query?: { pages?: Array<{ title?: string; fullurl?: string }> } };
   const page = data.query?.pages?.[0];
-  if (!page?.title || !page.fullurl || !page.extract?.trim()) return null;
-  return { title: page.title, url: page.fullurl, text: trimExtract(page.extract) };
+  if (!page?.title || !page.fullurl) return null;
+
+  // Rendered HTML keeps the tables and infoboxes that plain-text extracts drop.
+  const html = await fetchImpl(HTML_URL + encodeURIComponent(page.title.replace(/ /g, "_")), init);
+  if (!html.ok) throw new Error(`Wikipedia page fetch failed (${html.status})`);
+  const text = trimToLength(await wikipediaHtmlToMarkdown(html));
+  return text ? { title: page.title, url: page.fullurl, text } : null;
 }
 
-/** Collapses blank lines and cuts at a paragraph boundary near the length cap. */
-function trimExtract(extract: string): string {
-  const text = extract.replace(/\n{2,}/g, "\n").trim();
+/** Cuts at a line boundary near the length cap. */
+function trimToLength(text: string): string {
   if (text.length <= MAX_CHARS_PER_ARTICLE) return text;
   const cut = text.lastIndexOf("\n", MAX_CHARS_PER_ARTICLE);
   return text.slice(0, cut > MAX_CHARS_PER_ARTICLE / 2 ? cut : MAX_CHARS_PER_ARTICLE);

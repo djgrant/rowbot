@@ -109,6 +109,7 @@ export const WIKIPEDIA_TERMS_PROMPT = `You choose Wikipedia searches that will h
 Output up to 3 Wikipedia search terms, one per line, most useful first.
 - Each term should be the title of a specific article about a real person, place, event, organisation, work or list, e.g. "List of tallest buildings in Asia" or "Marie Curie"
 - Never search for generic concepts (e.g. "Architect", "Database", "Task management")
+- When the user asks about a collection of things (records, rankings, discoveries, winners, members), include the matching "List of ..." article, which usually holds the data as tables
 - Use the earlier messages and current tables to work out what a follow-up refers to
 
 Output NONE when the request doesn't depend on real-world facts: designing a schema or app, pasted SQL, abstract concepts, made-up or sample data, or changes to how existing tables look.
