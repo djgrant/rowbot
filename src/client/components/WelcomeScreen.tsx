@@ -15,7 +15,7 @@ interface ExamplePrompt {
 }
 
 const examplePrompts: ExamplePrompt[] = [
-  { emoji: "⚽", text: "the 2026 world cup" },
+  { emoji: "🌕", text: "the artemis program" },
   { emoji: "🪐", text: "the moons of saturn" },
   { emoji: "🔐", text: "access control" },
 ];

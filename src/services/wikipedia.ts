@@ -19,7 +19,7 @@ export interface WikipediaArticle {
 export function parseSearchTerms(output: string): string[] {
   const terms = output
     .split("\n")
-    .map((line) => line.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, "").replace(/^["']|["']$/g, "").trim())
+    .map((line) => line.replace(/[\u0000-\u001f]/g, "").replace(/^\s*(?:[-*•]|\d+[.)])\s*/, "").replace(/^["']|["']$/g, "").trim())
     .filter((line) => line && line.toUpperCase() !== "NONE" && !/^```/.test(line));
   return [...new Set(terms)].slice(0, MAX_TERMS);
 }
