@@ -1,6 +1,8 @@
 import { Hono } from "hono";
 import { SqlSessionV2 } from "./db/cloudflare-do.ts";
 import type { DurableObjectEnv } from "./db/cloudflare-do.ts";
+import { clairicFromBinding } from "./services/clairic.ts";
+import { gptOssFromBinding } from "./services/gpt-oss.ts";
 import { handleChat, handleReset, handleRestore } from "./routes/handlers.ts";
 import type { ChatRequest, ResetRequest, RestoreRequest, DatabaseAdapter } from "./types/index.ts";
 
@@ -8,6 +10,7 @@ export { SqlSessionV2 };
 
 interface Env extends DurableObjectEnv {
   TURNSTILE_DISABLED?: string;
+  AI: Ai;
 }
 
 const app = new Hono<{ Bindings: Env }>();
@@ -46,7 +49,14 @@ app.post("/api/chat", async (c) => {
   }
 
   const session = getSession(c.env, conversationId);
-  return handleChat(session, { conversationId, pinnedTables, messages });
+  return handleChat(
+    session,
+    { conversationId, pinnedTables, messages },
+    {
+      clairic: clairicFromBinding(c.env.AI),
+      gpt: gptOssFromBinding(c.env.AI),
+    },
+  );
 });
 
 app.post("/api/reset", async (c) => {

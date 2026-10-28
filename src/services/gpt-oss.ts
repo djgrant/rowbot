@@ -1,0 +1,162 @@
+/**
+ * Direct Workers AI client for @cf/deepseek-ai/deepseek-v4.1-flash-1017.
+ * The Worker uses the AI binding. The local server uses the REST API.
+ * Neither path goes through AI Gateway.
+ */
+
+export const DEEPSEEK_MODEL_ID = "@cf/deepseek-ai/deepseek-v4.1-flash-1017";
+
+export function factsheetPrompt(userText: string): string {
+  return `The user has asked: ${userText}. Produce a detailed factsheet on this question. Include as much quantitative and structured qualitative data as possible.`;
+}
+
+export interface GptOssClient {
+  writeFactsheet(userText: string): Promise<string>;
+}
+
+type FetchImpl = (url: string, init: RequestInit) => Promise<Response>;
+
+export function gptOssRestUrl(accountId: string): string {
+  return `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/ai/run/${DEEPSEEK_MODEL_ID}`;
+}
+
+export function gptOssFromBinding(ai: Ai): GptOssClient {
+  return {
+    async writeFactsheet(userText) {
+      const raw = await ai.run(DEEPSEEK_MODEL_ID, factsheetInput(userText) as Record<string, unknown>);
+      return textFromGptOssResponse(raw);
+    },
+  };
+}
+
+export function gptOssFromEnv(env: {
+  CLOUDFLARE_ACCOUNT_ID?: string;
+  CLOUDFLARE_API_TOKEN?: string;
+  CLOUDFLARE_AUTH_TOKEN?: string;
+}): GptOssClient {
+  const accountId = env.CLOUDFLARE_ACCOUNT_ID?.trim() ?? "";
+  const apiToken = (env.CLOUDFLARE_API_TOKEN || env.CLOUDFLARE_AUTH_TOKEN)?.trim() ?? "";
+  if (!accountId || !apiToken) {
+    return {
+      async writeFactsheet() {
+        throw new Error(
+          "Set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN. The local server calls DeepSeek on the Workers AI REST API.",
+        );
+      },
+    };
+  }
+  return gptOssFromRest({ accountId, apiToken });
+}
+
+export function gptOssFromRest(options: {
+  accountId: string;
+  apiToken: string;
+  fetchImpl?: FetchImpl;
+}): GptOssClient {
+  const accountId = options.accountId.trim();
+  const apiToken = options.apiToken.trim();
+  if (!accountId || !apiToken) {
+    throw new Error("CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN are required");
+  }
+  const fetchImpl = options.fetchImpl ?? ((url, init) => fetch(url, init));
+
+  return {
+    async writeFactsheet(userText) {
+      const response = await fetchImpl(gptOssRestUrl(accountId), {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(factsheetInput(userText)),
+      });
+      const text = await response.text();
+      let payload: unknown = null;
+      if (text) {
+        try {
+          payload = JSON.parse(text);
+        } catch {
+          throw new Error(workersAiError(null, response.status));
+        }
+      }
+      if (!response.ok) throw new Error(workersAiError(payload, response.status));
+      return textFromGptOssResponse(payload);
+    },
+  };
+}
+
+export function textFromGptOssResponse(payload: unknown): string {
+  const output = isApiEnvelope(payload) ? unwrapEnvelope(payload) : payload;
+  if (!output || typeof output !== "object" || Array.isArray(output)) {
+    throw new Error("DeepSeek response did not include an answer");
+  }
+  const choices = (output as { choices?: unknown }).choices;
+  const first = Array.isArray(choices) ? choices[0] : undefined;
+  const content =
+    first && typeof first === "object"
+      ? (first as { message?: { content?: unknown } }).message?.content
+      : undefined;
+  if (typeof content !== "string") throw new Error("DeepSeek response did not include an answer");
+  const text = stripFence(content).trim();
+  if (!text) throw new Error("DeepSeek response did not include an answer");
+  return text;
+}
+
+function factsheetInput(userText: string): {
+  messages: [{ role: "user"; content: string }];
+  reasoning_effort: "none";
+  temperature: number;
+  max_completion_tokens: number;
+} {
+  return {
+    messages: [{ role: "user", content: factsheetPrompt(userText) }],
+    reasoning_effort: "none",
+    temperature: 0,
+    max_completion_tokens: 2048,
+  };
+}
+
+function stripFence(content: string): string {
+  const fenced = content.trim().match(/^```[a-z]*\s*([\s\S]*?)\s*```$/i);
+  return fenced?.[1] ?? content;
+}
+
+function isApiEnvelope(payload: unknown): payload is { success: boolean; result?: unknown; errors?: unknown } {
+  return Boolean(
+    payload &&
+      typeof payload === "object" &&
+      "success" in payload &&
+      typeof (payload as { success: unknown }).success === "boolean" &&
+      "result" in payload,
+  );
+}
+
+function unwrapEnvelope(payload: { success: boolean; result?: unknown; errors?: unknown }): unknown {
+  if (!payload.success) throw new Error(workersAiError(payload, 400));
+  return payload.result;
+}
+
+function workersAiError(payload: unknown, status: number): string {
+  if (payload && typeof payload === "object" && "errors" in payload) {
+    const errors = (payload as { errors?: unknown }).errors;
+    if (Array.isArray(errors)) {
+      const messages = errors
+        .map((error) => {
+          if (typeof error === "string" && error.trim()) return error.trim();
+          if (
+            error &&
+            typeof error === "object" &&
+            "message" in error &&
+            typeof (error as { message: unknown }).message === "string"
+          ) {
+            const message = (error as { message: string }).message.trim();
+            return message.length > 0 ? message : "";
+          }
+          return "";
+        })
+        .filter((message) => message.length > 0);
+      if (messages.length > 0) return messages.join("; ");
+    }
+  }
+  return `Workers AI request failed (${status})`;
+}

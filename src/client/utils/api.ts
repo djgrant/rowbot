@@ -5,6 +5,7 @@ import {
   setCurrentSnapshotId,
   setPreviousSnapshotId,
   showSidePanels,
+  setMobileChatPanelOpen,
   setVisibleTables,
   setPinnedTables,
   messages,
@@ -306,5 +307,7 @@ export async function sendMessage(
       snapshotId: "error-" + Date.now(),
       error: errorMsg,
     });
+    showSidePanels();
+    setMobileChatPanelOpen(true);
   }
 }

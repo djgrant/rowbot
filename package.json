@@ -16,14 +16,12 @@
     "cf:dev": "wrangler dev"
   },
   "dependencies": {
-    "@ai-sdk/gateway": "^3.0.29",
-    "ai": "^6.0.64",
     "hono": "^4.11.7"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20260131.0",
-    "@pokit/core": "^0.6.0",
-    "@pokit/terminal": "^0.6.0",
+    "@pokit/core": "^0.13.0",
+    "@pokit/terminal": "^0.13.0",
     "@types/bun": "latest",
     "concurrently": "^9.2.1",
     "solid-js": "^1.9.11",

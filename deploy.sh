@@ -15,13 +15,6 @@ if ! bunx wrangler whoami &>/dev/null; then
   bunx wrangler login
 fi
 
-# Set the AI Gateway API key secret (if not already set)
-echo "🔑 Checking secrets..."
-if ! bunx wrangler secret list 2>/dev/null | grep -q "AI_GATEWAY_API_KEY"; then
-  echo "⚠️  AI_GATEWAY_API_KEY not set. Please enter your API key:"
-  bunx wrangler secret put AI_GATEWAY_API_KEY
-fi
-
 # Deploy
 echo "🌐 Deploying..."
 bunx wrangler deploy

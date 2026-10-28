@@ -6,7 +6,6 @@ import type { DurableObjectNamespace, SqlStorage, DurableObjectState } from "@cl
 export interface DurableObjectEnv {
   SQL_SESSION: DurableObjectNamespace<SqlSessionV2>;
   TURNSTILE_SECRET_KEY: string;
-  AI_GATEWAY_API_KEY: string;
 }
 
 export class SqlSessionV2 extends DurableObject implements DatabaseAdapter {

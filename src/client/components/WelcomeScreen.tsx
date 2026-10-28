@@ -9,22 +9,15 @@ import {
   welcomeHidden,
   setWelcomeHidden,
 } from "../stores/appStore";
-import { lakeTahoeFactsPromptTemplate } from "../prompts/lakeTahoeFactsPrompt";
-
 interface ExamplePrompt {
   emoji: string;
   text: string;
-  prompt?: string;
 }
 
 const examplePrompts: ExamplePrompt[] = [
   { emoji: "🦸", text: "the mcu" },
   { emoji: "🔐", text: "access control" },
-  {
-    emoji: "🏔️",
-    text: "lake tahoe",
-    prompt: lakeTahoeFactsPromptTemplate || "lake tahoe facts",
-  },
+  { emoji: "🏔️", text: "lake tahoe" },
 ];
 
 const WelcomeScreen: Component = () => {
@@ -53,7 +46,7 @@ const WelcomeScreen: Component = () => {
         {examplePrompts.map((prompt) => (
           <button
             class="welcome-prompt-card"
-            onClick={() => handlePromptClick(prompt.prompt ?? prompt.text)}
+            onClick={() => handlePromptClick(prompt.text)}
           >
             <span class="welcome-prompt-emoji">{prompt.emoji}</span>
             <span class="welcome-prompt-text">{prompt.text}</span>
