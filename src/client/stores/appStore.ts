@@ -133,14 +133,19 @@ export function setDesktopPanelVisibility(
   setHasShownPanels(tablesVisible || historyVisible);
 }
 
+function canAutoOpenSidebars() {
+  return typeof window === "undefined" || window.innerWidth >= SIDEBAR_AUTO_OPEN_BREAKPOINT;
+}
+
 export function showSidePanels() {
-  if (
-    typeof window !== "undefined" &&
-    window.innerWidth < SIDEBAR_AUTO_OPEN_BREAKPOINT
-  ) {
-    return;
-  }
+  if (!canAutoOpenSidebars()) return;
   setDesktopPanelVisibility(true, true);
+}
+
+export function showHistoryPanel() {
+  if (!canAutoOpenSidebars()) return;
+  setDesktopHistoryPanelVisible(true);
+  setHasShownPanels(true);
 }
 
 export function adjustTableViewerPadding() {

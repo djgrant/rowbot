@@ -5,6 +5,7 @@ import {
   setCurrentSnapshotId,
   setPreviousSnapshotId,
   showSidePanels,
+  showHistoryPanel,
   setMobileChatPanelOpen,
   setVisibleTables,
   setPinnedTables,
@@ -148,6 +149,7 @@ export async function sendMessage(
     snapshotId: "pending-" + Date.now(),
     pending: true,
   });
+  showHistoryPanel();
 
   const startSnapshotId = currentSnapshotId();
   const previousSnapshot = snapshots[startSnapshotId!] ?? null;
