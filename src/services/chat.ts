@@ -1,7 +1,8 @@
-import { buildSystemPrompt } from "../config/prompts.ts";
+import { buildSystemPrompt, buildWikipediaTermsPrompt } from "../config/prompts.ts";
 import { isFenceLine, type CompletionInput, type ModelClient, type ModelMessage, type TokenUsage } from "./model.ts";
 import { actualCostUsd, SpendCapError, utcDay, worstCaseCostUsd, type SpendLedger } from "./spend.ts";
 import { takeCompleteStatements } from "../utils/sql.ts";
+import { fetchArticles, formatArticles, parseSearchTerms } from "./wikipedia.ts";
 import type {
   DatabaseAdapter,
   DbSnapshot,
@@ -78,6 +79,28 @@ async function* meteredStream(access: ModelAccess, input: CompletionInput): Asyn
     }
   } finally {
     await access.ledger.settle(day, reservedUsd, actualCostUsd(access.model.pricing, input, usage));
+  }
+}
+
+/**
+ * Asks the model which Wikipedia articles would help, then fetches them.
+ * Returns "" when none are relevant or the lookup fails, so the turn goes ahead without them.
+ */
+async function lookUpReference(access: ModelAccess, tableInfo: string, messages: ModelMessage[]): Promise<string> {
+  try {
+    let output = "";
+    for await (const delta of meteredStream(access, { system: buildWikipediaTermsPrompt(tableInfo), messages })) {
+      output += delta;
+    }
+    const terms = parseSearchTerms(output);
+    if (terms.length === 0) return "";
+    const articles = await fetchArticles(terms);
+    console.info("Wikipedia reference", { terms, articles: articles.map((a) => a.title) });
+    return formatArticles(articles);
+  } catch (err) {
+    if (err instanceof SpendCapError) throw err;
+    console.warn("Wikipedia reference lookup failed", err);
+    return "";
   }
 }
 
@@ -206,7 +229,7 @@ export async function handleChatStream(
   pinnedTables?: string[],
 ): Promise<ReadableStream> {
   const snapshot = await db.getSnapshot();
-  const systemPrompt = buildSystemPrompt(formatTableInfo(snapshot), formatPinnedInfo(pinnedTables));
+  const tableInfo = formatTableInfo(snapshot);
   const userMessages = getUserMessages(messages);
 
   return new ReadableStream({
@@ -228,6 +251,8 @@ export async function handleChatStream(
       try {
         send("status", { status: "generating" } as StatusEvent);
 
+        const reference = await lookUpReference(access, tableInfo, userMessages);
+        const systemPrompt = buildSystemPrompt(tableInfo, formatPinnedInfo(pinnedTables), reference);
         const conversation: ModelMessage[] = [...userMessages];
         let pass = await runPass(access, { system: systemPrompt, messages: conversation }, runner, onProgress);
         let debugInfo: RetryDebugInfo | undefined;

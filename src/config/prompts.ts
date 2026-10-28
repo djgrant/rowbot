@@ -82,7 +82,7 @@ Current database tables:
 
 Pinned tables (DO NOT DROP):
 {{PINNED}}
-
+{{REFERENCE}}
 Respond ONLY with SQL. Begin.`;
 
 /**
@@ -91,9 +91,32 @@ Respond ONLY with SQL. Begin.`;
 export function buildSystemPrompt(
   tableInfo: string,
   pinnedInfo: string,
+  reference = "",
 ): string {
-  return SYSTEM_PROMPT.replace("{{TABLES}}", tableInfo || "(none)").replace(
-    "{{PINNED}}",
-    pinnedInfo || "(none)",
-  );
+  const referenceSection = reference
+    ? `\nReference material from Wikipedia. Prefer these facts over your own memory:\n${reference}\n`
+    : "";
+  return SYSTEM_PROMPT.replace("{{TABLES}}", tableInfo || "(none)")
+    .replace("{{PINNED}}", pinnedInfo || "(none)")
+    .replace("{{REFERENCE}}", () => referenceSection);
+}
+
+/**
+ * Prompt for the call that picks Wikipedia articles to ground the SQL in facts
+ */
+export const WIKIPEDIA_TERMS_PROMPT = `You choose Wikipedia searches that will help another model answer the user with accurate facts.
+
+Output up to 3 Wikipedia search terms, one per line, most useful first.
+- Each term should be the title of a specific article about a real person, place, event, organisation, work or list, e.g. "List of tallest buildings in Asia" or "Marie Curie"
+- Never search for generic concepts (e.g. "Architect", "Database", "Task management")
+- Use the earlier messages and current tables to work out what a follow-up refers to
+
+Output NONE when the request doesn't depend on real-world facts: designing a schema or app, pasted SQL, abstract concepts, made-up or sample data, or changes to how existing tables look.
+Output ONLY the search terms or NONE - no numbering, quotes or explanations.
+
+Current database tables:
+{{TABLES}}`;
+
+export function buildWikipediaTermsPrompt(tableInfo: string): string {
+  return WIKIPEDIA_TERMS_PROMPT.replace("{{TABLES}}", tableInfo || "(none)");
 }
