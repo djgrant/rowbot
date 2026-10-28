@@ -9,6 +9,7 @@ import ViewModeTabs from './ViewModeTabs';
 import WelcomeScreen from './WelcomeScreen';
 import CenteredContainer from './CenteredContainer';
 import DesktopPanelToggles from './DesktopPanelToggles';
+import LoadingStage, { pendingMessage } from './LoadingStage';
 
 const ViewerPanel: Component = () => {
   const snapshot = () => snapshots[currentSnapshotId()!];
@@ -43,7 +44,10 @@ const ViewerPanel: Component = () => {
             minHeightClass="min-h-screen"
             offsetRatio={0.05}
           >
-            <WelcomeScreen />
+            {/* The first answer is drawn where its posters will appear. */}
+            <Show when={pendingMessage()} fallback={<WelcomeScreen />}>
+              <LoadingStage />
+            </Show>
           </CenteredContainer>
         }
       >

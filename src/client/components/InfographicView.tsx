@@ -1,14 +1,17 @@
-import { type Component, type JSX, For, Show, createEffect, createMemo, createSignal, onCleanup, onMount } from 'solid-js';
+import { type Component, type JSX, For, Show, createEffect, createMemo, createSignal, createUniqueId, onCleanup, onMount } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { snapshots, currentSnapshotId, visibleTables, messages } from '../stores/appStore';
 import { computeChangedTables } from '../utils/helpers';
+import LoadingStage, { pendingMessage } from './LoadingStage';
 import { designInfographic, formatMeasure, parseYear, type InfographicDesign, type InfographicItem } from '../utils/infographic';
 
 const WAFFLE_CELLS = 100;
 const MIN_POSTER_WIDTH = 400;
 // A column no wider than a newspaper chart, so a short answer isn't stretched across the screen.
 const MAX_POSTER_WIDTH = 720;
-const POSTER_GAP = 56;
+const POSTER_GAP = 20;
+// Hues a poster drawn in one ink can take, in the order posters take them.
+const TONES = 6;
 const MATRIX_SIZE = 340;
 const MATRIX_INSET = { left: 30, right: 10, top: 10, bottom: 30 };
 const MATRIX_LABEL_WIDTH = 60;
@@ -222,6 +225,14 @@ const Line: Component<VisualProps> = (props) => {
   });
   const unit = () => props.design.unit ?? { prefix: '', suffix: '', scale: 1, percent: false };
   const lastIndex = (values: Array<number | null>) => values.findLastIndex((v) => v !== null);
+  // A single unbroken line is shaded down to the axis.
+  const area = () => {
+    const values = series()[0]!.values;
+    if (multi() || values.some((v) => v === null)) return '';
+    const base = y(scale().lo).toFixed(1);
+    return `${path(values)}L${x(values.length - 1).toFixed(1)},${base}L${x(0).toFixed(1)},${base}Z`;
+  };
+  const gradient = createUniqueId();
   const peakIndex = createMemo(() => {
     const values = series()[0]!.values;
     let best = -1;
@@ -246,6 +257,15 @@ const Line: Component<VisualProps> = (props) => {
       <div ref={measure} class="ig-line">
         <Show when={width() > 0}>
           <svg width={width()} height={LINE_HEIGHT} viewBox={`0 0 ${width()} ${LINE_HEIGHT}`}>
+            <defs>
+              <linearGradient id={gradient} x1="0" x2="0" y1="0" y2="1">
+                <stop offset="0" stop-color="var(--spot)" stop-opacity="0.32" />
+                <stop offset="1" stop-color="var(--spot)" stop-opacity="0" />
+              </linearGradient>
+            </defs>
+            <Show when={area()}>
+              <path class="ig-line-area" d={area()} fill={`url(#${gradient})`} />
+            </Show>
             <For each={scale().ticks}>
               {(tick, i) => (
                 <g class="ig-grid-line" classList={{ zero: tick === 0 }}>
@@ -741,8 +761,12 @@ const VISUALS: Record<InfographicDesign['kind'], Component<VisualProps>> = {
   cards: Cards,
 };
 
-const Poster: Component<{ design: InfographicDesign; links: Record<string, string> }> = (props) => (
-  <article class={`ig-poster ig-${props.design.kind}-poster`} classList={{ wide: props.design.wide }}>
+/** Charts that tell series or slices apart by colour, so their panel stays neutral. */
+const usesPalette = (d: InfographicDesign) =>
+  d.kind === 'share' || d.kind === 'versus' || d.kind === 'matrix' || (d.subjects?.length ?? 0) > 1;
+
+const Poster: Component<{ design: InfographicDesign; links: Record<string, string>; tone: string; lead: boolean }> = (props) => (
+  <article class={`ig-poster ig-${props.design.kind}-poster`} classList={{ wide: props.design.wide, lead: props.lead }} data-tone={props.tone}>
     <header class="ig-head">
       <h2 class="ig-title">{props.design.title}</h2>
       <Show when={props.design.subtitle}>
@@ -861,7 +885,12 @@ const InfographicView: Component = () => {
     const fresh = unique.filter((p) => changed.has(p.design.table));
     const earlier = unique.filter((p) => !changed.has(p.design.table));
     const banner = (list: typeof unique) => [...list.filter((p) => p.design.wide), ...list.filter((p) => !p.design.wide)];
-    return [...banner(fresh), ...banner(earlier)];
+    let hue = 0;
+    return [...banner(fresh), ...banner(earlier)].map((p, i) => ({
+      ...p,
+      tone: usesPalette(p.design) ? 'neutral' : String(hue++ % TONES),
+      lead: i === 0 && !!p.design.wide,
+    }));
   });
 
   // Each poster drops into the currently shortest column; wide ones span them all.
@@ -898,13 +927,22 @@ const InfographicView: Component = () => {
 
   return (
     <div class="infographic-view">
-      <Show when={!posters().length}>
+      <Show when={pendingMessage() && !posters().length}>
+        <div class="ld-center">
+          <LoadingStage />
+        </div>
+      </Show>
+      <Show when={!pendingMessage() && !posters().length}>
         <div class="graph-empty">
           <span>Nothing to illustrate</span>
           <span class="graph-empty-hint">Tables with rows will appear as infographics</span>
         </div>
       </Show>
       <div class="ig-sheet" classList={{ hidden: !posters().length }}>
+        {/* A follow-up is drawn at the top, where its posters will lead the page. */}
+        <Show when={pendingMessage()}>
+          <LoadingStage compact />
+        </Show>
         <div ref={gridRef} class="ig-grid" style={{ height: `${layout().height}px` }}>
           <div class="ig-columns" style={{ width: `${layout().width}px` }}>
           <For each={posters()}>
@@ -926,7 +964,7 @@ const InfographicView: Component = () => {
                     visibility: pos()?.measured ? 'visible' : 'hidden',
                   }}
                 >
-                  <Poster design={p.design} links={snapshot()?.links ?? {}} />
+                  <Poster design={p.design} links={snapshot()?.links ?? {}} tone={p.tone} lead={p.lead} />
                 </Slot>
               );
             }}

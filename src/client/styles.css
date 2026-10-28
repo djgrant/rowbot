@@ -1098,33 +1098,6 @@ body.resize-in-progress * {
   }
 }
 
-#input-form:has(.input-step) textarea {
-  display: none;
-}
-
-.input-step {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  padding: 10px 12px;
-  color: var(--text-dim);
-  font-family:
-    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  font-size: 14px;
-  line-height: 1.4;
-}
-
-.input-step-text {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.input-step-dots {
-  flex: none;
-  width: 1.5ch;
-}
-
 #input-form textarea {
   flex: 1;
   background: transparent;
@@ -2888,10 +2861,43 @@ tr.ref-highlight {
 }
 
 .ig-poster {
+  /* Each poster is a panel tinted with the colour its chart is drawn in. */
+  --ground: color-mix(in oklab, var(--spot) 9%, #171614);
+  --muted: color-mix(in srgb, var(--ink) 30%, var(--ground));
+  --rule: color-mix(in srgb, var(--ink) 10%, transparent);
   container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: 18px;
+  padding: 26px 28px 30px;
+  border-radius: 6px;
+  background: var(--ground);
+}
+
+/* Charts in one ink take a hue; ones that need several sit on a neutral panel. */
+.ig-poster[data-tone="1"] { --spot: var(--spot-2); }
+.ig-poster[data-tone="2"] { --spot: var(--spot-3); }
+.ig-poster[data-tone="3"] { --spot: var(--spot-4); }
+.ig-poster[data-tone="4"] { --spot: var(--spot-5); }
+.ig-poster[data-tone="5"] { --spot: var(--spot-6); }
+.ig-poster[data-tone="neutral"] { --ground: #1d1b19; }
+
+/* The lead story is set on a deeper tint. */
+.ig-poster.lead {
+  --ground: color-mix(in oklab, var(--spot) 15%, #161513);
+}
+
+.ig-poster.lead[data-tone="neutral"] {
+  --ground: #211f1c;
+}
+
+.ig-head::before {
+  content: "";
+  width: 32px;
+  height: 4px;
+  margin-bottom: 10px;
+  border-radius: 1px;
+  background: var(--spot);
 }
 
 .ig-poster a {
@@ -3281,6 +3287,10 @@ tr.ref-highlight {
   animation: ig-draw 1s cubic-bezier(0.4, 0, 0.2, 1) both;
 }
 
+.ig-line-area {
+  animation: ig-fade 1.2s ease-out both;
+}
+
 .ig-line-dot {
   fill: var(--series);
   stroke: var(--ground);
@@ -3350,7 +3360,7 @@ tr.ref-highlight {
   bottom: calc(var(--base, 0) * (100% - 22px));
   height: calc(var(--ratio) * (100% - 22px));
   min-height: 2px;
-  background: var(--muted);
+  background: color-mix(in srgb, var(--spot) 38%, var(--ground));
   transform-origin: bottom;
   animation: ig-grow-up 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
   animation-delay: var(--delay, 0ms);
@@ -4142,5 +4152,291 @@ tr.ref-highlight {
   .ig-sheet * {
     animation: none !important;
     transition: none !important;
+  }
+}
+
+/* Loading stage: a poster being drawn where the answer will appear */
+.ld-stage {
+  --ld-spot: var(--accent);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 26px;
+  width: min(560px, 100%);
+  margin: 0 auto;
+  padding: 0 16px;
+  color: var(--text);
+  font-family: var(--font-ui);
+  animation: ig-rise 0.4s ease-out both;
+}
+
+.ld-stage.compact {
+  flex-direction: row;
+  align-items: center;
+  gap: 28px;
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto 20px;
+  padding: 18px 24px 18px 18px;
+  border-radius: 6px;
+  background: color-mix(in oklab, var(--accent) 7%, #171614);
+}
+
+.ld-poster {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  padding: 26px 28px 28px;
+  border-radius: 6px;
+  background: color-mix(in oklab, var(--ld-spot) 10%, #171614);
+  overflow: hidden;
+}
+
+.ld-stage.compact .ld-poster {
+  flex: none;
+  width: 200px;
+  padding: 14px 16px 16px;
+  gap: 7px;
+  background: color-mix(in oklab, var(--ld-spot) 9%, #1b1917);
+}
+
+.ld-tab {
+  width: 32px;
+  height: 4px;
+  border-radius: 1px;
+  background: var(--ld-spot);
+}
+
+.ld-stage.compact .ld-tab {
+  width: 20px;
+  height: 3px;
+}
+
+/* Headline and dek, shimmering as if being set. */
+.ld-skeleton {
+  height: 18px;
+  border-radius: 3px;
+  background: linear-gradient(
+      100deg,
+      color-mix(in srgb, var(--text) 9%, transparent) 30%,
+      color-mix(in srgb, var(--text) 20%, transparent) 50%,
+      color-mix(in srgb, var(--text) 9%, transparent) 70%
+    )
+    0 0 / 300% 100%;
+  animation: ld-shimmer 1.8s linear infinite;
+}
+
+.ld-skeleton.title { width: 72%; }
+.ld-skeleton.dek { width: 46%; height: 10px; margin-bottom: 14px; }
+.ld-stage.compact .ld-skeleton.title { height: 9px; }
+.ld-stage.compact .ld-skeleton.dek { height: 6px; margin-bottom: 6px; }
+
+@keyframes ld-shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: -50% 0; }
+}
+
+.ld-sketch {
+  height: 150px;
+}
+
+.ld-stage.compact .ld-sketch {
+  height: 72px;
+}
+
+.ld-sketch > * {
+  animation: ig-fade 0.5s ease-out both;
+}
+
+/* Bars that rise and settle in turn. */
+.ld-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  height: 100%;
+  border-bottom: 1px solid color-mix(in srgb, var(--text) 30%, transparent);
+}
+
+.ld-bars span {
+  flex: 1;
+  height: calc(var(--h) * 100%);
+  border-radius: 1px 1px 0 0;
+  background: color-mix(in srgb, var(--ld-spot) 40%, transparent);
+  transform-origin: bottom;
+  animation: ld-bar 1.3s cubic-bezier(0.45, 0, 0.2, 1) infinite alternate;
+  animation-delay: calc(var(--i) * 90ms);
+}
+
+.ld-bars span:nth-child(4) {
+  background: var(--ld-spot);
+}
+
+@keyframes ld-bar {
+  from { transform: scaleY(0.25); }
+  to { transform: scaleY(1); }
+}
+
+/* A line that draws itself, then fills. */
+.ld-line {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.ld-line-path {
+  fill: none;
+  stroke: var(--ld-spot);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+  stroke-dasharray: 1;
+  animation: ld-draw 2.6s cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+.ld-line-area {
+  fill: color-mix(in srgb, var(--ld-spot) 16%, transparent);
+  animation: ld-area 2.6s ease-out both;
+}
+
+@keyframes ld-draw {
+  from { stroke-dashoffset: 1; }
+  70%, to { stroke-dashoffset: 0; }
+}
+
+@keyframes ld-area {
+  0%, 45% { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* Squares of a share lit in a wave. */
+.ld-waffle {
+  display: grid;
+  grid-template-columns: repeat(var(--cols), 1fr);
+  gap: 4px;
+  height: 100%;
+}
+
+.ld-stage.compact .ld-waffle {
+  gap: 2px;
+}
+
+.ld-cell {
+  border-radius: 1px;
+  animation: ld-cell 1.6s ease-in-out infinite;
+  animation-delay: calc(var(--wave) * 70ms);
+}
+
+.ld-band-0 { background: var(--accent); }
+.ld-band-1 { background: #6ea8dc; }
+.ld-band-2 { background: #e3be5c; }
+.ld-band-3 { background: #93c47d; }
+
+@keyframes ld-cell {
+  0%, 100% { opacity: 0.14; transform: scale(0.7); }
+  40% { opacity: 1; transform: scale(1); }
+}
+
+.ld-status {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  text-align: center;
+}
+
+.ld-stage.compact .ld-status {
+  align-items: flex-start;
+  text-align: left;
+}
+
+.ld-headline {
+  font-family: var(--font-serif);
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.ld-stage.compact .ld-headline {
+  font-size: 19px;
+}
+
+.ld-dots span {
+  animation: ld-dot 1.2s ease-in-out infinite;
+}
+
+.ld-dots span:nth-child(2) { animation-delay: 0.2s; }
+.ld-dots span:nth-child(3) { animation-delay: 0.4s; }
+
+@keyframes ld-dot {
+  0%, 100% { opacity: 0.2; }
+  40% { opacity: 1; }
+}
+
+.ld-items {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  max-width: 100%;
+}
+
+.ld-stage.compact .ld-items {
+  justify-content: flex-start;
+}
+
+.ld-items li {
+  max-width: 100%;
+  padding: 4px 10px;
+  border-radius: 999px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12.5px;
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  animation: ig-rise 0.35s ease-out both;
+  animation-delay: calc(var(--i) * 120ms);
+}
+
+.ld-meta {
+  font-size: 12px;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.ld-center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: calc(100% - 120px);
+  padding: 40px 0;
+}
+
+.ld-table-slot {
+  padding: 20px var(--layout-gutter) 0;
+}
+
+@media (max-width: 640px) {
+  .ld-stage.compact {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .ld-stage.compact .ld-poster {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ld-stage *,
+  .ld-stage {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
   }
 }

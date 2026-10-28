@@ -1,13 +1,10 @@
-import { type Component, createSignal, onMount, Show } from 'solid-js';
+import { type Component, onMount, Show } from 'solid-js';
 import { isLoading, setIsLoading, setMobileInputOpen, mobileInputOpen, setRememberedInputState, rememberedInputState, inputAreaClass, setInputAreaClass, inputValue, setInputValue, setWelcomeHidden, messages } from '../stores/appStore';
 import { sendMessage } from '../utils/api';
-import { pendingStep } from '../utils/helpers';
 import { SVG_ICONS } from '../utils/icons';
 
 const InputArea: Component = () => {
-  const [thinkingDots, setThinkingDots] = createSignal('');
   let textareaRef: HTMLTextAreaElement | undefined;
-  let thinkingInterval: number | undefined;
   const turnstileDisabled =
     import.meta.env.VITE_DISABLE_TURNSTILE === 'true' || import.meta.env.DEV;
 
@@ -55,21 +52,10 @@ const InputArea: Component = () => {
 
     setIsLoading(true);
 
-    // Thinking animation
-    let dotCount = 0;
-    thinkingInterval = setInterval(() => {
-      dotCount = (dotCount % 3) + 1;
-      setThinkingDots('.'.repeat(dotCount));
-    }, 400) as any;
-
     try {
       await sendMessage(content);
     } finally {
       setIsLoading(false);
-      if (thinkingInterval) {
-        clearInterval(thinkingInterval);
-        setThinkingDots('');
-      }
       if (window.innerWidth > 768) {
         textareaRef?.focus();
       }
@@ -125,15 +111,9 @@ const InputArea: Component = () => {
   });
 
   const placeholder = () => {
-    if (isLoading()) return '';
     return messages.length === 0 ? 'Explore anything' : 'Ask follow-up';
   };
 
-  // Mirrors the pending entry in the history sidebar, which is often hidden behind the infographic.
-  const step = () => {
-    const pending = messages.findLast((m) => m.pending);
-    return pending ? pendingStep(pending) : 'Thinking';
-  };
 
   return (
     <>
@@ -168,12 +148,6 @@ const InputArea: Component = () => {
               data-theme="dark"
               data-size="compact"
             />
-          </Show>
-          <Show when={isLoading()}>
-            <div class="input-step" aria-live="polite">
-              <span class="input-step-text">{step()}</span>
-              <span class="input-step-dots">{thinkingDots()}</span>
-            </div>
           </Show>
           <textarea
             ref={textareaRef}
