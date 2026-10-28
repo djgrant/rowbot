@@ -2,7 +2,6 @@ import { type Component, onMount, Show } from 'solid-js';
 import { isLoading, setIsLoading, setMobileInputOpen, mobileInputOpen, setRememberedInputState, rememberedInputState, inputAreaClass, setInputAreaClass, inputValue, setInputValue, setWelcomeHidden, messages } from '../stores/appStore';
 import { sendMessage } from '../utils/api';
 import { SVG_ICONS } from '../utils/icons';
-import { Status, pendingMessage } from './LoadingStage';
 
 const InputArea: Component = () => {
   let textareaRef: HTMLTextAreaElement | undefined;
@@ -139,9 +138,6 @@ const InputArea: Component = () => {
           'mobile-input-modal': mobileInputOpen(),
         }}
       >
-        <Show when={pendingMessage()}>
-          <Status />
-        </Show>
         <form id="input-form" onSubmit={handleSubmit}>
           <Show when={!turnstileDisabled}>
             <div

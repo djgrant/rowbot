@@ -43,11 +43,10 @@ function useSteadyStage() {
   return shown;
 }
 
-/** A line saying what the answer is doing, set over the page rather than in it. */
-export const Status: Component = () => {
+const Status: Component = () => {
   const now = useSteadyStage();
   return (
-    <p class="ld-status" role="status" aria-live="polite">
+    <p class="ld-status">
       <span class="ld-pulse" />
       {/* Keyed on the text, so each new step fades in. */}
       <Show when={text(now())} keyed>
@@ -62,20 +61,23 @@ export const Status: Component = () => {
   );
 };
 
-/** Where the answer will appear: faint panels with a slow sheen. */
-const LoadingStage: Component = () => (
-  <div class="ld-stage">
-    <div class="ld-ghosts">
-      <For each={Array.from({ length: GHOSTS }, (_, i) => i)}>
-        {(i) => (
-          <div class="ld-ghost" style={{ '--i': i }}>
-            <span class="ld-bar title" />
-            <span class="ld-bar tab" />
-            <span class="ld-block" />
-          </div>
-        )}
-      </For>
-    </div>
+/** Where the answer will appear: faint panels with a slow sheen, and a line saying what's happening. */
+const LoadingStage: Component<{ compact?: boolean }> = (props) => (
+  <div class="ld-stage" classList={{ compact: props.compact }} role="status" aria-live="polite">
+    <Status />
+    <Show when={!props.compact}>
+      <div class="ld-ghosts">
+        <For each={Array.from({ length: GHOSTS }, (_, i) => i)}>
+          {(i) => (
+            <div class="ld-ghost" style={{ '--i': i }}>
+              <span class="ld-bar title" />
+              <span class="ld-bar tab" />
+              <span class="ld-block" />
+            </div>
+          )}
+        </For>
+      </div>
+    </Show>
   </div>
 );
 
