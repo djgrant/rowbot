@@ -865,7 +865,6 @@ const Network: Component<VisualProps> = (props) => {
         </Show>
       </div>
       </div>
-      <p class="ig-net-hint">Point at a name to follow its links</p>
     </div>
   );
 };
@@ -1175,9 +1174,9 @@ const InfographicView: Component = () => {
         </div>
       </Show>
       <div class="ig-sheet">
-        {/* The status stays in one place while the answer comes in: over faint panels, then over the posters as they arrive. */}
-        <Show when={pendingMessage()}>
-          <LoadingStage compact={posters().length > 0} />
+        {/* Faint panels stand where the posters will be drawn, until the first of them arrives. */}
+        <Show when={pendingMessage() && !posters().length}>
+          <LoadingStage />
         </Show>
         <div ref={gridRef} class="ig-grid" style={{ height: `${layout().height}px` }}>
           <div class="ig-columns" style={{ width: `${layout().width}px` }}>

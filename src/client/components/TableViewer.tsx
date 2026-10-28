@@ -26,7 +26,6 @@ import { computeLayout, type TableLayout, type TableData } from '../utils/masonr
 import { SVG_ICONS } from '../utils/icons';
 import RefChip from './RefChip';
 import TextCell from './TextCell';
-import LoadingStage, { pendingMessage } from './LoadingStage';
 import { isPanel } from '../utils/infographic';
 
 declare const Chart: any;
@@ -649,11 +648,6 @@ const TableViewer: Component<{ showTabs: boolean }> = (props) => {
 
   return (
     <div id="table-viewer" style={{ 'padding-bottom': tableViewerPadding() }}>
-      <Show when={pendingMessage()}>
-        <div class="ld-table-slot">
-          <LoadingStage compact />
-        </div>
-      </Show>
       <Show when={tablesToRender().length > 0}>
         <div class="tables-container">
           {/* Unified masonry grid for tables and charts */}
