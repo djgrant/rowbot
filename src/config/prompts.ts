@@ -93,12 +93,18 @@ export function buildSystemPrompt(
   pinnedInfo: string,
   reference = "",
 ): string {
-  const referenceSection = reference
-    ? `\nReference material from Wikipedia. Prefer these facts over your own memory. For real-world topics, only insert facts the reference states or you are certain of - leave out rows you would have to guess rather than inventing them:\n${reference}\n`
+  // A long reference after the instructions buries them (fewer tables, no
+  // relationships), so it goes first, with a reminder where it used to be.
+  const referencePreamble = reference
+    ? `Reference material from Wikipedia. Prefer these facts over your own memory. For real-world topics, only insert facts the reference states or you are certain of - leave out rows you would have to guess rather than inventing them:\n${reference}\n\n---\n\n`
     : "";
-  return SYSTEM_PROMPT.replace("{{TABLES}}", tableInfo || "(none)")
+  const referenceReminder = reference
+    ? "\nUse the reference material above for facts, but still design 3-6 related tables (with foreign keys where entities connect) and charts, as instructed.\n"
+    : "";
+  const prompt = SYSTEM_PROMPT.replace("{{TABLES}}", tableInfo || "(none)")
     .replace("{{PINNED}}", pinnedInfo || "(none)")
-    .replace("{{REFERENCE}}", () => referenceSection);
+    .replace("{{REFERENCE}}", referenceReminder);
+  return referencePreamble + prompt;
 }
 
 /**
