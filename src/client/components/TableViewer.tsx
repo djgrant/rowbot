@@ -21,10 +21,11 @@ import {
   viewMode,
 } from '../stores/appStore';
 import { dropTable, dropTables } from '../utils/api';
-import { escapeHtml, isChartTable, getChartColor, getForeignKeyInfo, getTableColor } from '../utils/helpers';
+import { isChartTable, getChartColor, getForeignKeyInfo, getTableColor } from '../utils/helpers';
 import { computeLayout, type TableLayout, type TableData } from '../utils/masonry';
 import { SVG_ICONS } from '../utils/icons';
 import RefChip from './RefChip';
+import TextCell from './TextCell';
 
 declare const Chart: any;
 
@@ -608,17 +609,7 @@ const TableViewer: Component<{ showTabs: boolean }> = (props) => {
                             }
 
                             const link = typeof value === 'string' ? snap?.links?.[value.trim()] : undefined;
-                            if (link) {
-                              return (
-                                <td>
-                                  <a class="cell-link" href={link} target="_blank" rel="noopener noreferrer">
-                                    {value}
-                                  </a>
-                                </td>
-                              );
-                            }
-
-                            return <td innerHTML={escapeHtml(String(value ?? ''))} />;
+                            return <TextCell value={String(value ?? '')} column={col} link={link} />;
                           }}
                         </For>
                       </tr>

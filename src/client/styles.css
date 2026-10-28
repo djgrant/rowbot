@@ -2255,6 +2255,49 @@ body.resize-in-progress * {
   text-decoration-style: solid;
 }
 
+.data-table td.cell-truncated {
+  cursor: zoom-in;
+}
+
+.cell-popover {
+  position: fixed;
+  max-width: min(480px, calc(100vw - 24px));
+  max-height: min(50vh, calc(100vh - 24px));
+  overflow-y: auto;
+  box-sizing: border-box;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+  z-index: 4001;
+  padding: 10px 15px 12px;
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.cell-popover-column {
+  font-size: 11px;
+  color: var(--text-dim);
+  margin-bottom: 4px;
+}
+
+.cell-popover-value {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text);
+}
+
+.cell-popover-link {
+  display: inline-block;
+  margin-top: 8px;
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.cell-popover-link:hover {
+  color: var(--text);
+}
+
 .ref-chip {
   --chip-color: #4ade80;
   display: inline-flex;
