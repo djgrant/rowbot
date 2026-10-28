@@ -82,7 +82,7 @@ Current database tables:
 
 Pinned tables (DO NOT DROP):
 {{PINNED}}
-{{REFERENCE}}
+
 Respond ONLY with SQL. Begin.`;
 
 /**
@@ -91,20 +91,25 @@ Respond ONLY with SQL. Begin.`;
 export function buildSystemPrompt(
   tableInfo: string,
   pinnedInfo: string,
-  reference = "",
 ): string {
-  // A long reference after the instructions buries them (fewer tables, no
-  // relationships), so it goes first, with a reminder where it used to be.
-  const referencePreamble = reference
-    ? `Reference material from Wikipedia. Prefer these facts over your own memory. For real-world topics, only insert facts the reference states or you are certain of - leave out rows you would have to guess rather than inventing them:\n${reference}\n\n---\n\n`
-    : "";
-  const referenceReminder = reference
-    ? "\nUse the reference material above for facts, but still design 3-6 related tables (with foreign keys where entities connect) and charts, as instructed.\n"
-    : "";
-  const prompt = SYSTEM_PROMPT.replace("{{TABLES}}", tableInfo || "(none)")
-    .replace("{{PINNED}}", pinnedInfo || "(none)")
-    .replace("{{REFERENCE}}", referenceReminder);
-  return referencePreamble + prompt;
+  return SYSTEM_PROMPT.replace("{{TABLES}}", tableInfo || "(none)").replace(
+    "{{PINNED}}",
+    pinnedInfo || "(none)",
+  );
+}
+
+/**
+ * Attaches Wikipedia reference material to the user's latest message.
+ * The reminder after it keeps a long reference from crowding out the table design rules.
+ */
+export function withReference(reference: string, request: string): string {
+  return `<reference source="Wikipedia">
+${reference}
+</reference>
+
+Prefer the reference above over your own memory. For real-world topics, only insert facts the reference states or you are certain of - leave out rows you would have to guess rather than inventing them. Still design 3-6 related tables (with foreign keys where entities connect) and charts.
+
+${request}`;
 }
 
 /**

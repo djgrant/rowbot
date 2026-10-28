@@ -1,4 +1,4 @@
-import { buildSystemPrompt, buildWikipediaTermsPrompt } from "../config/prompts.ts";
+import { buildSystemPrompt, buildWikipediaTermsPrompt, withReference } from "../config/prompts.ts";
 import { isFenceLine, type CompletionInput, type ModelClient, type ModelMessage, type TokenUsage } from "./model.ts";
 import { actualCostUsd, SpendCapError, utcDay, worstCaseCostUsd, type SpendLedger } from "./spend.ts";
 import { takeCompleteStatements } from "../utils/sql.ts";
@@ -265,8 +265,12 @@ export async function handleChatStream(
           send("status", { status: "researching", terms } as StatusEvent);
         });
         if (researched) send("status", { status: "generating" } as StatusEvent);
-        const systemPrompt = buildSystemPrompt(tableInfo, formatPinnedInfo(pinnedTables), reference.text);
+        const systemPrompt = buildSystemPrompt(tableInfo, formatPinnedInfo(pinnedTables));
         const conversation: ModelMessage[] = [...userMessages];
+        const latest = conversation.at(-1);
+        if (reference.text && latest) {
+          conversation[conversation.length - 1] = { ...latest, content: withReference(reference.text, latest.content) };
+        }
         let pass = await runPass(access, { system: systemPrompt, messages: conversation }, runner, onProgress);
         let debugInfo: RetryDebugInfo | undefined;
 
