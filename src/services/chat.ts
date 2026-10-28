@@ -86,7 +86,13 @@ interface PassResult {
 }
 
 const DROP_TABLE = /^drop\s+table\b/i;
-const CREATE_TABLE = /^create\s+table\b/i;
+const STATEMENT_TARGET =
+  /^(?:create\s+table(?:\s+if\s+not\s+exists)?|insert(?:\s+or\s+\w+)?\s+into|update|delete\s+from|drop\s+table(?:\s+if\s+exists)?|alter\s+table)\s+["'`\[]?([\w]+)/i;
+
+/** The table a statement writes to, if it can be read off the statement. */
+function statementTarget(statement: string): string | null {
+  return statement.match(STATEMENT_TARGET)?.[1]?.toLowerCase() ?? null;
+}
 const FOREIGN_KEY_ERROR = /FOREIGN KEY constraint failed/i;
 
 /**
@@ -137,8 +143,8 @@ class StatementRunner {
 
 /**
  * Executes each statement as soon as the model finishes writing it.
- * Progress is reported only when a new table starts, so the client never
- * renders a half-filled table. Stops reading (and cancels generation) at the
+ * Progress is reported when the model moves on to a different table, so the
+ * client never renders a table mid-insert. Stops reading (and cancels generation) at the
  * first failing statement.
  */
 async function runPass(
@@ -149,6 +155,7 @@ async function runPass(
 ): Promise<PassResult> {
   let lineBuffer = "";
   let sqlBuffer = "";
+  let lastTarget: string | null = null;
 
   const executeComplete = async (flush: boolean): Promise<PassResult["failure"]> => {
     const { statements, rest } = takeCompleteStatements(sqlBuffer);
@@ -158,7 +165,9 @@ async function runPass(
       sqlBuffer = "";
     }
     for (const statement of statements) {
-      if (CREATE_TABLE.test(statement)) await onProgress();
+      const target = statementTarget(statement);
+      if (target !== lastTarget) await onProgress();
+      lastTarget = target;
       const failure = await runner.run(statement);
       if (failure) return failure;
     }
@@ -171,14 +180,19 @@ async function runPass(
     lineBuffer = lines.pop() ?? "";
     if (lines.length === 0) continue;
     for (const line of lines) {
-      if (!isFenceLine(line)) sqlBuffer += line + "\n";
+      if (!isFenceLine(line)) sqlBuffer += fixQuoteEscapes(line) + "\n";
     }
     const failure = await executeComplete(false);
     if (failure) return { failure };
   }
-  if (!isFenceLine(lineBuffer)) sqlBuffer += lineBuffer;
+  if (!isFenceLine(lineBuffer)) sqlBuffer += fixQuoteEscapes(lineBuffer);
   const failure = await executeComplete(true);
   return failure ? { failure } : {};
+}
+
+/** Models often write MySQL-style \' escapes; SQLite only understands ''. */
+function fixQuoteEscapes(line: string): string {
+  return line.replace(/\\'/g, "''");
 }
 
 function joinStatements(statements: string[]): string {
@@ -204,7 +218,10 @@ export async function handleChatStream(
       const onProgress = async () => {
         if (runner.executed.length === reportedCount) return;
         reportedCount = runner.executed.length;
-        const tables = await db.getSnapshot();
+        // Tables still waiting for their INSERTs are held back until they have rows.
+        const tables = Object.fromEntries(
+          Object.entries(await db.getSnapshot()).filter(([, table]) => table.rows.length > 0),
+        );
         send("progress", { tableNames: Object.keys(tables), tables } as ProgressEvent);
       };
 

@@ -8,6 +8,7 @@ import {
   showHistoryPanel,
   setMobileChatPanelOpen,
   setVisibleTables,
+  visibleTables,
   setPinnedTables,
   messages,
   snapshots,
@@ -153,6 +154,20 @@ export async function sendMessage(
 
   const startSnapshotId = currentSnapshotId();
   const previousSnapshot = snapshots[startSnapshotId!] ?? null;
+  const previouslyVisible = new Set(visibleTables());
+
+  // Tables already on screen stay visible, joined by whatever this answer changed.
+  const nextVisibleTables = (snapshot: Snapshot) => {
+    const tables = snapshot.tables;
+    const visible = new Set(
+      [
+        ...previouslyVisible,
+        ...computeChangedTables(previousSnapshot, snapshot),
+        ...pinnedTables(),
+      ].filter((t) => t in tables),
+    );
+    return visible.size > 0 ? visible : new Set(Object.keys(tables));
+  };
   const progressId = "progress-" + Date.now();
   let shownProgress = false;
 
@@ -161,10 +176,7 @@ export async function sendMessage(
     const progress: Snapshot = { sql: "", tables, execution: { success: true } };
     setSnapshots(progressId, progress);
     setCurrentSnapshotId(progressId);
-    const changed = computeChangedTables(previousSnapshot, progress);
-    setVisibleTables(
-      new Set([...changed, ...[...pinnedTables()].filter((t) => t in tables)]),
-    );
+    setVisibleTables(nextVisibleTables(progress));
     if (!shownProgress) {
       shownProgress = true;
       showSidePanels();
@@ -286,22 +298,12 @@ export async function sendMessage(
     setCurrentSnapshotId(data.snapshotId);
     setSnapshots(progressId, undefined!);
 
-    // Only show changed tables + pinned tables
-    const changedTables = computeChangedTables(previousSnapshot, {
-      sql: data.sql,
-      tables: data.tables,
-      execution: data.execution,
-    });
-    const baseTables =
-      changedTables.size > 0
-        ? changedTables
-        : new Set(Object.keys(data.tables));
-
     setVisibleTables(
-      new Set([
-        ...baseTables,
-        ...[...pinnedTables()].filter((t) => t in data.tables),
-      ]),
+      nextVisibleTables({
+        sql: data.sql,
+        tables: data.tables,
+        execution: data.execution,
+      }),
     );
 
     // Reset Turnstile for next request

@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import type { DatabaseAdapter, DbSnapshot, SqlExecutionResult } from "../types/index.ts";
-import { buildSnapshot, getUserTableNames, executeSqlStatements, type QueryExecutor } from "./utils.ts";
+import { buildSnapshot, clearForeignKeys, getUserTableNames, executeSqlStatements, type QueryExecutor } from "./utils.ts";
 
 const databases = new Map<string, Database>();
 
@@ -45,6 +45,7 @@ export class BunSqliteAdapter implements DatabaseAdapter {
     for (const name of tableNames) {
       this.db.run(`DROP TABLE IF EXISTS '${name}'`);
     }
+    clearForeignKeys(this.executor);
     return this.getSnapshot();
   }
 }

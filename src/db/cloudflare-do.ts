@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import type { DatabaseAdapter, DbSnapshot, SqlExecutionResult } from "../types/index.ts";
-import { buildSnapshot, getUserTableNames, executeSqlStatements, type QueryExecutor } from "./utils.ts";
+import { buildSnapshot, clearForeignKeys, getUserTableNames, executeSqlStatements, type QueryExecutor } from "./utils.ts";
 import type { DurableObjectNamespace, SqlStorage, DurableObjectState } from "@cloudflare/workers-types";
 
 export interface DurableObjectEnv {
@@ -36,6 +36,7 @@ export class SqlSessionV2 extends DurableObject implements DatabaseAdapter {
     for (const name of tableNames) {
       this.sql.exec(`DROP TABLE IF EXISTS '${name}'`);
     }
+    clearForeignKeys(this.executor);
     return this.getSnapshot();
   }
 }
