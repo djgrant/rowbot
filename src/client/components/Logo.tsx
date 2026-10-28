@@ -61,10 +61,10 @@ const Logo: Component = () => {
         xmlns="http://www.w3.org/2000/svg"
       >
         {/* Left eye */}
-        <circle cx="27" cy="46" r="14" fill="white" />
+        <circle cx="27" cy="46" r="14" fill="var(--text)" />
         <circle ref={leftPupil} id="left-pupil" cx="29" cy="46" r="12" fill="var(--bg)" />
         {/* Right eye */}
-        <circle cx="73" cy="46" r="14" fill="white" />
+        <circle cx="73" cy="46" r="14" fill="var(--text)" />
         <circle ref={rightPupil} id="right-pupil" cx="75" cy="46" r="12" fill="var(--bg)" />
       </svg>
     </div>

@@ -58,6 +58,7 @@ export interface InfographicCell {
   display: string;
   /** Share of the largest value in the row, when every subject has a number. */
   ratio: number | null;
+  value?: number | null;
 }
 
 export interface InfographicItem {
@@ -91,6 +92,10 @@ export interface InfographicAxis {
 export interface InfographicDesign {
   table: string;
   title: string;
+  /** A line under the title saying what's measured, written by the model. */
+  subtitle?: string;
+  /** The unit of the measure, for labelling a chart's axis. */
+  unit?: Unit;
   kind: InfographicKind;
   /** Name of the measure the visual is drawn from. */
   measure: string | null;
@@ -109,6 +114,8 @@ export interface InfographicDesign {
   baseline?: number;
   /** The first and last years on a spans axis. */
   range?: [string, string];
+  /** Round years along a spans axis, placed 0–1. */
+  ticks?: Array<{ at: number; label: string }>;
   /** How many things one icon stands for. */
   perIcon?: number;
 }
@@ -132,17 +139,126 @@ const MAX_DETAILS = 3;
 const MAX_ICONS = 20;
 const WIDE_TREND_ITEMS = 8;
 
-const UNITS: Record<string, string> = { km: 'km', m: 'm', kg: 'kg', usd: 'USD', mph: 'mph', kmh: 'km/h', ms: 'ms' };
+/** Words written in capitals or with a capital inside, wherever they fall in a name. */
+const CASED = new Map(
+  [
+    'GDP', 'UK', 'US', 'USA', 'EU', 'UN', 'NATO', 'AI', 'CEO', 'CPI', 'CPIH', 'RPI', 'RPIX', 'HICP', 'IMF', 'NASA', 'FIFA',
+    'NBA', 'NFL', 'BBC', 'CO2', 'EV', 'EVs', 'OS', 'API', 'SQL', 'GB', 'TB', 'TV', 'UEFA', 'OPEC', 'WHO', 'NHS', 'FBI', 'CIA',
+    'iPhone', 'iPad', 'iOS', 'macOS', 'YouTube', 'TikTok', 'OpenAI', 'ChatGPT', 'LinkedIn', 'GitHub', 'PlayStation', 'eBay',
+  ].map((w) => [w.toLowerCase(), w]),
+);
 
+/** Units a column name can end with, as in height_m, gdp_usd_bn or speed_km_s. */
+const CURRENCIES: Record<string, string> = { usd: '$', dollars: '$', gbp: '£', pounds: '£', eur: '€', euros: '€', jpy: '¥', yen: '¥', inr: '₹' };
+const SCALES: Record<string, number> = {
+  thousand: 1e3, thousands: 1e3, k: 1e3,
+  million: 1e6, millions: 1e6, mn: 1e6, mil: 1e6,
+  billion: 1e9, billions: 1e9, bn: 1e9,
+  trillion: 1e12, trillions: 1e12, tn: 1e12,
+};
+/** A bare m or b is a multiplier only beside a currency; on its own m is metres. */
+const CURRENCY_SCALES: Record<string, number> = { m: 1e6, b: 1e9, t: 1e12 };
+const SUFFIXES: Record<string, string> = {
+  pct: '%', percent: '%', percentage: '%',
+  km: 'km', m: 'm', cm: 'cm', mm: 'mm', mi: 'miles', miles: 'miles', ft: 'ft', au: 'AU', ly: 'light years',
+  km2: 'km²', sqkm: 'km²', kg: 'kg', g: 'g', tonnes: 'tonnes', tons: 'tons', lbs: 'lb',
+  twh: 'TWh', gwh: 'GWh', mwh: 'MWh', kwh: 'kWh', gw: 'GW', mw: 'MW', kw: 'kW',
+  kmh: 'km/h', kph: 'km/h', mph: 'mph', ms: 'ms', s: 's', seconds: 's', minutes: 'min', mins: 'min', hours: 'hours', hrs: 'hours',
+  days: 'days', years: 'years', yrs: 'years', c: '°C', celsius: '°C', f: '°F', fahrenheit: '°F',
+};
+const PAIRED_SUFFIXES: Record<string, string> = { km_s: 'km/s', m_s: 'm/s', sq_km: 'km²', sq_mi: 'sq miles', km_h: 'km/h', light_years: 'light years' };
+
+export interface Unit {
+  /** A currency symbol written before the number. */
+  prefix: string;
+  /** A unit written after it, like km or TWh. */
+  suffix: string;
+  /** What each stored number is worth, as in gdp_usd_bn = 1e9. */
+  scale: number;
+  percent: boolean;
+}
+
+const NO_UNIT: Unit = { prefix: '', suffix: '', scale: 1, percent: false };
+
+const hasUnit = (u: Unit) => !!(u.prefix || u.suffix || u.percent || u.scale !== 1);
+
+/** Splits a column name into what it measures and the unit it's in. */
+export function parseUnit(name: string): { base: string; unit: Unit } {
+  const tokens = name.replace(/^_+/, '').replace(/([a-z])([A-Z])/g, '$1_$2').split(/[_\s-]+/).filter(Boolean);
+  const unit = { ...NO_UNIT };
+  let seen = false;
+  const lower = (t: string) => t.toLowerCase();
+  const currencyNear = () => tokens.some((t) => CURRENCIES[lower(t)] || /^[mbt](usd|gbp|eur)$|^(usd|gbp|eur)[mbt]$/i.test(t));
+  while (tokens.length > 1) {
+    const last = lower(tokens.at(-1)!);
+    const pair = `${lower(tokens.at(-2)!)}_${last}`;
+    if (PAIRED_SUFFIXES[pair] && !unit.suffix) {
+      unit.suffix = PAIRED_SUFFIXES[pair]!;
+      tokens.splice(-2);
+    } else if (/^[mbt](usd|gbp|eur)$|^(usd|gbp|eur)(m|bn|b|tn|t)$/.test(last)) {
+      // Compounds such as musd or usdbn.
+      const currency = last.match(/usd|gbp|eur/)![0];
+      unit.prefix = CURRENCIES[currency]!;
+      unit.scale *= SCALES[last.replace(currency, '')] ?? CURRENCY_SCALES[last.replace(currency, '')] ?? 1;
+      tokens.pop();
+    } else if (CURRENCIES[last] && !unit.prefix) {
+      unit.prefix = CURRENCIES[last]!;
+      tokens.pop();
+    } else if (SCALES[last] && unit.scale === 1) {
+      unit.scale = SCALES[last]!;
+      tokens.pop();
+    } else if (CURRENCY_SCALES[last] && unit.scale === 1 && (unit.prefix || currencyNear())) {
+      unit.scale = CURRENCY_SCALES[last]!;
+      tokens.pop();
+    } else if (SUFFIXES[last] && !unit.suffix && !unit.percent && !seen) {
+      // Only the first unit read from the end counts: in speed_m_per_s it's the whole phrase.
+      if (SUFFIXES[last] === '%') unit.percent = true;
+      else unit.suffix = SUFFIXES[last]!;
+      tokens.pop();
+    } else if (last === 'in' || last === 'per') {
+      tokens.pop();
+    } else {
+      break;
+    }
+    seen = true;
+  }
+  return { base: tokens.join(' '), unit };
+}
+
+function caseWord(word: string, first: boolean): string {
+  const known = CASED.get(word.toLowerCase());
+  if (known) return known;
+  // Words the name already capitalises, like Tudor or Henry, keep their capital.
+  if (/^[A-Z]/.test(word) && !first) return word;
+  return first ? word.charAt(0).toUpperCase() + word.slice(1).toLowerCase() : word.toLowerCase();
+}
+
+/** A column or table name as a phrase in sentence case: gdp_nominal_ranking → GDP nominal ranking. */
+export function sentence(name: string): string {
+  const words = name.replace(/^_+/, '').replace(/([a-z])([A-Z])/g, '$1 $2').split(/[_\s-]+/).filter(Boolean);
+  return words.map((w, i) => caseWord(w, i === 0)).join(' ');
+}
+
+/** A name as a title, for things such as the subjects of a versus: pixel_9 → Pixel 9. */
 export function humanize(name: string): string {
-  const unit = name.match(/_([a-z]+)$/i)?.[1]?.toLowerCase();
-  if (unit && UNITS[unit]) return `${humanize(name.slice(0, -unit.length - 1))} (${UNITS[unit]})`;
   return name
     .replace(/^_+/, '')
-    .replace(/[_-]+/g, ' ')
-    .replace(/([a-z])([A-Z])/g, '$1 $2')
-    .trim()
-    .replace(/\b\w/g, (c) => c.toUpperCase());
+    .split(/[_\s-]+/)
+    .filter(Boolean)
+    .map((w) => CASED.get(w.toLowerCase()) ?? w.charAt(0).toUpperCase() + w.slice(1))
+    .join(' ');
+}
+
+/** A measure's name without its unit: generation_twh → Generation. */
+function measureName(name: string): string {
+  return sentence(parseUnit(name).base);
+}
+
+/** Stand-ins the model writes for a value it doesn't have. */
+const MISSING = /^(null|none|n\/?a|unknown|not specified|not available|tbd|tba|-|—|–)$/i;
+
+function isMissing(value: unknown): boolean {
+  return value == null || (typeof value === 'string' && (value.trim() === '' || MISSING.test(value.trim())));
 }
 
 function toNumber(value: unknown): number | null {
@@ -155,7 +271,15 @@ function toNumber(value: unknown): number | null {
 
 const SUPERSCRIPTS = '⁰¹²³⁴⁵⁶⁷⁸⁹';
 
-export function formatNumber(n: number): string {
+/** Digits to show: whole numbers from 100 up, one decimal below that, two below 10. */
+function plain(n: number): string {
+  const abs = Math.abs(n);
+  const digits = abs >= 100 ? 0 : abs >= 10 ? 1 : 2;
+  return n.toLocaleString('en-GB', { maximumFractionDigits: digits });
+}
+
+/** Numbers as a newspaper writes them: 4,536, 1.4bn, $32.6tn, 1.9 × 10²⁷. */
+export function formatNumber(n: number, words = false): string {
   const abs = Math.abs(n);
   // Astronomical numbers read best in powers of ten: 1.02 × 10²⁶.
   if (abs >= 1e15) {
@@ -163,22 +287,36 @@ export function formatNumber(n: number): string {
     const power = [...String(exponent)].map((d) => SUPERSCRIPTS[Number(d)]).join('');
     return `${+(n / 10 ** exponent).toFixed(2)} × 10${power}`;
   }
-  if (abs >= 1e12) return `${+(n / 1e12).toFixed(1)}T`;
-  if (abs >= 1e9) return `${+(n / 1e9).toFixed(1)}B`;
-  if (abs >= 1e6) return `${+(n / 1e6).toFixed(1)}M`;
-  if (abs >= 1e4) return `${+(n / 1e3).toFixed(1)}K`;
-  if (Number.isInteger(n)) return n.toLocaleString();
-  return n.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  // Beside a unit such as km, '1.5m km' would be ambiguous, so the scale is spelt out.
+  const short = (value: number, word: string, abbr: string) => `${+value.toFixed(value >= 100 ? 0 : 1)}${words ? ` ${word}` : abbr}`;
+  if (abs >= 1e12) return short(n / 1e12, 'trillion', 'tn');
+  if (abs >= 1e9) return short(n / 1e9, 'billion', 'bn');
+  if (abs >= 1e6) return short(n / 1e6, 'million', 'm');
+  return plain(n);
+}
+
+/** A number in its unit, as in $32.6tn, 34.4% or 10,587 TWh. The unit can be left to the first row. */
+export function formatMeasure(n: number, unit: Unit, withSuffix = true): string {
+  const value = n * unit.scale;
+  if (unit.percent) return `${plain(value)}%`;
+  const sign = value < 0 ? '−' : '';
+  const body = formatNumber(Math.abs(value), !!unit.suffix);
+  const suffix = unit.suffix && withSuffix ? (unit.suffix === '°C' || unit.suffix === '°F' ? unit.suffix : ` ${unit.suffix}`) : '';
+  return `${sign}${unit.prefix}${body}${suffix}`;
 }
 
 /** Text is shown as written; numbers are shortened, except ones that read like years. */
-function formatValue(raw: unknown): string {
-  if (raw == null) return '';
-  if (typeof raw === 'string' && !/^-?\d{5,}(\.\d+)?$/.test(raw.trim())) return raw.trim();
+function formatValue(raw: unknown, unit: Unit = NO_UNIT, withSuffix = true): string {
+  if (isMissing(raw)) return '—';
+  if (typeof raw === 'string' && !/^-?\d{5,}(\.\d+)?$/.test(raw.trim())) {
+    // Numbers stored as text still take their unit: '8.3' in population_billion.
+    const n = toNumber(raw);
+    return n !== null && hasUnit(unit) && /^-?[\d,.]+$/.test(raw.trim()) ? formatMeasure(n, unit, withSuffix) : raw.trim();
+  }
   const n = toNumber(raw);
   if (n === null) return String(raw);
-  if (Number.isInteger(n) && n >= 1000 && n < 2100) return String(n);
-  return formatNumber(n);
+  if (!hasUnit(unit) && Number.isInteger(n) && n >= 1000 && n < 2100) return String(n);
+  return formatMeasure(n, unit, withSuffix);
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -265,13 +403,13 @@ function isDateColumn(col: Column, rows: Row[]): boolean {
 }
 
 function isPercentColumn(name: string, values: number[]): boolean {
-  if (/(percent|pct|share|ratio|_%)/i.test(name)) return true;
+  if (/(^|_)(percent|percentage|pct|share|ratio)(_|$)|_%/i.test(name) || parseUnit(name).unit.percent) return true;
   const sum = values.reduce((a, b) => a + b, 0);
   return values.every((v) => v >= 0) && Math.abs(sum - 100) <= 1.5;
 }
 
 function numericValues(rows: Row[], col: Column): number[] | null {
-  const values = rows.map((r) => r[col.name]).filter((v) => v != null && v !== '');
+  const values = rows.map((r) => r[col.name]).filter((v) => !isMissing(v));
   const nums = values.map(toNumber);
   return values.length > 0 && nums.every((n) => n !== null) ? (nums as number[]) : null;
 }
@@ -297,8 +435,8 @@ function scaleRange(values: number[]): [number, number] {
 /** A column named cheap_to_expensive names both ends of its axis. */
 function axisOf(col: Column, range: [number, number]): InfographicAxis {
   const poles = col.name.split(/_to_|_vs_/i);
-  if (poles.length === 2) return { low: humanize(poles[0]!), high: humanize(poles[1]!) };
-  return { name: humanize(col.name), low: formatNumber(range[0]), high: formatNumber(range[1]) };
+  if (poles.length === 2) return { low: sentence(poles[0]!), high: sentence(poles[1]!) };
+  return { name: measureName(col.name), low: formatNumber(range[0]), high: formatNumber(range[1]) };
 }
 
 function position(value: number | null, [low, high]: [number, number]): number {
@@ -318,17 +456,31 @@ class TableReader {
   readonly columns: Column[];
   readonly numeric = new Map<string, number[]>();
 
+  readonly subtitle?: string;
+
   constructor(
     readonly table: string,
     schema: Column[],
     readonly rows: Row[],
   ) {
-    this.title = humanize(table);
+    const given = (key: string) => (typeof rows[0]?.[key] === 'string' && !isMissing(rows[0][key]) ? String(rows[0][key]).trim() : undefined);
+    this.title = given('_title') ?? sentence(table);
+    this.subtitle = given('_subtitle');
     this.columns = schema.filter((c) => !c.name.startsWith('_') && !isIdColumn(c));
     for (const col of this.columns) {
       const values = numericValues(rows, col);
       if (values) this.numeric.set(col.name, values);
     }
+  }
+
+  unit(col?: Column): Unit {
+    return col ? parseUnit(col.name).unit : NO_UNIT;
+  }
+
+  /** A cell as it's printed, in its column's unit. */
+  format(row: Row, col: Column, withSuffix = true): string {
+    if (isYearColumn(col.name, this.numeric.get(col.name) ?? [])) return cell(row, col) || '—';
+    return formatDate(cell(row, col)) ?? formatValue(row[col.name], this.unit(col), withSuffix);
   }
 
   isNumeric(col?: Column): boolean {
@@ -356,12 +508,12 @@ class TableReader {
   /** Text reads on its own; a bare number needs to say what it counts. */
   details(row: Row, cols: Column[]): InfographicStat[] {
     return cols
-      .filter((c) => cell(row, c) !== '')
+      .filter((c) => !isMissing(row[c.name]))
       .slice(0, MAX_DETAILS)
       .map((c) => {
         const n = toNumber(row[c.name]);
-        if (n === null || isYearColumn(c.name, this.numeric.get(c.name) ?? [])) return { value: cell(row, c) };
-        return { label: humanize(c.name), value: formatValue(row[c.name]) };
+        if (n === null || isYearColumn(c.name, this.numeric.get(c.name) ?? [])) return { value: formatDate(cell(row, c)) ?? cell(row, c) };
+        return { label: measureName(c.name), value: this.format(row, c) };
       });
   }
 
@@ -373,6 +525,7 @@ class TableReader {
     return {
       table: this.table,
       title: this.title,
+      subtitle: this.subtitle,
       kind,
       measure: null,
       hero: null,
@@ -404,10 +557,10 @@ function figures(t: TableReader): InfographicDesign | null {
   if (quantities.length < Math.ceil(values.length / 2)) return null;
   return t.design('figures', {
     wide: true,
-    items: t.rows.filter((row) => cell(row, value) !== '').slice(0, MAX_FIGURES).map((row) => ({
+    items: t.rows.filter((row) => !isMissing(row[value.name])).slice(0, MAX_FIGURES).map((row) => ({
       label: cell(row, label),
       value: toNumber(row[value.name]),
-      display: [formatDate(cell(row, value)) ?? formatValue(row[value.name]), cell(row, unit)].filter(Boolean).join(' '),
+      display: [t.format(row, value), cell(row, unit)].filter(Boolean).join(' '),
       ratio: 1,
       details: [],
       note: cell(row, note) || undefined,
@@ -426,21 +579,33 @@ function ranking(
   const name = measure.col.name;
   const percent = isPercentColumn(name, measure.values);
   const ordinal = ORDINAL.test(name);
+  const unit = { ...t.unit(measure.col), percent: percent || t.unit(measure.col).percent };
   const max = Math.max(...measure.values.map(Math.abs), 0) || 1;
   // A chart position of 1 is the best, so positions run low to high.
   const direction = ordinal ? -1 : 1;
+  // Rows without a value have nothing to draw.
+  const known = t.rows.filter((row) => toNumber(row[name]) !== null);
+  // One bar compares nothing; it's a headline figure.
+  if (known.length === 1) {
+    const row = known[0]!;
+    return t.design('figures', {
+      items: [{ label: cell(row, label) || measureName(name), value: toNumber(row[name]), display: formatMeasure(toNumber(row[name])!, unit), ratio: 1, details: t.details(row, rest) }],
+    });
+  }
   const rows = order === 'value'
-    ? [...t.rows].sort((a, b) => direction * ((toNumber(b[name]) ?? -direction * Infinity) - (toNumber(a[name]) ?? -direction * Infinity)))
-    : t.rows;
+    ? [...known].sort((a, b) => direction * (toNumber(b[name])! - toNumber(a[name])!))
+    : known;
   return t.design('ranking', {
     ordinal,
-    measure: humanize(name),
-    items: rows.slice(0, MAX_ITEMS).map((row) => {
+    unit,
+    measure: measureName(name),
+    items: rows.slice(0, MAX_ITEMS).map((row, i) => {
       const value = toNumber(row[name]);
       return {
         label: cell(row, label) || '—',
         value,
-        display: value === null ? '—' : percent ? `${formatNumber(value)}%` : ordinal ? `#${value}` : formatValue(row[name]),
+        // The unit is written once, on the first row, as a newspaper chart does.
+        display: value === null ? '—' : ordinal ? `#${value}` : formatMeasure(value, unit, i === 0),
         ratio: ordinal ? 0 : Math.abs(value ?? 0) / max,
         details: t.details(row, rest),
         icon: t.icon(row),
@@ -461,6 +626,7 @@ function isWhole(measure: Measure): boolean {
 function share(t: TableReader, label: Column, measure: Measure): InfographicDesign {
   const name = measure.col.name;
   const percent = isPercentColumn(name, measure.values);
+  const unit = t.unit(measure.col);
   const sorted = [...t.rows]
     .map((row) => ({ label: cell(row, label) || '—', value: toNumber(row[name]) ?? 0 }))
     .filter((r) => r.value > 0)
@@ -474,11 +640,11 @@ function share(t: TableReader, label: Column, measure: Measure): InfographicDesi
   if (rest.length) shown.push({ label: 'Other', value: rest.reduce((sum, r) => sum + r.value, 0) });
   const total = shown.reduce((sum, r) => sum + r.value, 0) || 1;
   return t.design('share', {
-    measure: percent ? null : humanize(name),
-    items: shown.map((r) => ({
+    measure: percent ? null : measureName(name),
+    items: shown.map((r, i) => ({
       label: r.label,
       value: r.value,
-      display: percent ? `${formatNumber(r.value)}%` : formatNumber(r.value),
+      display: percent ? `${plain(r.value)}%` : formatMeasure(r.value, unit, i === 0),
       ratio: r.value / total,
       details: [],
     })),
@@ -494,6 +660,7 @@ function trend(t: TableReader, label: Column, measure: Measure, others: Measure[
     ? [...t.rows].sort((a, b) => parseYear(a[label.name])! - parseYear(b[label.name])!)
     : t.rows;
   const series = [measure, ...others].slice(0, MAX_SERIES);
+  const unit = t.unit(measure.col);
   // Bars run up from zero, and down from it when values are negative.
   const all = series.flatMap((m) => m.values);
   const top = Math.max(...all, 0);
@@ -505,7 +672,8 @@ function trend(t: TableReader, label: Column, measure: Measure, others: Measure[
     const max = span;
     return t.design('trend', {
       baseline,
-      subjects: series.map((m) => humanize(m.col.name)),
+      unit,
+      subjects: series.map((m) => measureName(m.col.name)),
       wide: rows.length * series.length >= WIDE_TREND_ITEMS,
       items: rows.map((row) => ({
         label: formatDate(cell(row, label)) ?? cell(row, label),
@@ -515,7 +683,7 @@ function trend(t: TableReader, label: Column, measure: Measure, others: Measure[
         details: [],
         cells: series.map((m) => {
           const value = toNumber(row[m.col.name]);
-          return { display: value === null ? '—' : formatValue(row[m.col.name]), ratio: (value ?? 0) / max };
+          return { display: value === null ? '—' : formatMeasure(value, t.unit(m.col), false), ratio: (value ?? 0) / max, value };
         }),
       })),
     });
@@ -526,7 +694,7 @@ function trend(t: TableReader, label: Column, measure: Measure, others: Measure[
   const first = points[0]?.value;
   const last = points.at(-1)?.value;
   const stats: InfographicStat[] = [];
-  if (peak?.value != null) stats.push({ label: `Peak, ${peak.label}`, value: formatValue(peak.value) });
+  if (peak?.value != null) stats.push({ label: `Peak, ${peak.label}`, value: formatMeasure(peak.value, unit) });
   if (first && last != null && points.length > 1) {
     const change = ((last - first) / Math.abs(first)) * 100;
     const sign = change > 0 ? '+' : change < 0 ? '−' : '';
@@ -534,13 +702,14 @@ function trend(t: TableReader, label: Column, measure: Measure, others: Measure[
   }
   return t.design('trend', {
     baseline,
-    measure: humanize(name),
+    unit,
+    measure: measureName(name),
     wide: points.length >= WIDE_TREND_ITEMS,
     stats,
     items: points.map((p) => ({
       label: p.label,
       value: p.value,
-      display: p.value === null ? '—' : formatValue(p.value),
+      display: p.value === null ? '—' : formatMeasure(p.value, unit, false),
       ratio: (p.value ?? 0) / max,
       details: [],
     })),
@@ -566,7 +735,7 @@ function timeline(
         display: formatDate(cell(row, when)) ?? formatValue(row[when.name]),
         ratio: 1,
         details: [
-          ...(measure && value !== null ? [{ label: humanize(measure.col.name), value: formatValue(value) }] : []),
+          ...(measure && value !== null ? [{ label: measureName(measure.col.name), value: t.format(row, measure.col) }] : []),
           ...t.details(row, rest.filter((c) => c !== measure?.col)),
         ].slice(0, MAX_DETAILS),
       };
@@ -582,8 +751,14 @@ function spans(t: TableReader, label: Column, from: Column, to: Column, rest: Co
   const last = Math.max(...periods.map((p) => p.end ?? p.start!));
   const length = last - first || 1;
   const sorted = [...periods].sort((a, b) => a.start! - b.start!);
+  const step = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000].find((s) => length / s <= 6) ?? 1000;
+  const ticks: Array<{ at: number; label: string }> = [];
+  for (let year = Math.ceil(first / step) * step; year <= last; year += step) {
+    ticks.push({ at: (year - first) / length, label: formatYear(year) });
+  }
   return t.design('spans', {
     range: [formatYear(first), formatYear(last)],
+    ticks,
     items: sorted.slice(0, MAX_ITEMS).map(({ row, start, end }) => ({
       label: cell(row, label) || '—',
       value: null,
@@ -632,8 +807,9 @@ function versus(t: TableReader): InfographicDesign | null {
   const compared = subjects.slice(0, 3);
   return t.design('versus', {
     subjects: compared.map((c) => humanize(c.name)),
+    unit: parseUnit(attribute.name).unit,
     items: t.rows.slice(0, MAX_ITEMS).map((row) => {
-      const values = compared.map((c) => toNumber(row[c.name]));
+      const values = compared.map((c) => (isMissing(row[c.name]) ? null : toNumber(row[c.name])));
       const numeric = values.every((v) => v !== null);
       const max = Math.max(...values.map((v) => Math.abs(v ?? 0))) || 1;
       return {
@@ -643,7 +819,7 @@ function versus(t: TableReader): InfographicDesign | null {
         ratio: 1,
         details: [],
         cells: compared.map((c, i) => ({
-          display: formatValue(row[c.name]) || '—',
+          display: formatValue(row[c.name], t.unit(c)),
           ratio: numeric ? Math.abs(values[i]!) / max : null,
         })),
       };
@@ -659,7 +835,7 @@ function rankSubjects(t: TableReader, attribute: Column, subjects: Column[]): In
   return t.design('ranking', {
     measure: cell(row, attribute),
     items: subjects
-      .map((c, i) => ({ label: humanize(c.name), value: values[i]!, display: formatValue(row[c.name]), ratio: Math.abs(values[i]!) / max, details: [] }))
+      .map((c, i) => ({ label: humanize(c.name), value: values[i]!, display: formatValue(row[c.name], t.unit(c)), ratio: Math.abs(values[i]!) / max, details: [] }))
       .sort((a, b) => b.value - a.value),
   });
 }
@@ -669,13 +845,13 @@ function scale(t: TableReader, label: Column, measure: Measure, note?: Column): 
   const max = Math.max(...measure.values.map(Math.abs), 0) || 1;
   const rows = [...t.rows].sort((a, b) => (toNumber(b[name]) ?? 0) - (toNumber(a[name]) ?? 0));
   return t.design('scale', {
-    measure: humanize(name),
+    measure: measureName(name),
     items: rows.slice(0, MAX_ITEMS).map((row) => {
       const value = toNumber(row[name]);
       return {
         label: cell(row, label),
         value,
-        display: formatValue(row[name]),
+        display: t.format(row, measure.col),
         // Circles are compared by area, so the diameter goes with the square root.
         ratio: Math.sqrt(Math.abs(value ?? 0) / max),
         note: cell(row, note) || undefined,
@@ -690,14 +866,14 @@ function isotype(t: TableReader, label: Column, measure: Measure, rest: Column[]
   const max = Math.max(...measure.values, 0);
   const rows = [...t.rows].sort((a, b) => (toNumber(b[name]) ?? 0) - (toNumber(a[name]) ?? 0));
   return t.design('isotype', {
-    measure: humanize(name),
+    measure: measureName(name),
     perIcon: iconUnit(max),
     items: rows.slice(0, MAX_ITEMS).map((row) => {
       const value = toNumber(row[name]);
       return {
         label: cell(row, label),
         value,
-        display: formatValue(row[name]),
+        display: t.format(row, measure.col),
         ratio: (value ?? 0) / (max || 1),
         details: t.details(row, rest),
         icon: t.icon(row),
@@ -723,10 +899,10 @@ function profile(t: TableReader): InfographicDesign | null {
   const [fact, value] = t.columns;
   if (!fact || !value) return null;
   return t.design('profile', {
-    items: t.rows.slice(0, MAX_ITEMS * 2).map((row) => ({
+    items: t.rows.slice(0, MAX_ITEMS * 2).filter((row) => !isMissing(row[value.name])).map((row) => ({
       label: cell(row, fact),
       value: toNumber(row[value.name]),
-      display: formatValue(row[value.name]),
+      display: t.format(row, value),
       ratio: 1,
       details: [],
     })),
@@ -738,11 +914,11 @@ function profileOfRow(t: TableReader): InfographicDesign {
   const row = t.rows[0]!;
   const label = t.columns.find((c) => /^(name|title|label)$/i.test(c.name)) ?? t.first(false);
   return t.design('profile', {
-    title: label ? cell(row, label) || t.title : t.title,
+    title: t.subtitle || !label ? t.title : cell(row, label) || t.title,
     measure: label && cell(row, label) ? t.title : null,
     items: t.others(label)
-      .filter((c) => cell(row, c) !== '')
-      .map((c) => ({ label: humanize(c.name), value: toNumber(row[c.name]), display: formatValue(row[c.name]), ratio: 1, details: [] })),
+      .filter((c) => !isMissing(row[c.name]))
+      .map((c) => ({ label: measureName(c.name), value: toNumber(row[c.name]), display: t.format(row, c), ratio: 1, details: [] })),
   });
 }
 
@@ -821,10 +997,14 @@ function requested(t: TableReader, visual: Visual): InfographicDesign | null {
       // Ranked by year, the rows are really a series over time.
       if (label && isPeriodColumn(t, label)) return periodTrend(t) ?? (measure ? ranking(t, label, measure, t.others(label, measure.col), 'given') : null);
       return label && measure ? ranking(t, label, measure, t.others(label, measure.col)) : null;
-    case 'share':
+    case 'share': {
+      // Percentages are the parts; a column of totals beside them is detail.
+      const percent = t.measure(numbers.find((c) => isPercentColumn(c.name, t.numeric.get(c.name)!)));
+      if (label && percent && isWhole(percent)) return share(t, label, percent);
       if (!label || !measure) return null;
       if (isPeriodColumn(t, label) && !isWhole(measure)) return periodTrend(t) ?? ranking(t, label, measure, t.others(label, measure.col), 'given');
       return isWhole(measure) ? share(t, label, measure) : ranking(t, label, measure, t.others(label, measure.col));
+    }
     case 'trend':
       return periodTrend(t);
     case 'timeline':
@@ -891,7 +1071,9 @@ function isPeriodColumn(t: TableReader, col: Column): boolean {
 /** Each label names its own unit, and they differ: (Moons), (Day length (hours)). */
 function hasMixedUnits(t: TableReader, label: Column): boolean {
   const units = t.rows.map((row) => cell(row, label).match(/\(([^()]+)\)\s*$/)?.[1]?.toLowerCase().trim());
-  return units.filter(Boolean).length >= 2 && new Set(units).size > 1;
+  // Most labels name a unit, and not all the same one; a few notes like (renewables) aren't units.
+  const named = units.filter(Boolean);
+  return named.length >= 2 && named.length >= units.length / 2 && new Set(named).size > 1;
 }
 
 const PERIOD =
@@ -987,7 +1169,7 @@ function inferred(t: TableReader, foreignKeyColumns: Set<string>): InfographicDe
     const sorted = [...members.entries()].sort((a, b) => b[1].length - a[1].length);
     const max = sorted[0]?.[1].length ?? 1;
     return t.design('breakdown', {
-      measure: humanize(categoryCol.name),
+      measure: sentence(categoryCol.name),
       perIcon: iconUnit(max),
       items: sorted.map(([label, names]) => ({
         label,

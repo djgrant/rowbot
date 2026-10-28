@@ -49,12 +49,11 @@ const DesktopPanelToggles: Component = () => {
       right: hasShownPanels() ? '16px' : 'var(--layout-gutter)',
       top: '16px',
       'z-index': '80',
-      background: 'rgba(20, 20, 20, 0.6)',
-      border: '1px solid rgba(255, 255, 255, 0.08)',
-      'border-radius': '8px',
-      padding: '4px 3px',
+      background: 'color-mix(in srgb, var(--surface) 80%, transparent)',
+      border: '0',
+      'border-radius': '999px',
+      padding: '4px',
       margin: '0',
-      'box-shadow': '0 4px 12px rgba(0, 0, 0, 0.15)',
       'backdrop-filter': 'blur(16px)',
       '-webkit-backdrop-filter': 'blur(16px)',
       transition: 'right 0.4s ease, top 0.4s ease',
@@ -65,8 +64,8 @@ const DesktopPanelToggles: Component = () => {
     let bg = 'transparent';
     let color = 'var(--text-dim)';
     if (active) {
-      bg = 'var(--accent-dim)';
-      color = 'var(--accent)';
+      bg = 'var(--surface2)';
+      color = 'var(--text)';
     } else if (hovered) {
       bg = 'var(--surface2)';
       color = 'var(--text)';
@@ -80,7 +79,7 @@ const DesktopPanelToggles: Component = () => {
       'justify-content': 'center',
       background: bg,
       border: '0',
-      'border-radius': '6px',
+      'border-radius': '50%',
       margin: '0',
       color,
       'line-height': '1',

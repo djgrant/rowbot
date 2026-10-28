@@ -2,23 +2,51 @@ import { type Component, type JSX, For, Show, createEffect, createMemo, createSi
 import { Dynamic } from 'solid-js/web';
 import { snapshots, currentSnapshotId, visibleTables, messages } from '../stores/appStore';
 import { computeChangedTables } from '../utils/helpers';
-import { designInfographic, type InfographicDesign, type InfographicItem } from '../utils/infographic';
+import { designInfographic, formatMeasure, parseYear, type InfographicDesign, type InfographicItem } from '../utils/infographic';
 
-/** Spot inks, one per poster, as on a risograph. */
-const INKS = ['#ff6b3d', '#5b8cff', '#2fc79a', '#ff6fa3', '#ffb627', '#a983ff'];
 const WAFFLE_CELLS = 100;
 const MIN_POSTER_WIDTH = 400;
-const POSTER_GAP = 40;
+// A column no wider than a newspaper chart, so a short answer isn't stretched across the screen.
+const MAX_POSTER_WIDTH = 720;
+const POSTER_GAP = 56;
 const MATRIX_SIZE = 340;
 const MATRIX_INSET = { left: 30, right: 10, top: 10, bottom: 30 };
 const MATRIX_LABEL_WIDTH = 60;
 const MATRIX_LABEL_HEIGHT = 13;
 const TREND_LABELS = 12;
 const TREND_ALL_VALUES = 8;
+// A run of this many dated points reads as a line; fewer, or named periods, as columns.
+const LINE_POINTS = 6;
+const LINE_HEIGHT = 230;
+const LINE_PAD = { top: 22, right: 64, bottom: 28 };
+const LINE_TICKS = 4;
+const LINE_X_LABELS = 6;
 // Longer facts read as a sentence under their label rather than beside it.
 const LONG_FACT = 32;
-// Spot-ink fills, so neighbouring circles differ without a glaring light one.
-const ORB_FILLS = [0, 6, 2, 4];
+
+/** Round values for a chart's gridlines, spanning lo to hi. */
+function niceTicks(lo: number, hi: number, count: number): number[] {
+  const span = hi - lo || Math.abs(hi) || 1;
+  const magnitude = 10 ** Math.floor(Math.log10(span / count));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * magnitude).find((s) => span / s <= count) ?? 10 * magnitude;
+  const ticks: number[] = [];
+  for (let v = Math.floor(lo / step) * step; v <= Math.ceil(hi / step) * step + step / 2; v += step) ticks.push(+v.toFixed(10));
+  return ticks;
+}
+
+/** Tracks an element's width, for charts drawn to the pixel. */
+function useWidth(): [(el: HTMLElement) => void, () => number] {
+  const [width, setWidth] = createSignal(0);
+  let observer: ResizeObserver | undefined;
+  onCleanup(() => observer?.disconnect());
+  return [
+    (el) => {
+      observer = new ResizeObserver(([entry]) => setWidth(entry!.contentRect.width));
+      observer.observe(el);
+    },
+    width,
+  ];
+}
 
 const percent = (ratio: number) => {
   const pct = ratio * 100;
@@ -61,9 +89,6 @@ const Figures: Component<VisualProps> = (props) => (
     <For each={props.design.items}>
       {(item, i) => (
         <div class="ig-figure" style={delay(i(), 80)}>
-          <Show when={item.icon}>
-            <span class="ig-figure-icon">{item.icon}</span>
-          </Show>
           <span class="ig-figure-value" classList={{ words: !/\d/.test(item.display) }} style={{ '--chars': item.display.length }}>
             {item.display}
           </span>
@@ -81,18 +106,14 @@ const Ranking: Component<VisualProps> = (props) => (
   <ol class="ig-ranking" classList={{ ordinal: !!props.design.ordinal }}>
     <For each={props.design.items}>
       {(item, i) => (
-        <li class="ig-rank-row" style={{ '--ratio': item.ratio, ...delay(i()) }}>
-          <span class="ig-rank-num">{i() + 1}</span>
-          <div class="ig-rank-body">
-            <div class="ig-rank-head">
-              <span class="ig-rank-label">
-                <Show when={item.icon}>{item.icon} </Show>
-                <Label text={item.label} links={props.links} />
-              </span>
-              <span class="ig-rank-value">{item.display}</span>
-            </div>
-            <div class="ig-bar"><div class="ig-bar-fill" /></div>
+        <li class="ig-rank-row" classList={{ negative: (item.value ?? 0) < 0 }} style={{ '--ratio': item.ratio, ...delay(i(), 40) }}>
+          <div class="ig-rank-name">
+            <span class="ig-rank-label"><Label text={item.label} links={props.links} /></span>
             <Details item={item} links={props.links} />
+          </div>
+          <div class="ig-rank-track">
+            <span class="ig-rank-bar" />
+            <span class="ig-rank-value">{item.display}</span>
           </div>
         </li>
       )}
@@ -111,19 +132,21 @@ const Share: Component<VisualProps> = (props) => {
     for (let k = 0; k < remaining && k < byRemainder.length; k++) counts[byRemainder[k]!.i]!++;
     return counts.flatMap((count, slice) => Array.from({ length: count }, () => slice));
   });
+  // The remainder is grey, so the named slices keep the colours.
+  const fill = (slice: number) => (props.design.items[slice]?.label === 'Other' ? 'other' : slice);
 
   return (
     <div class="ig-share">
       <div class="ig-waffle">
         <For each={cells()}>
-          {(slice, i) => <span class={`ig-cell ig-fill-${slice}`} style={delay(i(), 6)} />}
+          {(slice, i) => <span class={`ig-cell ig-fill-${fill(slice)}`} style={delay(i(), 6)} />}
         </For>
       </div>
       <ul class="ig-legend">
         <For each={props.design.items}>
           {(item, i) => (
             <li class="ig-legend-row">
-              <span class={`ig-swatch ig-fill-${i()}`} />
+              <span class={`ig-swatch ig-fill-${fill(i())}`} />
               <span class="ig-legend-pct">{percent(item.ratio)}</span>
               <span class="ig-legend-label"><Label text={item.label} links={props.links} /></span>
               <Show when={props.design.measure}>
@@ -137,8 +160,136 @@ const Share: Component<VisualProps> = (props) => {
   );
 };
 
+/** A dated series as lines on a gridded chart; short or named runs fall back to columns. */
+const Trend: Component<VisualProps> = (props) => (
+  <Show
+    when={props.design.items.length >= LINE_POINTS && props.design.items.every((i) => parseYear(i.label) !== null)}
+    fallback={<Columns {...props} />}
+  >
+    <Line {...props} />
+  </Show>
+);
+
+const Line: Component<VisualProps> = (props) => {
+  const [measure, width] = useWidth();
+  const items = () => props.design.items;
+  const multi = () => (props.design.subjects?.length ?? 0) > 1;
+  const series = createMemo(() =>
+    multi()
+      ? props.design.subjects!.map((name, s) => ({ name, values: items().map((i) => i.cells?.[s]?.value ?? null) }))
+      : [{ name: props.design.measure ?? '', values: items().map((i) => i.value) }],
+  );
+  const years = createMemo(() => items().map((i) => parseYear(i.label)!));
+  const scale = createMemo(() => {
+    const all = series().flatMap((s) => s.values).filter((v): v is number => v !== null);
+    let lo = Math.min(...all);
+    const hi = Math.max(...all);
+    // A line needn't start at zero, but one that's most of the way there should.
+    if (lo >= 0 && lo < hi * 0.5) lo = 0;
+    const ticks = niceTicks(lo, hi, LINE_TICKS);
+    return { ticks, lo: ticks[0]!, hi: ticks.at(-1)! };
+  });
+  const plotWidth = () => Math.max(0, width() - LINE_PAD.right);
+  const first = () => years()[0]!;
+  const span = () => years().at(-1)! - first() || 1;
+  const x = (i: number) => ((years()[i]! - first()) / span()) * plotWidth();
+  const y = (v: number) => {
+    const { lo, hi } = scale();
+    return LINE_PAD.top + (1 - (v - lo) / (hi - lo || 1)) * (LINE_HEIGHT - LINE_PAD.top - LINE_PAD.bottom);
+  };
+  const path = (values: Array<number | null>) => {
+    let d = '';
+    let open = false;
+    values.forEach((v, i) => {
+      if (v === null) return void (open = false);
+      d += `${open ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`;
+      open = true;
+    });
+    return d;
+  };
+  // First, last and evenly spaced years between, so labels never crowd.
+  const xLabels = createMemo(() => {
+    const n = items().length;
+    const step = Math.max(1, Math.ceil((n - 1) / (LINE_X_LABELS - 1)));
+    const picked = new Set<number>([0, n - 1]);
+    for (let i = step; i < n - 1; i += step) if (n - 1 - i >= step / 2) picked.add(i);
+    return [...picked].sort((a, b) => a - b);
+  });
+  const unit = () => props.design.unit ?? { prefix: '', suffix: '', scale: 1, percent: false };
+  const lastIndex = (values: Array<number | null>) => values.findLastIndex((v) => v !== null);
+  const peakIndex = createMemo(() => {
+    const values = series()[0]!.values;
+    let best = -1;
+    values.forEach((v, i) => { if (v !== null && (best === -1 || v > values[best]!)) best = i; });
+    return best;
+  });
+
+  return (
+    <div class="ig-line-wrap">
+      <Show when={multi()}>
+        <ul class="ig-series-key">
+          <For each={series()}>
+            {(s, i) => (
+              <li>
+                <span class={`ig-key-line ig-series-${i()}`} />
+                {s.name}
+              </li>
+            )}
+          </For>
+        </ul>
+      </Show>
+      <div ref={measure} class="ig-line">
+        <Show when={width() > 0}>
+          <svg width={width()} height={LINE_HEIGHT} viewBox={`0 0 ${width()} ${LINE_HEIGHT}`}>
+            <For each={scale().ticks}>
+              {(tick, i) => (
+                <g class="ig-grid-line" classList={{ zero: tick === 0 }}>
+                  <line x1={0} x2={width()} y1={y(tick)} y2={y(tick)} />
+                  <text x={0} y={y(tick) - 5}>{formatMeasure(tick, unit(), i() === scale().ticks.length - 1)}</text>
+                </g>
+              )}
+            </For>
+            <For each={xLabels()}>
+              {(i) => (
+                <text class="ig-x-label" x={x(i)} y={LINE_HEIGHT - 6} text-anchor={i === 0 ? 'start' : i === items().length - 1 ? 'end' : 'middle'}>
+                  {items()[i]!.label}
+                </text>
+              )}
+            </For>
+            <For each={series()}>
+              {(s, k) => {
+                const last = () => lastIndex(s.values);
+                return (
+                  <g class={`ig-series ig-series-${k()}`}>
+                    <path class="ig-line-path" d={path(s.values)} pathLength="1" />
+                    <Show when={last() >= 0}>
+                      <circle class="ig-line-dot" cx={x(last())} cy={y(s.values[last()]!)} r={3.5} />
+                      <text class="ig-line-end" x={x(last()) + 8} y={y(s.values[last()]!) + 4}>
+                        {formatMeasure(s.values[last()]!, unit(), false)}
+                      </text>
+                    </Show>
+                  </g>
+                );
+              }}
+            </For>
+            {/* The peak is called out when the line doesn't end on it. */}
+            <Show when={!multi() && peakIndex() >= 0 && peakIndex() !== lastIndex(series()[0]!.values) && series()[0]!.values[peakIndex()]! > series()[0]!.values[lastIndex(series()[0]!.values)]!}>
+              <g class="ig-series ig-series-0 ig-line-peak">
+                <circle class="ig-line-dot" cx={x(peakIndex())} cy={y(series()[0]!.values[peakIndex()]!)} r={3.5} />
+                <text x={x(peakIndex())} y={y(series()[0]!.values[peakIndex()]!) - 9} text-anchor="middle">
+                  {formatMeasure(series()[0]!.values[peakIndex()]!, unit(), false)}
+                </text>
+              </g>
+            </Show>
+          </svg>
+        </Show>
+      </div>
+    </div>
+  );
+};
+
 /** Columns in order, with the peak picked out in spot ink. */
-const Trend: Component<VisualProps> = (props) => {
+const Columns: Component<VisualProps> = (props) => {
   const items = () => props.design.items;
   // Only the first of tied peaks is picked out.
   const peakIndex = createMemo(() => {
@@ -238,28 +389,21 @@ const Spans: Component<VisualProps> = (props) => (
     <For each={props.design.items}>
       {(item, i) => (
         <div class="ig-span-row" style={{ '--start': item.start ?? 0, '--end': item.end ?? 0, ...delay(i()) }}>
-          <div class="ig-span-head">
-            <span class="ig-span-label">
-              <Show when={item.icon}>{item.icon} </Show>
-              <Label text={item.label} links={props.links} />
-            </span>
+          <div class="ig-span-name">
+            <span class="ig-span-label"><Label text={item.label} links={props.links} /></span>
             <span class="ig-span-dates">{item.display}</span>
           </div>
           <div class="ig-span-track">
+            {/* Each row draws its stretch of the year grid, so the lines run unbroken down the chart. */}
+            <For each={props.design.ticks}>{(tick) => <span class="ig-span-tick" style={{ '--at': tick.at }} />}</For>
             <span class="ig-span-bar" />
           </div>
-          <Details item={item} links={props.links} />
         </div>
       )}
     </For>
-    <Show when={props.design.range}>
-      {(range) => (
-        <div class="ig-span-axis">
-          <span>{range()[0]}</span>
-          <span>{range()[1]}</span>
-        </div>
-      )}
-    </Show>
+    <div class="ig-span-axis">
+      <For each={props.design.ticks}>{(tick) => <span style={{ '--at': tick.at }}>{tick.label}</span>}</For>
+    </div>
   </div>
 );
 
@@ -268,7 +412,7 @@ const Steps: Component<VisualProps> = (props) => (
     <For each={props.design.items}>
       {(item, i) => (
         <li class="ig-step" style={delay(i(), 80)}>
-          <span class="ig-step-num" classList={{ emoji: !!item.icon }}>{item.icon ?? i() + 1}</span>
+          <span class="ig-step-num">{i() + 1}</span>
           <div class="ig-step-body">
             <h3 class="ig-step-title"><Label text={item.label} links={props.links} /></h3>
             <Show when={item.note}>
@@ -338,7 +482,7 @@ const Scale: Component<VisualProps> = (props) => (
     <For each={props.design.items}>
       {(item, i) => (
         <figure class="ig-orb-wrap" style={{ '--ratio': item.ratio, ...delay(i(), 90) }}>
-          <span class={`ig-orb ig-fill-${ORB_FILLS[i() % ORB_FILLS.length]}`} />
+          <span class="ig-orb" />
           <figcaption>
             <span class="ig-orb-label"><Label text={item.label} links={props.links} /></span>
             <span class="ig-orb-value">{item.display}</span>
@@ -537,9 +681,6 @@ const Glossary: Component<VisualProps> = (props) => (
       {(item, i) => (
         <div class="ig-entry" style={delay(i(), 50)}>
           <dt>
-            <Show when={item.icon}>
-              <span class="ig-entry-icon">{item.icon}</span>
-            </Show>
             <Label text={item.label} links={props.links} />
           </dt>
           <dd>
@@ -595,9 +736,14 @@ const VISUALS: Record<InfographicDesign['kind'], Component<VisualProps>> = {
   cards: Cards,
 };
 
-const Poster: Component<{ design: InfographicDesign; ink: string; links: Record<string, string> }> = (props) => (
-  <article class={`ig-poster ig-${props.design.kind}-poster`} classList={{ wide: props.design.wide }} style={{ '--spot': props.ink }}>
-    <h2 class="ig-title">{props.design.title}</h2>
+const Poster: Component<{ design: InfographicDesign; links: Record<string, string> }> = (props) => (
+  <article class={`ig-poster ig-${props.design.kind}-poster`} classList={{ wide: props.design.wide }}>
+    <header class="ig-head">
+      <h2 class="ig-title">{props.design.title}</h2>
+      <Show when={props.design.subtitle}>
+        <p class="ig-dek">{props.design.subtitle}</p>
+      </Show>
+    </header>
 
     <Show when={props.design.hero}>
       {(hero) => (
@@ -682,22 +828,28 @@ const InfographicView: Component = () => {
     const changed = computeChangedTables(previousSnapshot(), snap);
     const designs = Object.entries(snap.tables)
       .filter(([name, data]) => visibleTables().has(name) && data.rows.length > 0)
-      .map(([name, data], i) => ({
-        ink: INKS[i % INKS.length]!,
+      .map(([name, data]) => ({
         design: designInfographic(
           name,
           data.schema,
           data.rows,
           new Set(data.foreignKeys?.map((fk) => fk.from) ?? []),
         ),
-      }));
+      }))
+      .filter(({ design }) => design.items.length > 0);
     // A table that only repeats an earlier one, as a follow-up sometimes makes, isn't shown twice.
     const seen = new Set<string>();
+    const rowsOf = (d: InfographicDesign) => d.items.map((i) => `${i.label}\u0000${i.value ?? i.display}`);
     const unique = designs.filter(({ design }) => {
-      const key = JSON.stringify([design.kind, design.items.map((i) => [i.label, i.display])]);
+      const key = JSON.stringify([design.kind, rowsOf(design)]);
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
+    }).filter(({ design }, _, all) => {
+      // Headline figures that are only the top of a ranking beside them say nothing new.
+      if (design.kind !== 'figures') return true;
+      const own = rowsOf(design);
+      return !all.some((other) => other.design !== design && other.design.kind !== 'figures' && own.every((r) => rowsOf(other.design).includes(r)));
     });
     // What the latest answer added leads the page, so a follow-up's panels aren't buried under earlier ones.
     // Within each, full-width posters lead, like a front-page banner.
@@ -709,8 +861,11 @@ const InfographicView: Component = () => {
 
   // Each poster drops into the currently shortest column; wide ones span them all.
   const layout = createMemo(() => {
-    const w = width();
-    const columns = Math.max(1, Math.floor((w + POSTER_GAP) / (MIN_POSTER_WIDTH + POSTER_GAP)));
+    const narrow = posters().filter((p) => !p.design.wide).length;
+    const fit = Math.max(1, Math.floor((width() + POSTER_GAP) / (MIN_POSTER_WIDTH + POSTER_GAP)));
+    // Only as many columns as there are posters to fill them.
+    const columns = Math.max(1, Math.min(fit, narrow || 1));
+    const w = Math.min(width(), columns * MAX_POSTER_WIDTH + POSTER_GAP * (columns - 1));
     const columnWidth = (w - POSTER_GAP * (columns - 1)) / columns;
     const columnHeights = new Array<number>(columns).fill(0);
     const measured = heights();
@@ -733,7 +888,7 @@ const InfographicView: Component = () => {
       });
       columnHeights[column]! += advance;
     }
-    return { positions, height: Math.max(0, Math.max(...columnHeights) - POSTER_GAP) };
+    return { positions, width: w, height: Math.max(0, Math.max(...columnHeights) - POSTER_GAP) };
   });
 
   return (
@@ -746,6 +901,7 @@ const InfographicView: Component = () => {
       </Show>
       <div class="ig-sheet" classList={{ hidden: !posters().length }}>
         <div ref={gridRef} class="ig-grid" style={{ height: `${layout().height}px` }}>
+          <div class="ig-columns" style={{ width: `${layout().width}px` }}>
           <For each={posters()}>
             {(p) => {
               const pos = () => layout().positions.get(p.design.table);
@@ -765,11 +921,12 @@ const InfographicView: Component = () => {
                     visibility: pos()?.measured ? 'visible' : 'hidden',
                   }}
                 >
-                  <Poster design={p.design} ink={p.ink} links={snapshot()?.links ?? {}} />
+                  <Poster design={p.design} links={snapshot()?.links ?? {}} />
                 </Slot>
               );
             }}
           </For>
+          </div>
         </div>
       </div>
     </div>
