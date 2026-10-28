@@ -3672,6 +3672,12 @@ tr.ref-highlight {
   align-self: end;
 }
 
+/* Three subjects share the width, so their names are set smaller and break only between words. */
+.ig-versus-grid .ig-vs-subject {
+  font-size: 16px;
+  overflow-wrap: normal;
+}
+
 /* Yes and no read at a glance: the subject's colour for yes, faint for no. */
 .ig-vs-cell.yes .ig-vs-value {
   color: var(--series);

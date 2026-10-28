@@ -489,6 +489,8 @@ class TableReader {
 
   /** A column named as a subject, without its unit, keeping acronyms the table writes in capitals: acl → ACL. */
   name(col: Column): string {
+    // A name taken from the data, not a column identifier, is already written as it should read.
+    if (/\s/.test(col.name)) return col.name;
     this.capitals ??= new Set(
       [this.title, this.subtitle ?? '', ...this.rows.flatMap((r) => Object.values(r).filter((v): v is string => typeof v === 'string'))]
         .join(' ')
@@ -569,6 +571,7 @@ class TableReader {
 // when the table doesn't have what it needs.
 
 const MAX_FIGURE_LENGTH = 16;
+const WIDE_FIGURES = 3;
 const MANY_FIGURES = 7;
 const ORDINAL = /(^|_)(rank|ranking|position|place|placing|peak|chart)(_|$)/i;
 
@@ -584,7 +587,8 @@ function figures(t: TableReader): InfographicDesign | null {
   const quantities = values.filter((v) => /\d/.test(v) && v.length <= MAX_FIGURE_LENGTH);
   if (quantities.length < Math.ceil(values.length / 2)) return null;
   return t.design('figures', {
-    wide: true,
+    // A lone figure or two would leave a banner mostly empty.
+    wide: t.rows.length >= WIDE_FIGURES,
     items: t.rows.filter((row) => !isMissing(row[value.name])).slice(0, MAX_FIGURES).map((row) => ({
       label: cell(row, label),
       value: toNumber(row[value.name]),
@@ -838,9 +842,19 @@ function steps(t: TableReader): InfographicDesign | null {
   });
 }
 
+const GENERIC_SUBJECT = /^(factor|option|item|type|subject|choice|kind|thing|entity|col|column)_?([a-z]|\d+)?$/i;
+
 function versus(t: TableReader): InfographicDesign | null {
   const [attribute, ...subjects] = t.columns;
   if (!attribute || subjects.length < 2) return null;
+  // Columns named factor_a and factor_b leave the subjects' names in the first row: (Factor, Something you know, Something you have).
+  if (t.rows.length >= 3 && subjects.every((c) => GENERIC_SUBJECT.test(c.name)) && subjects.every((c) => cell(t.rows[0]!, c))) {
+    const [names, ...rest] = t.rows;
+    const renamed = subjects.map((c) => ({ ...c, name: cell(names!, c) }));
+    const schema = [attribute, ...renamed];
+    const rows = rest.map((row) => Object.fromEntries([[attribute.name, row[attribute.name]], ...subjects.map((c, i) => [renamed[i]!.name, row[c.name]])]));
+    return versus(new TableReader(t.table, schema, rows.map((r) => ({ ...r, _title: t.title, _subtitle: t.subtitle }))));
+  }
   // One numeric attribute across the subjects is a ranking of them.
   if (t.rows.length === 1 && subjects.every((c) => t.isNumeric(c))) return rankSubjects(t, attribute, subjects);
   // Each row is a different attribute; repeats mean it's really a list of things.
@@ -1301,6 +1315,9 @@ function sensible(d: InfographicDesign): InfographicDesign {
       }),
     };
   }
+  // Values that only number the rows, 1, 2, 3, count nothing; the rows are a list of kinds.
+  const numbering = items.length >= 2 && values.every((v, n) => v === n + 1);
+  if (MEASURED_KINDS.has(d.kind) && numbering) return sensible({ ...d, items: items.map((i) => ({ ...i, value: 1 })) });
   // One moment or one period isn't a timeline; it's a dated fact.
   if ((d.kind === 'timeline' || d.kind === 'spans') && items.length === 1) {
     const [only] = items;

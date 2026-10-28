@@ -178,6 +178,7 @@ After SAME or NEW, output up to 3 Wikipedia search terms, one per line, most use
 - When the user asks about a collection of things (records, rankings, discoveries, winners, members), include the matching "List of ..." article, which usually holds the data as tables
 - For a follow-up, search for the topic as narrowed by it, not the follow-up's subject on its own: after "tallest buildings in asia", "which did SOM design" wants "Skidmore, Owings & Merrill", not "Architecture firm"
 - If no single article title fits, a keyword search such as "Skidmore Owings Merrill supertall" works too
+- Pick the article for the sense the user means. When the plain title covers a broader or different sense, search for the specific one: "Python (programming language)", not "Python"; for logins and permissions, "Multi-factor authentication" or "Role-based access control", not "Authentication", which is mostly about antiques and art
 
 Output ONLY the SAME/NEW/NONE line and the search terms - no numbering, quotes or explanations.
 
