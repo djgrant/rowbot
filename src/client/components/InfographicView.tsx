@@ -3,6 +3,7 @@ import { Dynamic } from 'solid-js/web';
 import { snapshots, currentSnapshotId, visibleTables, messages, type TableData } from '../stores/appStore';
 import { computeChangedTables } from '../utils/helpers';
 import LoadingStage, { pendingMessage } from './LoadingStage';
+import ErrorNotice, { latestError } from './ErrorNotice';
 import { designInfographic, formatMeasure, isPanel, parseYear, type InfographicDesign, type InfographicItem } from '../utils/infographic';
 import { designPaths, designRelations } from '../utils/relations';
 
@@ -1167,13 +1168,14 @@ const InfographicView: Component = () => {
 
   return (
     <div class="infographic-view">
-      <Show when={!pendingMessage() && !posters().length}>
+      <Show when={!pendingMessage() && !latestError() && !posters().length}>
         <div class="graph-empty">
           <span>Nothing to illustrate</span>
           <span class="graph-empty-hint">Tables with rows will appear as infographics</span>
         </div>
       </Show>
       <div class="ig-sheet">
+        <ErrorNotice />
         {/* Faint panels stand where the posters will be drawn, until the first of them arrives. */}
         <Show when={pendingMessage() && !posters().length}>
           <LoadingStage />

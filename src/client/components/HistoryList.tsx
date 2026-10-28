@@ -242,7 +242,7 @@ const HistoryList: Component<HistoryListProps> = (props) => {
                         <SVG_ICONS.code />
                       </button>
                     </Show>
-                    <Show when={!snapshot()}>
+                    <Show when={!snapshot() && !message().error}>
                       <div class="error">Snapshot missing for {message().snapshotId}</div>
                     </Show>
 

@@ -24,6 +24,7 @@ import { dropTable, dropTables } from '../utils/api';
 import { isChartTable, getChartColor, getForeignKeyInfo, getTableColor } from '../utils/helpers';
 import { computeLayout, type TableLayout, type TableData } from '../utils/masonry';
 import LoadingStage, { pendingMessage } from './LoadingStage';
+import ErrorNotice, { latestError } from './ErrorNotice';
 import { SVG_ICONS } from '../utils/icons';
 import RefChip from './RefChip';
 import TextCell from './TextCell';
@@ -649,6 +650,11 @@ const TableViewer: Component<{ showTabs: boolean }> = (props) => {
 
   return (
     <div id="table-viewer" style={{ 'padding-bottom': tableViewerPadding() }}>
+      <Show when={latestError()}>
+        <div class="ld-table-slot">
+          <ErrorNotice />
+        </div>
+      </Show>
       {/* Only until the first tables arrive, so they don't move when it goes. */}
       <Show when={pendingMessage() && !tablesToRender().length}>
         <div class="ld-table-slot">

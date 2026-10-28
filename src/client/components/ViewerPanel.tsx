@@ -10,6 +10,7 @@ import WelcomeScreen from './WelcomeScreen';
 import CenteredContainer from './CenteredContainer';
 import DesktopPanelToggles from './DesktopPanelToggles';
 import LoadingStage, { pendingMessage } from './LoadingStage';
+import ErrorNotice, { latestError } from './ErrorNotice';
 
 const ViewerPanel: Component = () => {
   const snapshot = () => snapshots[currentSnapshotId()!];
@@ -40,7 +41,7 @@ const ViewerPanel: Component = () => {
         fallback={
           // The first answer is drawn where its posters will appear.
           <Show
-            when={pendingMessage()}
+            when={pendingMessage() || latestError()}
             fallback={
               <CenteredContainer
                 outerClassName="viewer-empty-center"
@@ -57,13 +58,19 @@ const ViewerPanel: Component = () => {
               when={viewMode() === 'infographic'}
               fallback={
                 <div class="ld-page">
-                  <LoadingStage />
+                  <ErrorNotice />
+                  <Show when={pendingMessage()}>
+                    <LoadingStage />
+                  </Show>
                 </div>
               }
             >
               <div class="infographic-view">
                 <div class="ig-sheet">
-                  <LoadingStage />
+                  <ErrorNotice />
+                  <Show when={pendingMessage()}>
+                    <LoadingStage />
+                  </Show>
                 </div>
               </div>
             </Show>
