@@ -3,11 +3,13 @@ import { serveStatic } from "hono/bun";
 import { watch } from "fs";
 import { BunSqliteAdapter, deleteDb, getOrCreateDb } from "./db/bun-sqlite.ts";
 import { deepseekFromEnv } from "./services/deepseek.ts";
+import { InMemorySpendLedger, parseCapUsd } from "./services/spend.ts";
 import { handleChat, handleReset, handleRestore } from "./routes/handlers.ts";
 import type { ChatRequest, ResetRequest, RestoreRequest } from "./types/index.ts";
 
 const app = new Hono();
 const liveReloadClients = new Set<any>();
+const spendLedger = new InMemorySpendLedger();
 
 if (process.env.NODE_ENV !== "production") {
   watch("./dist/public", { recursive: true }, (eventType, filename) => {
@@ -28,11 +30,15 @@ app.post("/api/chat", async (c) => {
   return handleChat(
     db,
     { conversationId, pinnedTables, messages },
-    deepseekFromEnv({
-      CLOUDFLARE_ACCOUNT_ID: process.env.CLOUDFLARE_ACCOUNT_ID,
-      CLOUDFLARE_API_TOKEN: process.env.CLOUDFLARE_API_TOKEN,
-      CLOUDFLARE_AUTH_TOKEN: process.env.CLOUDFLARE_AUTH_TOKEN,
-    }),
+    {
+      model: deepseekFromEnv({
+        CLOUDFLARE_ACCOUNT_ID: process.env.CLOUDFLARE_ACCOUNT_ID,
+        CLOUDFLARE_API_TOKEN: process.env.CLOUDFLARE_API_TOKEN,
+        CLOUDFLARE_AUTH_TOKEN: process.env.CLOUDFLARE_AUTH_TOKEN,
+      }),
+      ledger: spendLedger,
+      capUsd: parseCapUsd(process.env.DAILY_SPEND_CAP_USD),
+    },
   );
 });
 

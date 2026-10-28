@@ -11,9 +11,20 @@ directory = "./dist/public"
 name = "SQL_SESSION"
 class_name = "SqlSessionV2"
 
+[[durable_objects.bindings]]
+name = "SPEND_LEDGER"
+class_name = "SpendLedgerDO"
+
 [[migrations]]
 tag = "v3"
 new_sqlite_classes = ["SqlSessionV2"]
+
+[[migrations]]
+tag = "v4"
+new_sqlite_classes = ["SpendLedgerDO"]
+
+[vars]
+DAILY_SPEND_CAP_USD = "0.30"
 
 [observability]
 enabled = true

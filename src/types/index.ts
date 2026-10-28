@@ -61,6 +61,11 @@ export interface RetryEvent {
   error?: string;
 }
 
+export interface ProgressEvent {
+  tableNames: string[];
+  tables: DbSnapshot;
+}
+
 export interface ResultEvent {
   snapshotId: string;
   snapshotHash?: string;

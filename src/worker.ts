@@ -1,15 +1,19 @@
 import { Hono } from "hono";
 import { SqlSessionV2 } from "./db/cloudflare-do.ts";
+import { SpendLedgerDO } from "./db/spend-ledger-do.ts";
+import { parseCapUsd } from "./services/spend.ts";
 import type { DurableObjectEnv } from "./db/cloudflare-do.ts";
 import { deepseekFromBinding } from "./services/deepseek.ts";
 import { handleChat, handleReset, handleRestore } from "./routes/handlers.ts";
 import type { ChatRequest, ResetRequest, RestoreRequest, DatabaseAdapter } from "./types/index.ts";
 
-export { SqlSessionV2 };
+export { SqlSessionV2, SpendLedgerDO };
 
 interface Env extends DurableObjectEnv {
   TURNSTILE_DISABLED?: string;
   AI: Ai;
+  SPEND_LEDGER: DurableObjectNamespace<SpendLedgerDO>;
+  DAILY_SPEND_CAP_USD?: string;
 }
 
 const app = new Hono<{ Bindings: Env }>();
@@ -48,7 +52,12 @@ app.post("/api/chat", async (c) => {
   }
 
   const session = getSession(c.env, conversationId);
-  return handleChat(session, { conversationId, pinnedTables, messages }, deepseekFromBinding(c.env.AI));
+  const ledger = c.env.SPEND_LEDGER.get(c.env.SPEND_LEDGER.idFromName("global"));
+  return handleChat(session, { conversationId, pinnedTables, messages }, {
+    model: deepseekFromBinding(c.env.AI),
+    ledger,
+    capUsd: parseCapUsd(c.env.DAILY_SPEND_CAP_USD),
+  });
 });
 
 app.post("/api/reset", async (c) => {

@@ -149,6 +149,26 @@ export async function sendMessage(
     pending: true,
   });
 
+  const startSnapshotId = currentSnapshotId();
+  const previousSnapshot = snapshots[startSnapshotId!] ?? null;
+  const progressId = "progress-" + Date.now();
+  let shownProgress = false;
+
+  // Render tables as the server executes each statement.
+  const showProgress = (tables: Snapshot["tables"]) => {
+    const progress: Snapshot = { sql: "", tables, execution: { success: true } };
+    setSnapshots(progressId, progress);
+    setCurrentSnapshotId(progressId);
+    const changed = computeChangedTables(previousSnapshot, progress);
+    setVisibleTables(
+      new Set([...changed, ...[...pinnedTables()].filter((t) => t in tables)]),
+    );
+    if (!shownProgress) {
+      shownProgress = true;
+      showSidePanels();
+    }
+  };
+
   try {
     const res = await fetch("/api/chat", {
       method: "POST",
@@ -206,7 +226,9 @@ export async function sendMessage(
             throw err;
           }
 
-          if (eventType === "retry" || eventData.attempt !== undefined) {
+          if (eventType === "progress") {
+            showProgress(eventData.tables);
+          } else if (eventType === "retry" || eventData.attempt !== undefined) {
             // Retry event - replace placeholder with updated retry info
             setMessages(placeholderIndex, {
               role: "assistant",
@@ -243,8 +265,6 @@ export async function sendMessage(
       throw new Error("No result received from server");
     }
 
-    const previousSnapshot = snapshots[currentSnapshotId()!] ?? null;
-
     setSnapshots(data.snapshotId, {
       sql: data.sql,
       tables: data.tables,
@@ -260,8 +280,9 @@ export async function sendMessage(
       error: data.execution?.error,
     });
     showSidePanels();
-    setPreviousSnapshotId(currentSnapshotId());
+    setPreviousSnapshotId(startSnapshotId);
     setCurrentSnapshotId(data.snapshotId);
+    setSnapshots(progressId, undefined!);
 
     // Only show changed tables + pinned tables
     const changedTables = computeChangedTables(previousSnapshot, {
@@ -292,6 +313,10 @@ export async function sendMessage(
       // ignore turnstile reset errors
     }
   } catch (err: any) {
+    if (shownProgress) {
+      setCurrentSnapshotId(startSnapshotId);
+      setSnapshots(progressId, undefined!);
+    }
     const errorMsg = err.message.includes("timeout")
       ? "Request timed out"
       : err.message.includes("fetch")

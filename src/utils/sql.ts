@@ -1,6 +1,17 @@
 type QuoteState = "none" | "single" | "double";
 
 export function splitSqlStatements(sql: string): string[] {
+  const { statements, rest } = takeCompleteStatements(sql);
+  const trimmed = rest.trim();
+  if (trimmed) statements.push(trimmed);
+  return statements;
+}
+
+/**
+ * Splits off every statement terminated by a semicolon outside quotes.
+ * `rest` is the unterminated tail, so streamed SQL can be executed as it arrives.
+ */
+export function takeCompleteStatements(sql: string): { statements: string[]; rest: string } {
   const statements: string[] = [];
   let current = "";
   let quote: QuoteState = "none";
@@ -38,8 +49,5 @@ export function splitSqlStatements(sql: string): string[] {
     current += char;
   }
 
-  const trimmed = current.trim();
-  if (trimmed) statements.push(trimmed);
-
-  return statements;
+  return { statements, rest: current };
 }

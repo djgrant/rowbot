@@ -1,5 +1,7 @@
 import { buildSystemPrompt } from "../config/prompts.ts";
-import type { DeepseekClient, DeepseekMessage } from "./deepseek.ts";
+import { isFenceLine, type CompletionInput, type DeepseekClient, type DeepseekMessage, type TokenUsage } from "./deepseek.ts";
+import { actualCostUsd, SpendCapError, utcDay, worstCaseCostUsd, type SpendLedger } from "./spend.ts";
+import { takeCompleteStatements } from "../utils/sql.ts";
 import type {
   DatabaseAdapter,
   DbSnapshot,
@@ -7,11 +9,13 @@ import type {
   RetryDebugInfo,
   StatusEvent,
   RetryEvent,
+  ProgressEvent,
   ResultEvent,
   ErrorEvent,
 } from "../types/index.ts";
 
-const MAX_RETRIES = 5;
+const MAX_RETRIES = 3;
+const PROGRESS_INTERVAL_MS = 150;
 const ENCODER = new TextEncoder();
 
 function encodeEvent(event: string, data: unknown): Uint8Array {
@@ -55,10 +59,89 @@ function getUserMessages(messages: ChatMessage[]): DeepseekMessage[] {
   return userMessages.map((m) => ({ role: "user", content: m.content }));
 }
 
+export interface ModelAccess {
+  model: DeepseekClient;
+  ledger: SpendLedger;
+  capUsd: number;
+}
+
+/** Streams a completion, holding its worst-case cost against the daily cap until it finishes. */
+async function* meteredStream(access: ModelAccess, input: CompletionInput): AsyncGenerator<string> {
+  const day = utcDay();
+  const reservedUsd = worstCaseCostUsd(input);
+  const { ok } = await access.ledger.reserve(day, reservedUsd, access.capUsd);
+  if (!ok) throw new SpendCapError(access.capUsd);
+
+  let usage: TokenUsage | null = null;
+  let output = "";
+  try {
+    for await (const delta of access.model.stream(input, (u) => (usage = u))) {
+      output += delta;
+      yield delta;
+    }
+  } finally {
+    await access.ledger.settle(day, reservedUsd, actualCostUsd(input, output, usage));
+  }
+}
+
+interface PassResult {
+  failure?: { statement: string; error: string };
+}
+
+/**
+ * Executes each statement as soon as the model finishes writing it.
+ * Stops reading (and cancels generation) at the first failing statement.
+ */
+async function runPass(
+  access: ModelAccess,
+  input: CompletionInput,
+  db: DatabaseAdapter,
+  executed: string[],
+  onProgress: () => Promise<void>,
+): Promise<PassResult> {
+  let lineBuffer = "";
+  let sqlBuffer = "";
+
+  const executeComplete = async (flush: boolean): Promise<PassResult["failure"]> => {
+    const { statements, rest } = takeCompleteStatements(sqlBuffer);
+    sqlBuffer = rest;
+    if (flush && rest.trim()) {
+      statements.push(rest.trim());
+      sqlBuffer = "";
+    }
+    for (const statement of statements) {
+      const result = await db.executeSQL(statement);
+      if (!result.success) return { statement, error: result.error ?? "SQL failed" };
+      executed.push(statement);
+      await onProgress();
+    }
+    return undefined;
+  };
+
+  for await (const delta of meteredStream(access, input)) {
+    lineBuffer += delta;
+    const lines = lineBuffer.split("\n");
+    lineBuffer = lines.pop() ?? "";
+    if (lines.length === 0) continue;
+    for (const line of lines) {
+      if (!isFenceLine(line)) sqlBuffer += line + "\n";
+    }
+    const failure = await executeComplete(false);
+    if (failure) return { failure };
+  }
+  if (!isFenceLine(lineBuffer)) sqlBuffer += lineBuffer;
+  const failure = await executeComplete(true);
+  return failure ? { failure } : {};
+}
+
+function joinStatements(statements: string[]): string {
+  return statements.map((s) => `${s};`).join("\n");
+}
+
 export async function handleChatStream(
   db: DatabaseAdapter,
   messages: ChatMessage[],
-  model: DeepseekClient,
+  access: ModelAccess,
   pinnedTables?: string[],
 ): Promise<ReadableStream> {
   const snapshot = await db.getSnapshot();
@@ -69,44 +152,49 @@ export async function handleChatStream(
     async start(controller) {
       const send = (event: string, data: unknown) => controller.enqueue(encodeEvent(event, data));
 
+      let lastProgress = 0;
+      const onProgress = async () => {
+        const now = Date.now();
+        if (now - lastProgress < PROGRESS_INTERVAL_MS) return;
+        lastProgress = now;
+        const tables = await db.getSnapshot();
+        send("progress", { tableNames: Object.keys(tables), tables } as ProgressEvent);
+      };
+
       try {
         send("status", { status: "generating" } as StatusEvent);
 
-        const sql = await model.complete({ system: systemPrompt, messages: userMessages });
-
-        let result = await db.executeSQL(sql);
-        let finalSql = sql;
+        const executed: string[] = [];
+        const conversation: DeepseekMessage[] = [...userMessages];
+        let pass = await runPass(access, { system: systemPrompt, messages: conversation }, db, executed, onProgress);
         let debugInfo: RetryDebugInfo | undefined;
 
-        for (let attempt = 1; !result.success && attempt <= MAX_RETRIES; attempt++) {
-          if (attempt === 1) {
-            debugInfo = { attemptedFix: true, originalSql: sql, originalError: result.error, attempts: 0 };
-          }
+        for (let attempt = 1; pass.failure && attempt <= MAX_RETRIES; attempt++) {
+          const { statement, error } = pass.failure;
+          debugInfo ??= { attemptedFix: true, originalSql: statement, originalError: error, attempts: 0 };
+          debugInfo.attempts = attempt;
+          send("retry", { attempt, maxRetries: MAX_RETRIES, error } as RetryEvent);
 
-          send("retry", { attempt, maxRetries: MAX_RETRIES, error: result.error } as RetryEvent);
-
-          finalSql = await model.complete({
-            system: systemPrompt,
-            messages: [
-              {
-                role: "user",
-                content: `SQL failed: ${finalSql}\nError: ${result.error}\nReturn only the fixed SQL statement.`,
-              },
-            ],
-          });
-          result = await db.executeSQL(finalSql);
-          if (debugInfo) debugInfo.attempts = attempt;
+          // Continue from the failed statement instead of regenerating everything.
+          conversation.push(
+            { role: "assistant", content: joinStatements([...executed, statement]) },
+            {
+              role: "user",
+              content: `The last statement failed: ${error}\nEvery statement before it ran and is already in the database. Output a corrected version of the failed statement, then the rest of the SQL needed to finish. Do not repeat statements that already ran.`,
+            },
+          );
+          pass = await runPass(access, { system: systemPrompt, messages: conversation }, db, executed, onProgress);
         }
 
         const newSnapshot = await db.getSnapshot();
-        const snapshotId = crypto.randomUUID();
+        const execution = pass.failure ? { success: false, error: pass.failure.error } : { success: true };
 
         send("result", {
-          snapshotId,
+          snapshotId: crypto.randomUUID(),
           snapshotHash: await hashSnapshot(newSnapshot),
           tableNames: Object.keys(newSnapshot),
-          sql: finalSql,
-          execution: debugInfo ? { ...result, debug: debugInfo } : result,
+          sql: joinStatements(executed),
+          execution: debugInfo ? { ...execution, debug: debugInfo } : execution,
           tables: newSnapshot,
         } as ResultEvent);
       } catch (err: unknown) {

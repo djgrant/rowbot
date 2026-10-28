@@ -1,14 +1,13 @@
 import type { DatabaseAdapter, ChatRequest, ResetRequest, RestoreRequest } from "../types/index.ts";
-import type { DeepseekClient } from "../services/deepseek.ts";
-import { handleChatStream, getSseHeaders } from "../services/chat.ts";
+import { handleChatStream, getSseHeaders, type ModelAccess } from "../services/chat.ts";
 
 export async function handleChat(
   db: DatabaseAdapter,
   body: ChatRequest,
-  model: DeepseekClient,
+  access: ModelAccess,
 ): Promise<Response> {
   const { messages, pinnedTables } = body;
-  const stream = await handleChatStream(db, messages, model, pinnedTables);
+  const stream = await handleChatStream(db, messages, access, pinnedTables);
   return new Response(stream, { headers: getSseHeaders() });
 }
 
