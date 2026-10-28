@@ -40,6 +40,7 @@ When concepts are interconnected, use foreign keys to express relationships:
 - Use relationships when they add meaning; keep tables flat when they don't
 - Foreign keys are enforced. CREATE and INSERT INTO a parent table BEFORE any child table that references it
 - Every foreign key value you insert must exactly match a row already inserted in the parent table
+- When dropping related tables, DROP child tables BEFORE the parent tables they reference
 
 EXAMPLES:
 - Asked about programming languages? Create a "languages" table with columns like name, paradigm, year_created, use_cases

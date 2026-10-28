@@ -88,6 +88,55 @@ interface PassResult {
   failure?: { statement: string; error: string };
 }
 
+const DROP_TABLE = /^drop\s+table\b/i;
+const FOREIGN_KEY_ERROR = /FOREIGN KEY constraint failed/i;
+
+/**
+ * Runs statements in order and records the ones that succeed.
+ * A DROP TABLE blocked by tables that still reference it is held and retried
+ * after later drops, so the model doesn't have to get drop order right.
+ */
+class StatementRunner {
+  readonly executed: string[] = [];
+  private blockedDrops: string[] = [];
+
+  constructor(private db: DatabaseAdapter) {}
+
+  async run(statement: string): Promise<PassResult["failure"]> {
+    const result = await this.db.executeSQL(statement);
+    if (!result.success) {
+      const error = result.error ?? "SQL failed";
+      if (DROP_TABLE.test(statement) && FOREIGN_KEY_ERROR.test(error)) {
+        this.blockedDrops.push(statement);
+        return undefined;
+      }
+      const blocked = this.blockedDrops.length
+        ? ` (These drops are still blocked because other tables reference them: ${this.blockedDrops.join("; ")}. Drop the referencing tables first.)`
+        : "";
+      return { statement, error: error + blocked };
+    }
+    this.executed.push(statement);
+    if (DROP_TABLE.test(statement)) await this.retryBlockedDrops();
+    return undefined;
+  }
+
+  /** Retries held drops until none succeed. Returns the ones still blocked. */
+  async retryBlockedDrops(): Promise<string[]> {
+    let progressed = true;
+    while (progressed && this.blockedDrops.length > 0) {
+      progressed = false;
+      for (const statement of [...this.blockedDrops]) {
+        if ((await this.db.executeSQL(statement)).success) {
+          this.blockedDrops.splice(this.blockedDrops.indexOf(statement), 1);
+          this.executed.push(statement);
+          progressed = true;
+        }
+      }
+    }
+    return [...this.blockedDrops];
+  }
+}
+
 /**
  * Executes each statement as soon as the model finishes writing it.
  * Stops reading (and cancels generation) at the first failing statement.
@@ -95,8 +144,7 @@ interface PassResult {
 async function runPass(
   access: ModelAccess,
   input: CompletionInput,
-  db: DatabaseAdapter,
-  executed: string[],
+  runner: StatementRunner,
   onProgress: () => Promise<void>,
 ): Promise<PassResult> {
   let lineBuffer = "";
@@ -110,9 +158,8 @@ async function runPass(
       sqlBuffer = "";
     }
     for (const statement of statements) {
-      const result = await db.executeSQL(statement);
-      if (!result.success) return { statement, error: result.error ?? "SQL failed" };
-      executed.push(statement);
+      const failure = await runner.run(statement);
+      if (failure) return failure;
       await onProgress();
     }
     return undefined;
@@ -164,27 +211,32 @@ export async function handleChatStream(
       try {
         send("status", { status: "generating" } as StatusEvent);
 
-        const executed: string[] = [];
+        const runner = new StatementRunner(db);
         const conversation: DeepseekMessage[] = [...userMessages];
-        let pass = await runPass(access, { system: systemPrompt, messages: conversation }, db, executed, onProgress);
+        let pass = await runPass(access, { system: systemPrompt, messages: conversation }, runner, onProgress);
         let debugInfo: RetryDebugInfo | undefined;
 
         for (let attempt = 1; pass.failure && attempt <= MAX_RETRIES; attempt++) {
           const { statement, error } = pass.failure;
           debugInfo ??= { attemptedFix: true, originalSql: statement, originalError: error, attempts: 0 };
           debugInfo.attempts = attempt;
+          console.warn("SQL statement failed", { attempt, statement, error });
           send("retry", { attempt, maxRetries: MAX_RETRIES, error } as RetryEvent);
 
           // Continue from the failed statement instead of regenerating everything.
           conversation.push(
-            { role: "assistant", content: joinStatements([...executed, statement]) },
+            { role: "assistant", content: joinStatements([...runner.executed, statement]) },
             {
               role: "user",
               content: `The last statement failed: ${error}\nEvery statement before it ran and is already in the database. Output a corrected version of the failed statement, then the rest of the SQL needed to finish. Do not repeat statements that already ran.`,
             },
           );
-          pass = await runPass(access, { system: systemPrompt, messages: conversation }, db, executed, onProgress);
+          pass = await runPass(access, { system: systemPrompt, messages: conversation }, runner, onProgress);
         }
+
+        const stillBlocked = await runner.retryBlockedDrops();
+        if (stillBlocked.length > 0) console.warn("DROP TABLE blocked by foreign keys", { stillBlocked });
+        if (pass.failure) console.warn("Gave up after retries", pass.failure);
 
         const newSnapshot = await db.getSnapshot();
         const execution = pass.failure ? { success: false, error: pass.failure.error } : { success: true };
@@ -193,7 +245,7 @@ export async function handleChatStream(
           snapshotId: crypto.randomUUID(),
           snapshotHash: await hashSnapshot(newSnapshot),
           tableNames: Object.keys(newSnapshot),
-          sql: joinStatements(executed),
+          sql: joinStatements(runner.executed),
           execution: debugInfo ? { ...execution, debug: debugInfo } : execution,
           tables: newSnapshot,
         } as ResultEvent);
