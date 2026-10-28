@@ -4,7 +4,8 @@
 export type InfographicKind = 'ranking' | 'share' | 'timeline' | 'breakdown' | 'cards';
 
 export interface InfographicStat {
-  label: string;
+  /** Omitted when the value speaks for itself. */
+  label?: string;
   value: string;
 }
 
@@ -39,7 +40,11 @@ const MAX_ITEMS = 12;
 const MAX_SHARE_ITEMS = 8;
 const MAX_DETAILS = 3;
 
+const UNITS: Record<string, string> = { km: 'km', m: 'm', kg: 'kg', usd: 'USD', mph: 'mph', kmh: 'km/h', ms: 'ms' };
+
 export function humanize(name: string): string {
+  const unit = name.match(/_([a-z]+)$/i)?.[1]?.toLowerCase();
+  if (unit && UNITS[unit]) return `${humanize(name.slice(0, -unit.length - 1))} (${UNITS[unit]})`;
   return name
     .replace(/^_+/, '')
     .replace(/[_-]+/g, ' ')
@@ -124,16 +129,15 @@ export function designInfographic(
       .filter((c) => !skip.includes(c.name) && row[c.name] != null && row[c.name] !== '')
       .slice(0, MAX_DETAILS)
       .map((c) => {
+        // Text reads on its own; a bare number needs to say what it counts.
         const n = toNumber(row[c.name]);
         const isYear = c.name === yearCol?.col.name;
-        return {
-          label: humanize(c.name),
-          value: n !== null && !isYear ? formatNumber(n) : String(row[c.name]),
-        };
+        if (n === null || isYear) return { value: String(row[c.name]) };
+        return { label: humanize(c.name), value: formatNumber(n) };
       });
 
   const title = humanize(table);
-  const stats: InfographicStat[] = [{ label: rows.length === 1 ? 'Entry' : 'Entries', value: String(rows.length) }];
+  const stats: InfographicStat[] = [];
 
   // A low-cardinality text column with no measure becomes a tally.
   const categoryCol = text.find((c) => {
@@ -171,14 +175,14 @@ export function designInfographic(
 
     const top = sorted[0];
     const hero = top && top.value !== null
-      ? { label: `Top ${humanize(name)} · ${labelOf(top.row)}`, value: percent ? `${formatNumber(top.value)}%` : formatNumber(top.value) }
+      ? { label: labelOf(top.row), value: percent ? `${formatNumber(top.value)}%` : formatNumber(top.value) }
       : null;
 
     if (!percent && allPositive && rows.length > 1) {
       stats.push({ label: `Total ${humanize(name)}`, value: formatNumber(total) });
     }
     if (!percent && rows.length > 1) {
-      stats.push({ label: `Average`, value: formatNumber(total / measure.values.length) });
+      stats.push({ label: `Average ${humanize(name)}`, value: formatNumber(total / measure.values.length) });
     }
     for (const other of measures.slice(1, 3)) {
       const max = Math.max(...other.values);
@@ -193,7 +197,8 @@ export function designInfographic(
       table,
       title,
       kind: share ? 'share' : yearCol ? 'timeline' : 'ranking',
-      measure: humanize(name),
+      // A share's measure is just "percent"; the donut already says so.
+      measure: share ? null : humanize(name),
       hero,
       stats,
       items,
@@ -213,37 +218,39 @@ export function designInfographic(
         details: detailsOf(row, [name]),
       }));
     const years = yearCol.values;
-    const span = Math.max(...years) - Math.min(...years);
     return {
       table,
       title,
       kind: 'timeline',
       measure: humanize(name),
-      hero: { label: `Years spanned`, value: span.toLocaleString() },
-      stats: [...stats, { label: humanize(name), value: `${Math.min(...years)}–${Math.max(...years)}` }],
+      hero: { value: `${Math.min(...years)}–${Math.max(...years)}` },
+      stats,
       items,
     };
   }
 
   if (categoryCol) {
-    const counts = new Map<string, number>();
-    for (const v of nonEmpty(categoryCol.name)) counts.set(String(v), (counts.get(String(v)) ?? 0) + 1);
-    const sorted = [...counts.entries()].sort((a, b) => b[1] - a[1]);
-    const max = sorted[0]?.[1] ?? 1;
-    const [topName, topCount] = sorted[0]!;
+    const members = new Map<string, string[]>();
+    for (const row of rows) {
+      const group = row[categoryCol.name];
+      if (group == null || group === '') continue;
+      members.set(String(group), [...(members.get(String(group)) ?? []), labelOf(row)]);
+    }
+    const sorted = [...members.entries()].sort((a, b) => b[1].length - a[1].length);
+    const max = sorted[0]?.[1].length ?? 1;
     return {
       table,
       title,
       kind: 'breakdown',
       measure: humanize(categoryCol.name),
-      hero: { label: `Most common ${humanize(categoryCol.name)} · ${topName}`, value: String(topCount) },
-      stats: [...stats, { label: `${humanize(categoryCol.name)} groups`, value: String(sorted.length) }],
-      items: sorted.map(([label, count]) => ({
+      hero: null,
+      stats,
+      items: sorted.map(([label, names]) => ({
         label,
-        value: count,
-        display: String(count),
-        ratio: count / max,
-        details: [],
+        value: names.length,
+        display: String(names.length),
+        ratio: names.length / max,
+        details: names.map((value) => ({ value })),
       })),
     };
   }

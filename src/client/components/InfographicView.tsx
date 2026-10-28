@@ -1,4 +1,4 @@
-import { type Component, For, Show, Switch, Match, createMemo } from 'solid-js';
+import { type Component, type JSX, For, Show, Switch, Match, createMemo, createSignal, onCleanup, onMount } from 'solid-js';
 import { snapshots, currentSnapshotId, visibleTables } from '../stores/appStore';
 import { getTableColor } from '../utils/helpers';
 import { designInfographic, type InfographicDesign, type InfographicItem } from '../utils/infographic';
@@ -7,6 +7,13 @@ const DONUT_RADIUS = 70;
 const DONUT_STROKE = 28;
 const DONUT_CIRCUMFERENCE = 2 * Math.PI * DONUT_RADIUS;
 const WAFFLE_MAX_DOTS = 40;
+const MIN_POSTER_WIDTH = 440;
+const POSTER_GAP = 24;
+
+const percent = (ratio: number) => {
+  const pct = ratio * 100;
+  return `${pct > 0 && pct < 1 ? pct.toFixed(1) : Math.round(pct)}%`;
+};
 
 const Label: Component<{ text: string; links: Record<string, string> }> = (props) => (
   <Show when={props.links[props.text]} fallback={<span>{props.text}</span>}>
@@ -18,13 +25,16 @@ const Label: Component<{ text: string; links: Record<string, string> }> = (props
   </Show>
 );
 
-const Details: Component<{ item: InfographicItem }> = (props) => (
+const Details: Component<{ item: InfographicItem; links: Record<string, string> }> = (props) => (
   <Show when={props.item.details.length}>
     <div class="ig-details">
       <For each={props.item.details}>
         {(d) => (
           <span class="ig-detail">
-            <span class="ig-detail-label">{d.label}</span> {d.value}
+            <Show when={d.label}>
+              <span class="ig-detail-label">{d.label}</span>{' '}
+            </Show>
+            <Label text={d.value} links={props.links} />
           </span>
         )}
       </For>
@@ -44,7 +54,7 @@ const Ranking: Component<{ design: InfographicDesign; links: Record<string, stri
               <span class="ig-rank-value">{item.display}</span>
             </div>
             <div class="ig-bar"><div class="ig-bar-fill" /></div>
-            <Details item={item} />
+            <Details item={item} links={props.links} />
           </div>
         </li>
       )}
@@ -84,7 +94,7 @@ const Share: Component<{ design: InfographicDesign; links: Record<string, string
             />
           )}
         </For>
-        <text x="100" y="98" class="ig-donut-value">{Math.round((lead()?.ratio ?? 0) * 100)}%</text>
+        <text x="100" y="98" class="ig-donut-value">{percent(lead()?.ratio ?? 0)}</text>
         <text x="100" y="120" class="ig-donut-caption">{lead()?.label}</text>
       </svg>
       <ul class="ig-legend">
@@ -92,7 +102,7 @@ const Share: Component<{ design: InfographicDesign; links: Record<string, string
           {(s) => (
             <li class="ig-legend-row">
               <span class="ig-swatch" style={{ opacity: s.opacity }} />
-              <span class="ig-legend-pct">{Math.round(s.item.ratio * 100)}%</span>
+              <span class="ig-legend-pct">{percent(s.item.ratio)}</span>
               <span class="ig-legend-label"><Label text={s.item.label} links={props.links} /></span>
               <span class="ig-legend-value">{s.item.display}</span>
             </li>
@@ -119,7 +129,7 @@ const Timeline: Component<{ design: InfographicDesign; links: Record<string, str
                   <span class="ig-tl-value">{item.display}</span>
                 </div>
               </Show>
-              <Details item={item} />
+              <Details item={item} links={props.links} />
             </div>
           </li>
         )}
@@ -146,11 +156,12 @@ const Breakdown: Component<{ design: InfographicDesign; links: Record<string, st
                 {(_, d) => <span class="ig-dot" style={{ '--delay': `${(i() * 4 + d()) * 25}ms` }} />}
               </For>
             </div>
+            <Details item={item} links={props.links} />
           </div>
         )}
       </For>
       <Show when={perDot() > 1}>
-        <span class="ig-footnote">● = {perDot()} entries</span>
+        <span class="ig-footnote">● = {perDot()}</span>
       </Show>
     </div>
   );
@@ -163,7 +174,7 @@ const Cards: Component<{ design: InfographicDesign; links: Record<string, string
         <div class="ig-card" style={{ '--delay': `${i() * 50}ms` }}>
           <span class="ig-card-index">{String(i() + 1).padStart(2, '0')}</span>
           <span class="ig-card-label"><Label text={item.label} links={props.links} /></span>
-          <Details item={item} />
+          <Details item={item} links={props.links} />
         </div>
       )}
     </For>
@@ -173,31 +184,35 @@ const Cards: Component<{ design: InfographicDesign; links: Record<string, string
 const Poster: Component<{ design: InfographicDesign; color: string; links: Record<string, string> }> = (props) => (
   <article class="ig-poster" classList={{ [`ig-${props.design.kind}-poster`]: true }} style={{ '--ig-color': props.color }}>
     <header class="ig-header">
-      <span class="ig-kicker">
-        {props.design.measure ? `By ${props.design.measure}` : 'At a glance'}
-      </span>
+      <Show when={props.design.measure}>
+        <span class="ig-kicker">{props.design.measure}</span>
+      </Show>
       <h2 class="ig-title">{props.design.title}</h2>
     </header>
 
     <Show when={props.design.hero}>
       {(hero) => (
         <div class="ig-hero">
-          <span class="ig-hero-value">{hero().value}</span>
-          <span class="ig-hero-label">{hero().label}</span>
+          <span class="ig-hero-value" classList={{ long: hero().value.length > 6 }}>{hero().value}</span>
+          <Show when={hero().label}>
+            <span class="ig-hero-label">{hero().label}</span>
+          </Show>
         </div>
       )}
     </Show>
 
-    <div class="ig-stats">
-      <For each={props.design.stats}>
-        {(stat) => (
-          <div class="ig-stat">
-            <span class="ig-stat-value">{stat.value}</span>
-            <span class="ig-stat-label">{stat.label}</span>
-          </div>
-        )}
-      </For>
-    </div>
+    <Show when={props.design.stats.length}>
+      <div class="ig-stats">
+        <For each={props.design.stats}>
+          {(stat) => (
+            <div class="ig-stat">
+              <span class="ig-stat-value">{stat.value}</span>
+              <span class="ig-stat-label">{stat.label}</span>
+            </div>
+          )}
+        </For>
+      </div>
+    </Show>
 
     <Switch>
       <Match when={props.design.kind === 'ranking'}>
@@ -219,8 +234,44 @@ const Poster: Component<{ design: InfographicDesign; color: string; links: Recor
   </article>
 );
 
+/** Reports its child's rendered height so the masonry can place it. */
+const Slot: Component<{
+  observer: ResizeObserver;
+  id: string;
+  style: JSX.CSSProperties;
+  children: JSX.Element;
+}> = (props) => {
+  let ref: HTMLDivElement | undefined;
+  onMount(() => props.observer.observe(ref!));
+  onCleanup(() => props.observer.unobserve(ref!));
+  return (
+    <div ref={ref} class="ig-slot" data-id={props.id} style={props.style}>
+      {props.children}
+    </div>
+  );
+};
+
 const InfographicView: Component = () => {
   const snapshot = () => snapshots[currentSnapshotId()!];
+  const [width, setWidth] = createSignal(0);
+  const [heights, setHeights] = createSignal<Record<string, number>>({});
+  let gridRef: HTMLDivElement | undefined;
+
+  const widthObserver = new ResizeObserver(([entry]) => setWidth(entry!.contentRect.width));
+  const heightObserver = new ResizeObserver((entries) => {
+    setHeights((prev) => {
+      const next = { ...prev };
+      for (const entry of entries) {
+        next[(entry.target as HTMLElement).dataset.id!] = (entry.target as HTMLElement).offsetHeight;
+      }
+      return next;
+    });
+  });
+  onMount(() => gridRef && widthObserver.observe(gridRef));
+  onCleanup(() => {
+    widthObserver.disconnect();
+    heightObserver.disconnect();
+  });
 
   const posters = createMemo(() => {
     const snap = snapshot();
@@ -239,23 +290,55 @@ const InfographicView: Component = () => {
       }));
   });
 
+  // Each poster drops into the currently shortest column.
+  const layout = createMemo(() => {
+    const w = width();
+    const columns = Math.max(1, Math.floor((w + POSTER_GAP) / (MIN_POSTER_WIDTH + POSTER_GAP)));
+    const columnWidth = (w - POSTER_GAP * (columns - 1)) / columns;
+    const columnHeights = new Array<number>(columns).fill(0);
+    const measured = heights();
+    const positions = new Map<string, { x: number; y: number; measured: boolean }>();
+    for (const p of posters()) {
+      const column = columnHeights.indexOf(Math.min(...columnHeights));
+      const height = measured[p.design.table];
+      positions.set(p.design.table, {
+        x: column * (columnWidth + POSTER_GAP),
+        y: columnHeights[column]!,
+        measured: height !== undefined,
+      });
+      columnHeights[column]! += (height ?? 0) + POSTER_GAP;
+    }
+    return { columnWidth, positions, height: Math.max(0, Math.max(...columnHeights) - POSTER_GAP) };
+  });
+
   return (
     <div class="infographic-view">
-      <Show
-        when={posters().length}
-        fallback={
-          <div class="graph-empty">
-            <span>Nothing to illustrate</span>
-            <span class="graph-empty-hint">Tables with rows will appear as infographics</span>
-          </div>
-        }
-      >
-        <div class="ig-grid">
-          <For each={posters()}>
-            {(p) => <Poster design={p.design} color={p.color} links={snapshot()?.links ?? {}} />}
-          </For>
+      <Show when={!posters().length}>
+        <div class="graph-empty">
+          <span>Nothing to illustrate</span>
+          <span class="graph-empty-hint">Tables with rows will appear as infographics</span>
         </div>
       </Show>
+      <div ref={gridRef} class="ig-grid" style={{ height: `${layout().height}px` }}>
+        <For each={posters()}>
+          {(p) => {
+            const pos = () => layout().positions.get(p.design.table);
+            return (
+              <Slot
+                observer={heightObserver}
+                id={p.design.table}
+                style={{
+                  width: `${layout().columnWidth}px`,
+                  transform: `translate(${pos()?.x ?? 0}px, ${pos()?.y ?? 0}px)`,
+                  visibility: pos()?.measured ? 'visible' : 'hidden',
+                }}
+              >
+                <Poster design={p.design} color={p.color} links={snapshot()?.links ?? {}} />
+              </Slot>
+            );
+          }}
+        </For>
+      </div>
     </div>
   );
 };

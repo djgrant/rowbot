@@ -1,4 +1,4 @@
-import { createSignal, createEffect, createRoot } from 'solid-js';
+import { createSignal, createEffect, createRoot, on } from 'solid-js';
 import { createStore } from 'solid-js/store';
 
 export interface Message {
@@ -81,7 +81,7 @@ export const [mobileChatPanelOpen, setMobileChatPanelOpen] = createSignal(false)
 export const [mobileInputOpen, setMobileInputOpen] = createSignal(false);
 
 // View mode for table/graph/infographic toggle
-export const [viewMode, setViewMode] = createSignal<'table' | 'graph' | 'infographic'>('table');
+export const [viewMode, setViewMode] = createSignal<'table' | 'graph' | 'infographic'>('infographic');
 export const SIDEBAR_AUTO_OPEN_BREAKPOINT = 1200;
 
 // Hovered ref chip - for highlighting target row
@@ -118,7 +118,7 @@ export function startNewConversation() {
   setMobileTablePanelOpen(false);
   setMobileChatPanelOpen(false);
   setInputAreaClass('centered');
-  setViewMode('table');
+  setViewMode('infographic');
   setInputValue('');
   setWelcomeHidden(false);
 
@@ -139,7 +139,9 @@ export function setDesktopPanelVisibility(
   setHasShownPanels(tablesVisible || historyVisible);
 }
 
+// The infographic takes the full width, so sidebars only open on request.
 function canAutoOpenSidebars() {
+  if (viewMode() === 'infographic') return false;
   return typeof window === "undefined" || window.innerWidth >= SIDEBAR_AUTO_OPEN_BREAKPOINT;
 }
 
@@ -197,5 +199,11 @@ if (typeof window !== 'undefined') {
         saveToLocalStorage();
       }
     });
+
+    createEffect(
+      on(viewMode, (mode) => {
+        if (mode === 'infographic') setDesktopPanelVisibility(false, false);
+      }, { defer: true }),
+    );
   });
 }
