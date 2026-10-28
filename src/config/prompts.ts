@@ -117,14 +117,20 @@ ${request}`;
  */
 export const WIKIPEDIA_TERMS_PROMPT = `You choose Wikipedia searches that will help another model answer the user with accurate facts.
 
-Output up to 3 Wikipedia search terms, one per line, most useful first.
+First output one line saying how the latest request relates to the conversation:
+- SAME when it continues the conversation's topic (narrowing, extending or adding to it). The articles the conversation already used are supplied again automatically, so then add at most 2 searches, only for what those articles are unlikely to cover - or none
+  Asking to include, add, show, compare or filter something within the current topic is SAME, even when it names a new person, company or thing: after "ai-solved maths", "add google's results" is SAME
+- NEW when it starts a different topic, or there is no earlier conversation
+- NONE when the request doesn't depend on real-world facts: designing a schema or app, pasted SQL, abstract concepts, made-up or sample data, or changes to how existing tables look
+
+After SAME or NEW, output up to 3 Wikipedia search terms, one per line, most useful first.
 - Each term should be the title of a specific article about a real person, place, event, organisation, work or list, e.g. "List of tallest buildings in Asia" or "Marie Curie"
 - Never search for generic concepts (e.g. "Architect", "Database", "Task management")
 - When the user asks about a collection of things (records, rankings, discoveries, winners, members), include the matching "List of ..." article, which usually holds the data as tables
-- Use the earlier messages and current tables to work out what a follow-up refers to
+- For a follow-up, search for the topic as narrowed by it, not the follow-up's subject on its own: after "tallest buildings in asia", "which did SOM design" wants "Skidmore, Owings & Merrill", not "Architecture firm"
+- If no single article title fits, a keyword search such as "Skidmore Owings Merrill supertall" works too
 
-Output NONE when the request doesn't depend on real-world facts: designing a schema or app, pasted SQL, abstract concepts, made-up or sample data, or changes to how existing tables look.
-Output ONLY the search terms or NONE - no numbering, quotes or explanations.
+Output ONLY the SAME/NEW/NONE line and the search terms - no numbering, quotes or explanations.
 
 Current database tables:
 {{TABLES}}`;

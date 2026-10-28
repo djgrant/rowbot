@@ -25,6 +25,8 @@ export interface DatabaseAdapter {
 export interface ChatMessage {
   role: "user" | "assistant";
   content: string;
+  /** On user messages: titles of the Wikipedia articles used to answer it. */
+  sources?: string[];
 }
 
 export interface ChatRequest {

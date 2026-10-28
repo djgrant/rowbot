@@ -9,6 +9,9 @@ const HTML_URL = "https://en.wikipedia.org/api/rest_v1/page/html/";
 // Wikimedia asks API clients to identify themselves: https://meta.wikimedia.org/wiki/User-Agent_policy
 const USER_AGENT = "RowBot/1.0 (https://github.com/djgrant/rowbot)";
 const MAX_TERMS = 3;
+/** A follow-up on the same topic adds at most this many searches to the articles carried over. */
+const MAX_FOLLOW_UP_TERMS = 2;
+const MAX_ARTICLES = 4;
 const MAX_CHARS_PER_ARTICLE = 10000;
 const TIMEOUT_MS = 3000;
 
@@ -18,13 +21,33 @@ export interface WikipediaArticle {
   text: string;
 }
 
-/** Parses the term model's output: one search term per line, or NONE. */
-export function parseSearchTerms(output: string): string[] {
-  const terms = output
+export type TopicRelation = "same" | "new" | "none";
+
+export interface TermChoice {
+  topic: TopicRelation;
+  terms: string[];
+}
+
+/** Parses the term model's output: a SAME/NEW/NONE line, then one search term per line. */
+export function parseTermChoice(output: string): TermChoice {
+  const lines = output
     .split("\n")
     .map((line) => line.replace(/[\u0000-\u001f]/g, "").replace(/^\s*(?:[-*•]|\d+[.)])\s*/, "").replace(/^["']|["']$/g, "").trim())
-    .filter((line) => line && line.toUpperCase() !== "NONE" && !/^```/.test(line));
-  return [...new Set(terms)].slice(0, MAX_TERMS);
+    .filter((line) => line && !/^```/.test(line));
+  const marker = lines[0]?.toUpperCase();
+  const topic: TopicRelation = marker === "SAME" ? "same" : marker === "NONE" ? "none" : "new";
+  if (topic === "none") return { topic, terms: [] };
+  const terms = [...new Set(marker === "SAME" || marker === "NEW" ? lines.slice(1) : lines)];
+  return { topic, terms: terms.slice(0, topic === "same" ? MAX_FOLLOW_UP_TERMS : MAX_TERMS) };
+}
+
+/**
+ * Titles to fetch: articles carried over from the conversation first, since they
+ * hold the topic's data, then new searches in whatever room is left.
+ */
+export function articlesToFetch(choice: TermChoice, carriedTitles: string[]): string[] {
+  const carried = choice.topic === "same" ? carriedTitles : [];
+  return [...new Set([...carried, ...choice.terms])].slice(0, MAX_ARTICLES);
 }
 
 /** Fetches the top article for each term. Lookups that fail or time out are skipped. */

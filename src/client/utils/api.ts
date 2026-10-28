@@ -191,9 +191,11 @@ export async function sendMessage(
         conversationId: conversationId(),
         pinnedTables: [...pinnedTables()],
         turnstileToken: turnstileToken(),
-        messages: messages
-          .filter((m) => m.role === "user")
-          .map((m) => ({ role: m.role, content: m.content })),
+        messages: messages.flatMap((m, i) => {
+          if (m.role !== "user") return [];
+          const sources = messages[i + 1]?.sources?.map((s) => s.title);
+          return [{ role: m.role, content: m.content, ...(sources?.length ? { sources } : {}) }];
+        }),
       }),
     });
 

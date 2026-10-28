@@ -2,7 +2,7 @@ import { buildSystemPrompt, buildWikipediaTermsPrompt, withReference } from "../
 import { isFenceLine, type CompletionInput, type ModelClient, type ModelMessage, type TokenUsage } from "./model.ts";
 import { actualCostUsd, SpendCapError, utcDay, worstCaseCostUsd, type SpendLedger } from "./spend.ts";
 import { takeCompleteStatements } from "../utils/sql.ts";
-import { fetchArticles, formatArticles, parseSearchTerms } from "./wikipedia.ts";
+import { articlesToFetch, fetchArticles, formatArticles, parseTermChoice } from "./wikipedia.ts";
 import type {
   DatabaseAdapter,
   DbSnapshot,
@@ -90,26 +90,53 @@ async function* meteredStream(access: ModelAccess, input: CompletionInput): Asyn
 async function lookUpReference(
   access: ModelAccess,
   tableInfo: string,
-  messages: ModelMessage[],
+  messages: ChatMessage[],
   onFetching: (terms: string[]) => void,
 ): Promise<{ text: string; sources: Source[] }> {
   const none = { text: "", sources: [] };
+  const input = { system: buildWikipediaTermsPrompt(tableInfo), messages: [termRequest(messages)] };
   try {
     let output = "";
-    for await (const delta of meteredStream(access, { system: buildWikipediaTermsPrompt(tableInfo), messages })) {
+    for await (const delta of meteredStream(access, input)) {
       output += delta;
     }
-    const terms = parseSearchTerms(output);
+    const choice = parseTermChoice(output);
+    const terms = articlesToFetch(choice, lastSources(messages));
     if (terms.length === 0) return none;
     onFetching(terms);
     const articles = await fetchArticles(terms);
-    console.info("Wikipedia reference", { terms, articles: articles.map((a) => a.title) });
+    console.info("Wikipedia reference", { ...choice, fetched: terms, articles: articles.map((a) => a.title) });
     return { text: formatArticles(articles), sources: articles.map(({ title, url }) => ({ title, url })) };
   } catch (err) {
     if (err instanceof SpendCapError) throw err;
     console.warn("Wikipedia reference lookup failed", err);
     return none;
   }
+}
+
+/** Articles behind the most recent earlier turn that had any; follow-ups carry them forward. */
+function lastSources(messages: ChatMessage[]): string[] {
+  const earlier = messages.filter((m) => m.role === "user").slice(0, -1);
+  return earlier.findLast((m) => m.sources?.length)?.sources ?? [];
+}
+
+/**
+ * Lays the conversation out for the term call as one message, so it reads
+ * the latest request in light of earlier ones and the articles that answered them.
+ */
+function termRequest(messages: ChatMessage[]): ModelMessage {
+  const requests = messages.filter((m) => m.role === "user");
+  const latest = requests.at(-1)?.content ?? "";
+  const earlier = requests.slice(0, -1);
+  if (earlier.length === 0) return { role: "user", content: `Request: ${JSON.stringify(latest)}` };
+
+  const used = lastSources(messages);
+  const sections = [
+    `Earlier requests:\n${earlier.map((m) => `- ${JSON.stringify(m.content)}`).join("\n")}`,
+    used.length ? `Articles the conversation already used:\n${used.map((t) => `- ${t}`).join("\n")}` : "",
+    `Latest request: ${JSON.stringify(latest)}`,
+  ];
+  return { role: "user", content: sections.filter(Boolean).join("\n\n") };
 }
 
 interface PassResult {
@@ -260,7 +287,7 @@ export async function handleChatStream(
         send("status", { status: "generating" } as StatusEvent);
 
         let researched = false;
-        const reference = await lookUpReference(access, tableInfo, userMessages, (terms) => {
+        const reference = await lookUpReference(access, tableInfo, messages, (terms) => {
           researched = true;
           send("status", { status: "researching", terms } as StatusEvent);
         });
