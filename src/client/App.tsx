@@ -35,7 +35,7 @@ const App: Component = () => {
         setRememberedInputState(null);
       } else if (inputAreaClass() === '' || inputAreaClass() === 'mobile-input-modal') {
         // If panels are shown, position at bottom; otherwise centered
-        setInputAreaClass(hasShownPanels() || currentSnapshotId() ? 'bottom' : 'centered');
+        setInputAreaClass(hasShownPanels() ? 'bottom' : 'centered');
       }
     }
 

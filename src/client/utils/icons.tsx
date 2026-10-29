@@ -100,12 +100,6 @@ export const SVG_ICONS = {
       <line x1="15.5" y1="7.5" x2="8.5" y2="16.5" />
     </svg>
   ),
-  infographic: () => (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M12 3a9 9 0 1 0 9 9h-9z" />
-      <path d="M15 3.5A9 9 0 0 1 20.5 9H15z" />
-    </svg>
-  ),
   link: () => (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
       <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />

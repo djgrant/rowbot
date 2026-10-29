@@ -68,7 +68,7 @@ const RefChip: Component<RefChipProps> = (props) => {
     <>
       <button 
         class="ref-chip" 
-        style={{ '--chip-color': props.color || 'var(--accent)' }}
+        style={{ '--chip-color': props.color || '#4ade80' }}
         onClick={handleClick} 
         onMouseEnter={() => setHoveredRef({ table: props.targetTable, column: props.targetColumn, value: props.value })}
         onMouseLeave={() => setHoveredRef(null)}
@@ -87,7 +87,7 @@ const RefChip: Component<RefChipProps> = (props) => {
             style={{
               left: `${popoverPos().x}px`,
               top: `${popoverPos().y}px`,
-              '--chip-color': props.color || 'var(--accent)',
+              '--chip-color': props.color || '#4ade80',
             }}
           >
             <div class="ref-popover-header">

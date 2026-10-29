@@ -1,19 +1,9 @@
-import { type Message, type Snapshot } from '../stores/appStore';
+import { type Snapshot } from '../stores/appStore';
 
 export function escapeHtml(text: string): string {
   const div = document.createElement('div');
   div.textContent = text;
   return div.innerHTML;
-}
-
-/** What a pending answer is doing right now, as shown in the history sidebar and the query bar. */
-export function pendingStep(msg: Message): string {
-  if (msg.retry) return `Retrying (attempt ${msg.retry.attempt}/${msg.retry.maxRetries})`;
-  if (msg.researching) return `Reading Wikipedia: ${msg.researching.join(', ')}`;
-  if (msg.designing) return 'Drawing the panels';
-  const drawn = msg.drawing?.at(-1);
-  if (drawn) return `Drawing ${drawn.replace(/_/g, ' ')}`;
-  return 'Generating';
 }
 
 export function hashTableData(rows: any[]): string {
@@ -72,17 +62,16 @@ export function getMessageSql(msg: any, snapshots: Record<string, Snapshot>): st
   return snapshot?.sql ?? msg.content;
 }
 
-// The infographic palette, so a table keeps its colour across views.
-const TABLE_COLORS = ['#ff8661', '#5fb2ff', '#ffc93c', '#8edc5a', '#b59cff', '#3cc8d8'];
+const TABLE_COLORS = ['#4ade80', '#60a5fa', '#fb923c', '#f472b6', '#a78bfa', '#facc15'];
 
 export function getChartColor(index: number, alpha: number): string {
   const colors = [
-    `rgba(239, 138, 91, ${alpha})`,
-    `rgba(110, 168, 220, ${alpha})`,
-    `rgba(227, 190, 92, ${alpha})`,
-    `rgba(147, 196, 125, ${alpha})`,
-    `rgba(180, 154, 216, ${alpha})`,
-    `rgba(93, 191, 178, ${alpha})`,
+    `rgba(74, 222, 128, ${alpha})`,
+    `rgba(96, 165, 250, ${alpha})`,
+    `rgba(251, 146, 60, ${alpha})`,
+    `rgba(244, 114, 182, ${alpha})`,
+    `rgba(167, 139, 250, ${alpha})`,
+    `rgba(250, 204, 21, ${alpha})`,
   ];
   return colors[index % colors.length]!;
 }

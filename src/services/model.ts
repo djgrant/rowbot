@@ -10,8 +10,6 @@ export interface ModelMessage {
 export interface CompletionInput {
   system: string;
   messages: ModelMessage[];
-  /** How hard a reasoning model thinks first; design work earns more than a quick pick. Defaults to low. */
-  effort?: "low" | "medium";
 }
 
 export interface TokenUsage {

@@ -39,7 +39,7 @@ const GraphView: Component<{ showTabs: boolean }> = (props) => {
   // Memoize color palette
   const tableColors = createMemo(() => {
     const tables = graphData().nodes.map(n => n.table);
-    const colors = ['#ff8661', '#5fb2ff', '#ffc93c', '#8edc5a', '#b59cff', '#3cc8d8'];
+    const colors = ['#4ade80', '#60a5fa', '#fb923c', '#f472b6', '#a78bfa', '#facc15'];
     const colorMap = new Map<string, string>();
     tables.forEach((table, i) => {
       colorMap.set(table, colors[i % colors.length]!);
@@ -193,7 +193,7 @@ const GraphView: Component<{ showTabs: boolean }> = (props) => {
       const to = pos.get(edge.to);
       if (!from || !to) continue;
       
-      const fromColor = colors.get(edge.from) || '#ff8661';
+      const fromColor = colors.get(edge.from) || '#4ade80';
       
       // Calculate edge connection points
       const angle = Math.atan2(to.y - from.y, to.x - from.x);
@@ -226,7 +226,7 @@ const GraphView: Component<{ showTabs: boolean }> = (props) => {
       const labelText = `${edge.fromColumn} → ${edge.toColumn}`;
       ctx.font = '9px ui-monospace, monospace';
       const labelWidth = ctx.measureText(labelText).width + 8;
-      ctx.fillStyle = '#0e1320';
+      ctx.fillStyle = '#0a0a0a';
       ctx.fillRect(midX - labelWidth / 2, midY - 8, labelWidth, 16);
       ctx.fillStyle = '#888';
       ctx.textAlign = 'center';
@@ -239,7 +239,7 @@ const GraphView: Component<{ showTabs: boolean }> = (props) => {
       const p = pos.get(node.id);
       if (!p) continue;
       
-      const color = colors.get(node.table) || '#ff8661';
+      const color = colors.get(node.table) || '#4ade80';
       const isHovered = hoveredNode()?.id === node.id;
       const isDragging = draggingNode() === node.id;
       
@@ -254,11 +254,11 @@ const GraphView: Component<{ showTabs: boolean }> = (props) => {
       }
       
       // Card background
-      ctx.fillStyle = '#131a2a';
+      ctx.fillStyle = '#141414';
       ctx.fillRect(x, y, p.width, p.height);
       
       // Card border
-      ctx.strokeStyle = isHovered || isDragging ? color : '#28324a';
+      ctx.strokeStyle = isHovered || isDragging ? color : '#2a2a2a';
       ctx.lineWidth = isHovered || isDragging ? 2 : 1;
       ctx.strokeRect(x, y, p.width, p.height);
       
@@ -279,15 +279,15 @@ const GraphView: Component<{ showTabs: boolean }> = (props) => {
       for (const col of columns) {
         // PK/FK indicator
         if (col.pk) {
-          ctx.fillStyle = '#ffc93c';
+          ctx.fillStyle = '#facc15';
           ctx.fillText('🔑', x + 6, rowY);
         } else if (col.fk) {
-          ctx.fillStyle = '#5fb2ff';
+          ctx.fillStyle = '#60a5fa';
           ctx.fillText('→', x + 8, rowY);
         }
         
         // Column name
-        ctx.fillStyle = col.pk ? '#ffc93c' : col.fk ? '#5fb2ff' : '#eef1f7';
+        ctx.fillStyle = col.pk ? '#facc15' : col.fk ? '#60a5fa' : '#e0e0e0';
         ctx.textAlign = 'left';
         const colName = col.name.length > 12 ? col.name.slice(0, 11) + '…' : col.name;
         ctx.fillText(colName, x + 22, rowY);

@@ -9,19 +9,19 @@ const ViewModeTabs: Component<{ show: boolean; variant?: 'desktop' | 'mobile' }>
       <div class={className()}>
         <button
           class="view-mode-tab"
-          classList={{ active: viewMode() === 'infographic' }}
-          onClick={() => setViewMode('infographic')}
-        >
-          <SVG_ICONS.infographic />
-          <span>Infographic</span>
-        </button>
-        <button
-          class="view-mode-tab"
           classList={{ active: viewMode() === 'table' }}
           onClick={() => setViewMode('table')}
         >
           <SVG_ICONS.table />
           <span>Table</span>
+        </button>
+        <button
+          class="view-mode-tab"
+          classList={{ active: viewMode() === 'graph' }}
+          onClick={() => setViewMode('graph')}
+        >
+          <SVG_ICONS.graph />
+          <span>Graph</span>
         </button>
       </div>
     </Show>

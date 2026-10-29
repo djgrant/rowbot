@@ -1,4 +1,4 @@
-import { createSignal, createEffect, createRoot, on } from 'solid-js';
+import { createSignal, createEffect, createRoot } from 'solid-js';
 import { createStore } from 'solid-js/store';
 
 export interface Message {
@@ -9,10 +9,6 @@ export interface Message {
   pending?: boolean;
   /** Wikipedia search terms being fetched before the SQL is written. */
   researching?: string[];
-  /** Tables drawn so far while the SQL streams in. */
-  drawing?: string[];
-  /** Set once the base tables are written and the panels are being drawn from them. */
-  designing?: boolean;
   /** Wikipedia articles the model was given for this turn. */
   sources?: Array<{ title: string; url: string }>;
   retry?: {
@@ -84,8 +80,8 @@ export const [mobileTablePanelOpen, setMobileTablePanelOpen] = createSignal(fals
 export const [mobileChatPanelOpen, setMobileChatPanelOpen] = createSignal(false);
 export const [mobileInputOpen, setMobileInputOpen] = createSignal(false);
 
-// View mode for table/graph/infographic toggle
-export const [viewMode, setViewMode] = createSignal<'table' | 'graph' | 'infographic'>('infographic');
+// View mode for table/graph toggle
+export const [viewMode, setViewMode] = createSignal<'table' | 'graph'>('table');
 export const SIDEBAR_AUTO_OPEN_BREAKPOINT = 1200;
 
 // Hovered ref chip - for highlighting target row
@@ -122,7 +118,7 @@ export function startNewConversation() {
   setMobileTablePanelOpen(false);
   setMobileChatPanelOpen(false);
   setInputAreaClass('centered');
-  setViewMode('infographic');
+  setViewMode('table');
   setInputValue('');
   setWelcomeHidden(false);
 
@@ -143,9 +139,7 @@ export function setDesktopPanelVisibility(
   setHasShownPanels(tablesVisible || historyVisible);
 }
 
-// The infographic takes the full width, so sidebars only open on request.
 function canAutoOpenSidebars() {
-  if (viewMode() === 'infographic') return false;
   return typeof window === "undefined" || window.innerWidth >= SIDEBAR_AUTO_OPEN_BREAKPOINT;
 }
 
@@ -203,11 +197,5 @@ if (typeof window !== 'undefined') {
         saveToLocalStorage();
       }
     });
-
-    createEffect(
-      on(viewMode, (mode) => {
-        if (mode === 'infographic') setDesktopPanelVisibility(false, false);
-      }, { defer: true }),
-    );
   });
 }

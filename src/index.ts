@@ -67,7 +67,7 @@ app.post("/api/restore", async (c) => {
 app.use("/*", serveStatic({ root: "./dist/public" }));
 
 export default {
-  port: Number(process.env.PORT) || 3000,
+  port: 3000,
   fetch: app.fetch,
   websocket: {
     open(ws: any) {
@@ -91,4 +91,4 @@ if (
   );
 }
 
-console.log(`RowBot running at http://localhost:${Number(process.env.PORT) || 3000}`);
+console.log("RowBot running at http://localhost:3000");

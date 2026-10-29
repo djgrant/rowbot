@@ -23,12 +23,9 @@ import {
 import { dropTable, dropTables } from '../utils/api';
 import { isChartTable, getChartColor, getForeignKeyInfo, getTableColor } from '../utils/helpers';
 import { computeLayout, type TableLayout, type TableData } from '../utils/masonry';
-import LoadingStage, { pendingMessage } from './LoadingStage';
-import ErrorNotice, { latestError } from './ErrorNotice';
 import { SVG_ICONS } from '../utils/icons';
 import RefChip from './RefChip';
 import TextCell from './TextCell';
-import { isPanel } from '../utils/infographic';
 
 declare const Chart: any;
 
@@ -49,8 +46,6 @@ const TABLE_FILLER_ROW_RATIO = 1; // Keep filler rendering in sync with masonry 
 // Track which wrapper is being hovered for pin icon swap
 const [localHoveredWrapper, setLocalHoveredWrapper] = createSignal<string | null>(null);
 
-const INFOGRAPHIC_COLUMNS = new Set(['_visual', '_title', '_subtitle']);
-
 function tableSignature(schema: any[], rows: any[]): string {
   return JSON.stringify([schema, rows]);
 }
@@ -61,13 +56,7 @@ const TableViewer: Component<{ showTabs: boolean }> = (props) => {
   const tablesToRender = () => {
     const snap = snapshot();
     if (!snap) return [];
-    // The infographic columns only say how to draw and title a table, so they
-    // are neither shown nor measured for packing.
-    // The table view shows the base data; the panels drawn from it are the infographic's.
-    const base = Object.keys(snap.tables).some((name) => !isPanel(name));
-    return Object.entries(snap.tables)
-      .filter(([name]) => visibleTables().has(name) && !(base && isPanel(name)))
-      .map(([name, data]) => [name, { ...data, schema: data.schema.filter((c: any) => !INFOGRAPHIC_COLUMNS.has(c.name)) }] as const);
+    return Object.entries(snap.tables).filter(([name]) => visibleTables().has(name));
   };
 
   const handleSort = (tableName: string, column: string) => {
@@ -180,11 +169,10 @@ const TableViewer: Component<{ showTabs: boolean }> = (props) => {
   // Convert tables to TableData format for masonry engine (includes charts)
   const tableDataForLayout = createMemo((): TableData[] => {
     return tablesToRender()
-      .map(([name, { schema, rows, foreignKeys }]) => ({
-        name,
-        schema,
+      .map(([name, { schema, rows }]) => ({ 
+        name, 
+        schema, 
         rows,
-        chipColumns: foreignKeys?.map((fk) => fk.from),
         isChart: isChartTable(schema, rows),
       }));
   });
@@ -287,11 +275,11 @@ const TableViewer: Component<{ showTabs: boolean }> = (props) => {
                 responsive: true,
                 maintainAspectRatio: false,
                 plugins: {
-                  legend: { labels: { color: '#eef1f7' } },
+                  legend: { labels: { color: '#e0e0e0' } },
                 },
                 scales: {
-                  x: { ticks: { color: '#97a1b8' }, grid: { color: '#28324a' } },
-                  y: { ticks: { color: '#97a1b8' }, grid: { color: '#28324a' } },
+                  x: { ticks: { color: '#888' }, grid: { color: '#2a2a2a' } },
+                  y: { ticks: { color: '#888' }, grid: { color: '#2a2a2a' } },
                 },
               },
             });
@@ -571,7 +559,7 @@ const TableViewer: Component<{ showTabs: boolean }> = (props) => {
                           class={sortClass}
                           data-column={col}
                           data-table={tableName}
-                          style={{ width: width() ? `${width()}px` : undefined, 'max-width': width() ? `${width()}px` : undefined }}
+                          style={{ width: width() ? `${width()}px` : undefined }}
                           onClick={(e) => {
                             if ((e.target as HTMLElement).classList.contains('col-resizer')) return;
                             handleSort(tableName, col);
@@ -601,18 +589,15 @@ const TableViewer: Component<{ showTabs: boolean }> = (props) => {
                     return (
                       <tr classList={{ 'ref-highlight': isHighlighted() }}>
                         <For each={columns}>
-                          {(col, colIndex) => {
+                          {(col) => {
                             const value = row[col];
-                            // The packed width holds, so long text ends in an ellipsis inside its box.
-                            const width = () => columnWidth(colIndex());
-                            const style = () => (width() ? { 'max-width': `${width()}px` } : {});
                             const snap = snapshot();
                             const fkInfo = snap ? getForeignKeyInfo(tableName, col, snap.tables) : null;
 
                             if (fkInfo && value != null) {
                               const targetColor = getTableColor(tableNames(), fkInfo.table);
                               return (
-                                <td style={style()}>
+                                <td>
                                   <RefChip
                                     value={String(value)}
                                     targetTable={fkInfo.table}
@@ -624,7 +609,7 @@ const TableViewer: Component<{ showTabs: boolean }> = (props) => {
                             }
 
                             const link = typeof value === 'string' ? snap?.links?.[value.trim()] : undefined;
-                            return <TextCell value={String(value ?? '')} column={col} link={link} style={style()} />;
+                            return <TextCell value={String(value ?? '')} column={col} link={link} />;
                           }}
                         </For>
                       </tr>
@@ -650,17 +635,6 @@ const TableViewer: Component<{ showTabs: boolean }> = (props) => {
 
   return (
     <div id="table-viewer" style={{ 'padding-bottom': tableViewerPadding() }}>
-      <Show when={latestError()}>
-        <div class="ld-table-slot">
-          <ErrorNotice />
-        </div>
-      </Show>
-      {/* Only until the first tables arrive, so they don't move when it goes. */}
-      <Show when={pendingMessage() && !tablesToRender().length}>
-        <div class="ld-table-slot">
-          <LoadingStage compact />
-        </div>
-      </Show>
       <Show when={tablesToRender().length > 0}>
         <div class="tables-container">
           {/* Unified masonry grid for tables and charts */}

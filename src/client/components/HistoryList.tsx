@@ -15,7 +15,6 @@ import {
   filterDropStatements,
   getMessageSql,
   hashTableData,
-  pendingStep,
 } from "../utils/helpers";
 
 interface HistoryListProps {
@@ -242,7 +241,7 @@ const HistoryList: Component<HistoryListProps> = (props) => {
                         <SVG_ICONS.code />
                       </button>
                     </Show>
-                    <Show when={!snapshot() && !message().error}>
+                    <Show when={!snapshot()}>
                       <div class="error">Snapshot missing for {message().snapshotId}</div>
                     </Show>
 
@@ -321,7 +320,9 @@ const HistoryList: Component<HistoryListProps> = (props) => {
                     <div class="snapshot-card">
                       <div class="generating-indicator">
                         <span class="generating-spinner" />
-                        <span>{pendingStep(message())}...</span>
+                        <Show when={message().researching} fallback={<span>Generating...</span>}>
+                          {(terms) => <span>Reading Wikipedia: {terms().join(", ")}...</span>}
+                        </Show>
                       </div>
                     </div>
                   </div>
@@ -336,7 +337,10 @@ const HistoryList: Component<HistoryListProps> = (props) => {
                   <div class="snapshot-card">
                     <div class="retry-indicator">
                       <span class="retry-spinner" />
-                      <span>{pendingStep(message())}</span>
+                      <span>
+                        Retrying (attempt {message().retry!.attempt}/
+                        {message().retry!.maxRetries})
+                      </span>
                     </div>
                   </div>
                 </div>

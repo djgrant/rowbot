@@ -1,10 +1,12 @@
-import { type Component, onMount, Show } from 'solid-js';
+import { type Component, createSignal, onMount, Show } from 'solid-js';
 import { isLoading, setIsLoading, setMobileInputOpen, mobileInputOpen, setRememberedInputState, rememberedInputState, inputAreaClass, setInputAreaClass, inputValue, setInputValue, setWelcomeHidden, messages } from '../stores/appStore';
 import { sendMessage } from '../utils/api';
 import { SVG_ICONS } from '../utils/icons';
 
 const InputArea: Component = () => {
+  const [thinkingDots, setThinkingDots] = createSignal('');
   let textareaRef: HTMLTextAreaElement | undefined;
+  let thinkingInterval: number | undefined;
   const turnstileDisabled =
     import.meta.env.VITE_DISABLE_TURNSTILE === 'true' || import.meta.env.DEV;
 
@@ -52,10 +54,21 @@ const InputArea: Component = () => {
 
     setIsLoading(true);
 
+    // Thinking animation
+    let dotCount = 0;
+    thinkingInterval = setInterval(() => {
+      dotCount = (dotCount % 3) + 1;
+      setThinkingDots('.'.repeat(dotCount));
+    }, 400) as any;
+
     try {
       await sendMessage(content);
     } finally {
       setIsLoading(false);
+      if (thinkingInterval) {
+        clearInterval(thinkingInterval);
+        setThinkingDots('');
+      }
       if (window.innerWidth > 768) {
         textareaRef?.focus();
       }
@@ -111,9 +124,11 @@ const InputArea: Component = () => {
   });
 
   const placeholder = () => {
+    if (isLoading()) {
+      return 'Thinking' + thinkingDots();
+    }
     return messages.length === 0 ? 'Explore anything' : 'Ask follow-up';
   };
-
 
   return (
     <>
